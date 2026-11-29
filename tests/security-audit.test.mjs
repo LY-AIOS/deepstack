@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function collectMjsFiles(dirs) {
+  const files = [];
+  for (const dir of dirs) {
+    const abs = path.join(root, dir);
+    if (!fs.existsSync(abs)) continue;
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true })) {
+      const full = path.join(abs, entry.name);
+      if (entry.isDirectory()) files.push(...collectMjsFiles([path.join(dir, entry.name)]));
+      else if (entry.isFile() && entry.name.endsWith('.mjs')) files.push(full);
+    }
+  }
+  return files.sort();
+}
+
+function stripComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[ \t])\/\/[^\n]*/gm, '$1');
+}
+
+const sourceFiles = collectMjsFiles(['scripts', 'lib']);
+
+test('scripts and lib have zero external npm dependencies', () => {
+  assert.ok(sourceFiles.length > 0, 'expected .mjs files in scripts/ and lib/');
+  const violations = [];
+  for (const file of sourceFiles) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    const staticImports = [...code.matchAll(/\b(?:import|export)\b[^;'\"]*?\bfrom\s*['"]([^'"]+)['"]/gs)];
+    const sideEffectImports = [...code.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)];
+    const dynamicImports = [...code.matchAll(/\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g)];
+    for (const match of [...staticImports, ...sideEffectImports, ...dynamicImports]) {
+      const specifier = match[1];
+      if (!specifier.startsWith('node:') && !specifier.startsWith('./') && !specifier.startsWith('../')) {
+        violations.push(`${path.relative(root, file)}: forbidden import '${specifier}'`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('scripts and lib contain zero hidden network APIs', () => {
+  const forbidden = [
+    ['node:http', /\bnode:http\b/],
+    ['node:https', /\bnode:https\b/],
+    ['node:http2', /\bnode:http2\b/],
+    ['node:net', /\bnode:net\b/],
+    ['node:tls', /\bnode:tls\b/],
+    ['node:dgram', /\bnode:dgram\b/],
+    ['node:dns', /\bnode:dns\b/],
+    ['fetch()', /\bfetch\s*\(/],
+    ['WebSocket', /\bWebSocket\b/],
+    ['XMLHttpRequest', /\bXMLHttpRequest\b/],
+  ];
+  const violations = [];
+  for (const file of sourceFiles) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const [label, pattern] of forbidden) {
+      if (pattern.test(code)) {
+        violations.push(`${path.relative(root, file)}: forbidden network API ${label}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('scripts and lib contain zero dynamic code execution or shell:true execution', () => {
+  const forbidden = [
+    ['eval()', /\beval\s*\(/],
+    ['new Function', /\bnew\s+Function\b/],
+    ['node:vm', /\bnode:vm\b/],
+    ['shell: true', /\bshell\s*:\s*true\b/],
+    ['child_process exec/execSync', /\bimport\s*\{[^}]*\b(?:exec|execSync)\b[^}]*\}\s*from\s*['"]node:child_process['"]/s],
+  ];
+  const violations = [];
+  for (const file of sourceFiles) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const [label, pattern] of forbidden) {
+      if (pattern.test(code)) {
+        violations.push(`${path.relative(root, file)}: forbidden execution pattern ${label}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('opt-in hook templates are valid and root hooks/hooks.json is absent', () => {
+  assert.equal(fs.existsSync(path.join(root, 'hooks/hooks.json')), false, 'hooks must stay opt-in under templates/hooks/');
+
+  const settingsPath = path.join(root, 'templates/hooks/claude-code.settings.json');
+  const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  assert.ok(Array.isArray(settings?.hooks?.SessionStart) && settings.hooks.SessionStart.length > 0);
+  assert.ok(Array.isArray(settings?.hooks?.Stop) && settings.hooks.Stop.length > 0);
+
+  for (const rel of [
+    'templates/hooks/claude-stop-gate.sh',
+    'templates/hooks/git-pre-commit.sh',
+    'templates/hooks/git-pre-push.sh',
+  ]) {
+    const abs = path.join(root, rel);
+    assert.ok(fs.existsSync(abs), `${rel} must exist`);
+    const syntax = spawnSync('sh', ['-n', abs], { encoding: 'utf8', shell: false });
+    assert.equal(syntax.status, 0, `${rel} failed sh -n: ${syntax.stderr}`);
+  }
+});

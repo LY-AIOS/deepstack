@@ -74,6 +74,17 @@ node scripts/readonly-guard.mjs verify "$(git rev-parse --show-toplevel)" /tmp/d
 
 没有运行证据的结果会标为 `NOT_CONFIGURED`、`SKIPPED` 或 `UNVERIFIED`，不会写成通过。
 
+## 安全与可审计边界
+
+- **零第三方依赖与零隐蔽外网调用**：`scripts/` 与 `lib/` 仅使用 Node.js 内建 `node:*` 模块与本地相对导入，不包含 `fetch`、`http`/`https`、`net`、`eval`、`new Function` 或 `shell: true` 调用（由 CI 静态审计 [tests/security-audit.test.mjs](tests/security-audit.test.mjs) 强制校验）。
+- **受控执行与防伪造证据**：质量门仅在已提交且与 `HEAD` 一致的 manifest 上以 `shell: false` 启动授权命令；宿主验收导入显式拒绝越界路径和无原始输出的自报 `liveVerified` 伪造证据。
+- **不自动越权**：不修改 `~/.claude` / `~/.codex` / `~/.pi` 等宿主全局配置，也不自动安装 Git/宿主 Hook。
+
+## 原生 Hooks 与跨端标准
+
+- **Opt-in 原生 Hooks 模板**：[`templates/hooks/`](templates/hooks) 提供可选的 Claude Code `SessionStart` / `Stop`（[`claude-code.settings.json`](templates/hooks/claude-code.settings.json)、[`claude-stop-gate.sh`](templates/hooks/claude-stop-gate.sh)）与 Git `pre-commit` / `pre-push` 适配脚本，可将软提示转为提交/推送/收尾硬门禁；启用方法见 [原生 Hooks 指南](docs/HOOKS.md)。
+- **开放标准兼容**：仓库根目录提供 [AGENTS.md](AGENTS.md)，`skills/` 下所有 `SKILL.md` 保持标准 YAML Frontmatter 与渐进式披露结构，支持直接映射到 `.agents/skills/` 供跨宿主客户端加载。
+
 ## 工程治理核心：原生 Node.js（增量迁移）
 
 支持只读 `node scripts/project-doctor.mjs <project>` 和可选 `agent-preflight.mjs` 会话前置探测，自动识别项目 Git、Authority 与技术栈，**不自动授予写入**。详情见 [工程治理内核](docs/ENGINEERING-GOVERNANCE.md)。

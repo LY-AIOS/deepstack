@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${DEEPSTACK_ROOT}/scripts/agent-preflight.mjs\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${DEEPSTACK_ROOT}/templates/hooks/claude-stop-gate.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}
