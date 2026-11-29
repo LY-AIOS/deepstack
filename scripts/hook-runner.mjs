@@ -4,21 +4,31 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { evaluatePreToolUse, loadProtectedPathsConfig } from '../lib/hook-runner.mjs';
+import {
+  evaluatePreToolUse,
+  evaluateStopGate,
+  loadProtectedPathsConfig,
+  parseHookStdin,
+} from '../lib/hook-runner.mjs';
 
 const deepstackRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rawArgs = process.argv.slice(2);
 const event = rawArgs[0];
 
-const usage = 'Usage: node scripts/hook-runner.mjs <stop-gate|pre-commit|pre-push|pre-tool-use> [--repo <path>] [--protect <path>]... [--compact]';
+const usage =
+  'Usage: node scripts/hook-runner.mjs <stop-gate|pre-commit|pre-push|pre-tool-use> [--repo <path>] [--protect <path>]... [--compact] [-- <trailing-args>...]';
 
 let repoArg = null;
 const protectFlags = [];
+const trailingArgs = [];
 let compact = false;
 
 for (let i = 1; i < rawArgs.length; i += 1) {
   const arg = rawArgs[i];
-  if (arg === '--compact') {
+  if (arg === '--') {
+    trailingArgs.push(...rawArgs.slice(i + 1));
+    break;
+  } else if (arg === '--compact') {
     compact = true;
   } else if (arg === '--repo' && rawArgs[i + 1]) {
     repoArg = rawArgs[++i];
@@ -44,15 +54,6 @@ function readStdinSync() {
   }
 }
 
-function parseJsonSafe(raw) {
-  if (!raw || !raw.trim()) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
 function gitRoot(cwd) {
   const r = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
     encoding: 'utf8',
@@ -61,7 +62,7 @@ function gitRoot(cwd) {
   return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : null;
 }
 
-function runSubScript(scriptRel, scriptArgs) {
+function runSubScript(scriptRel, scriptArgs, { input } = {}) {
   const scriptPath = path.join(deepstackRoot, scriptRel);
   if (!fs.existsSync(scriptPath)) {
     console.error(`deepstack ${event}: missing ${scriptRel} under ${deepstackRoot}`);
@@ -71,27 +72,110 @@ function runSubScript(scriptRel, scriptArgs) {
     cwd: deepstackRoot,
     encoding: 'utf8',
     shell: false,
+    ...(input !== undefined ? { input } : {}),
   });
   if (child.stdout) process.stdout.write(child.stdout);
   if (child.stderr) process.stderr.write(child.stderr);
   process.exit(child.status ?? 1);
 }
 
-const stdinPayload = parseJsonSafe(readStdinSync());
-const effectiveCwd = path.resolve(
-  repoArg || stdinPayload?.cwd || process.env.DEEPSTACK_PROJECT_ROOT || process.cwd(),
-);
+const rawStdin = readStdinSync();
+const jsonHook = event === 'stop-gate' || event === 'pre-tool-use' ? parseHookStdin(rawStdin) : null;
+const stdinPayload = jsonHook?.kind === 'ok' ? jsonHook.value : null;
+const cwdInput =
+  repoArg ||
+  (typeof stdinPayload?.cwd === 'string' && stdinPayload.cwd.trim() ? stdinPayload.cwd.trim() : null) ||
+  process.env.DEEPSTACK_PROJECT_ROOT ||
+  process.cwd();
+const effectiveCwd = path.resolve(cwdInput);
 
 if (event === 'stop-gate') {
-  const repoRoot = gitRoot(effectiveCwd);
-  if (!repoRoot) process.exit(0);
-  const diffCached = spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], {
-    encoding: 'utf8',
-    shell: false,
-  });
-  if (diffCached.status === 0) process.exit(0);
-  const args = ['inspect', repoRoot, ...(compact ? ['--compact'] : [])];
-  runSubScript('scripts/staged-check.mjs', args);
+  try {
+    if (jsonHook.kind === 'malformed' || jsonHook.kind === 'invalid-shape') {
+      const decision = evaluateStopGate({ payloadState: jsonHook.kind });
+      console.error(JSON.stringify(decision));
+      process.exit(decision.exitCode);
+    }
+
+    if (stdinPayload?.stop_hook_active === true) {
+      process.exit(0);
+    }
+
+    const repoRoot = gitRoot(effectiveCwd);
+    if (!repoRoot) process.exit(0);
+
+    const diffCached = spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], {
+      encoding: 'utf8',
+      shell: false,
+    });
+    if (diffCached.status === 0) process.exit(0);
+    if (diffCached.status !== 1) {
+      const decision = evaluateStopGate({
+        payloadState: jsonHook.kind,
+        payload: stdinPayload,
+        isGitRepo: true,
+        hasStagedChanges: true,
+        scriptError: 'git-diff-cached-failed',
+      });
+      console.error(JSON.stringify(decision));
+      process.exit(decision.exitCode);
+    }
+
+    const stagedScript = path.join(deepstackRoot, 'scripts/staged-check.mjs');
+    if (!fs.existsSync(stagedScript)) {
+      const decision = evaluateStopGate({
+        payloadState: jsonHook.kind,
+        payload: stdinPayload,
+        isGitRepo: true,
+        hasStagedChanges: true,
+        scriptError: 'missing-staged-check-script',
+      });
+      console.error(JSON.stringify(decision));
+      process.exit(decision.exitCode);
+    }
+
+    const child = spawnSync(
+      process.execPath,
+      [stagedScript, 'inspect', repoRoot, ...(compact ? ['--compact'] : [])],
+      { cwd: deepstackRoot, encoding: 'utf8', shell: false },
+    );
+
+    let stagedCheck = null;
+    try {
+      stagedCheck = JSON.parse(child.stdout || '');
+    } catch {
+      stagedCheck = null;
+    }
+
+    const decision = evaluateStopGate({
+      payloadState: jsonHook.kind,
+      payload: stdinPayload,
+      isGitRepo: true,
+      hasStagedChanges: true,
+      stagedCheck,
+      scriptError: stagedCheck ? null : 'invalid-staged-check-output',
+    });
+
+    if (decision.exitCode === 0) {
+      if (child.stdout) process.stdout.write(child.stdout);
+      process.exit(0);
+    }
+    console.error(JSON.stringify(decision));
+    process.exit(decision.exitCode);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        exitCode: 1,
+        allow: true,
+        blocking: false,
+        status: 'ERROR',
+        hook: 'stop-gate',
+        reason: 'hook-internal-error',
+        error: error.message,
+      }),
+    );
+    process.exit(1);
+  }
 } else if (event === 'pre-commit') {
   const repoRoot = gitRoot(effectiveCwd);
   if (!repoRoot) {
@@ -109,27 +193,47 @@ if (event === 'stop-gate') {
   if (!fs.existsSync(path.join(repoRoot, 'deepstack.config.json'))) {
     process.exit(0);
   }
-  runSubScript('scripts/scm-workflow.mjs', ['push-check', repoRoot]);
+  const remoteName = trailingArgs[0];
+  const remoteUrl = trailingArgs[1];
+  const args = ['push-check', repoRoot];
+  if (remoteName) args.push('--remote-name', remoteName);
+  if (remoteUrl) args.push('--remote-url', remoteUrl);
+  if (rawStdin.trim() || remoteName) args.push('--pre-push-stdin');
+  if (compact) args.push('--compact');
+  runSubScript('scripts/scm-workflow.mjs', args, { input: rawStdin });
 } else if (event === 'pre-tool-use') {
-  if (!stdinPayload) process.exit(0);
-  const repoRoot = gitRoot(effectiveCwd) || effectiveCwd;
-  const { protectedPaths, configError } = loadProtectedPathsConfig({
-    repoRoot,
-    cliPaths: protectFlags,
-    envValue: process.env.DEEPSTACK_PROTECTED_PATHS || '',
-  });
-  const readonlyLock = process.env.DEEPSTACK_READONLY_LOCK === '1';
-  const decision = evaluatePreToolUse({
-    payload: stdinPayload,
-    repoRoot,
-    cwd: effectiveCwd,
-    protectedPaths,
-    readonlyLock,
-    configError,
-  });
-  if (!decision.allow) {
-    console.error(JSON.stringify(decision));
+  try {
+    const repoRoot = gitRoot(effectiveCwd) || effectiveCwd;
+    const { protectedPaths, configError } = loadProtectedPathsConfig({
+      repoRoot,
+      cliPaths: protectFlags,
+      envValue: process.env.DEEPSTACK_PROTECTED_PATHS || '',
+    });
+    const readonlyLock = process.env.DEEPSTACK_READONLY_LOCK === '1';
+    const decision = evaluatePreToolUse({
+      payload: stdinPayload,
+      payloadState: jsonHook.kind,
+      repoRoot,
+      cwd: effectiveCwd,
+      protectedPaths,
+      readonlyLock,
+      configError,
+    });
+    if (!decision.allow) {
+      console.error(JSON.stringify(decision));
+      process.exit(2);
+    }
+    process.exit(0);
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        allow: false,
+        status: 'BLOCKED',
+        hook: 'pre-tool-use',
+        reason: 'hook-internal-error',
+        error: error.message,
+      }),
+    );
     process.exit(2);
   }
-  process.exit(0);
 }
