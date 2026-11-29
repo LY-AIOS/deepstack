@@ -30,9 +30,12 @@ node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --git
 - `SessionStart`：执行 `node "${DEEPSTACK_ROOT}/scripts/agent-preflight.mjs"`，向会话注入只读仓库摘要。
 - `PreToolUse`（matcher: `Edit|Write|MultiEdit|NotebookEdit`）：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" pre-tool-use --compact`。
   - 默认不拦阻任何文件；当目标项目 `deepstack.config.json` 声明 `hooks.protectedPaths`（或环境传入 `DEEPSTACK_PROTECTED_PATHS="evals/,deepstack-quality-gate.json"` / `DEEPSTACK_READONLY_LOCK=1`）时，写入受保护路径将直接返回退出码 `2` 并输出精简 `BLOCKED` JSON 硬拦截。
+  - **Fail-closed 安全边界**：异常 JSON、空载荷、非法 `deepstack.config.json`、写入工具缺少目标路径、符号链接（含悬空/目录/循环符号链接）指向受保护路径、以及 Windows/macOS 大小写变体均会返回退出码 `2` 阻断写入。
 - `Stop`：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" stop-gate --compact`：
-  - 非 Git 目录或无暂存改动时**直接退出 `0`**，不阻塞只读分析与问答。
-  - 若工作区存在暂存（staged）改动，则调用 `staged-check.mjs inspect --compact` 核对工作树是否与暂存区一致。
+  - `stop_hook_active: true` 时**直接退出 `0`**，防止 Claude Code `Stop` 钩子陷入死循环。
+  - 非 Git 目录、无暂存改动（包括仅存在未暂存工作区修改的暂停/失败会话）时**直接退出 `0`**，允许正常结束或任务暂停。
+  - 若工作区存在暂存（staged）改动，则调用 `staged-check.mjs inspect --compact` 核对工作树是否与暂存区一致：一致退出 `0`（PASS），存在暂存区漂移或未跟踪文件冲突时返回 Claude Code 原生阻断退出码 **`2`**（并将 `BLOCKED` JSON 输出到 `stderr`）；畸形输入或脚本内部异常返回非阻断退出码 `1`，避免把宿主锁死在无法停止的循环中。
+  - **生命周期语义边界**：`Stop` 钩子只验证「已暂存 Git index 与工作树是否一致」，**不代表任务已成功或交付已完成**；任务完成/交付门禁仍以 `quality-gate.mjs`、`ci-evidence.mjs`、`review-evidence.mjs` 及人工验收为准。
 
 ## 4. Git `pre-commit` / `pre-push` 包装模板
 

@@ -66,8 +66,10 @@ test('hook-runner stop-gate exits 0 for non-git dir or repo without staged chang
     encoding: 'utf8',
     shell: false,
   });
-  assert.equal(rStagedDirty.status, 1);
-  assert.equal(JSON.parse(rStagedDirty.stdout).status, 'FAIL');
+  assert.equal(rStagedDirty.status, 2);
+  const stopBlocked = JSON.parse(rStagedDirty.stderr);
+  assert.equal(stopBlocked.status, 'BLOCKED');
+  assert.equal(stopBlocked.reason, 'staged-worktree-drift');
 });
 
 test('hook-runner pre-commit delegates to staged-check inspect and pre-push skips unconfigured repos', (t) => {
@@ -246,4 +248,156 @@ test('hook-runner pre-tool-use fails closed on malformed config and enforces cas
 
   assert.equal(matchesProtectedRule('EVALS/cases.json', 'evals/', { caseInsensitive: true }), true);
   assert.equal(matchesProtectedRule('EVALS/cases.json', 'evals/', { caseInsensitive: false }), false);
+});
+
+test('hook-runner stop-gate prevents infinite loop via stop_hook_active, handles malformed JSON as non-blocking, and allows unstaged WIP stop', (t) => {
+  const repo = makeGitRepo(t);
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'staged\n');
+  git(repo, 'add', 'a.txt');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'modified after stage\n');
+
+  const loopGuard = spawnSync(process.execPath, [runner, 'stop-gate', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, stop_hook_active: true }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(loopGuard.status, 0);
+
+  const malformedStop = spawnSync(process.execPath, [runner, 'stop-gate', '--compact'], {
+    cwd: root,
+    input: '{bad json',
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(malformedStop.status, 1);
+  assert.equal(JSON.parse(malformedStop.stderr).reason, 'invalid-hook-payload');
+
+  const wipRepo = makeGitRepo(t);
+  fs.writeFileSync(path.join(wipRepo, 'wip.txt'), 'unstaged paused task\n');
+  const wipStop = spawnSync(process.execPath, [runner, 'stop-gate', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: wipRepo }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(wipStop.status, 0);
+});
+
+test('hook-runner pre-tool-use fails closed on malformed/empty stdin, invalid config shapes, missing target path, and macOS/Win32 case', (t) => {
+  const repo = makeGitRepo(t);
+  fs.writeFileSync(
+    path.join(repo, 'deepstack.config.json'),
+    JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }),
+  );
+
+  for (const [label, stdinText, expectedReason] of [
+    ['malformed', '{not-json', 'invalid-hook-payload'],
+    ['empty', '   ', 'missing-hook-payload'],
+    ['array', '[]', 'invalid-hook-payload'],
+    ['missing-tool', JSON.stringify({ cwd: repo, tool_input: { file_path: 'src/a.mjs' } }), 'missing-tool-name'],
+  ]) {
+    const r = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+      cwd: root,
+      input: stdinText,
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(r.status, 2, `${label}: expected exit 2, got ${r.status}`);
+    assert.equal(JSON.parse(r.stderr).reason, expectedReason, label);
+  }
+
+  const missingPath = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: {} }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(missingPath.status, 2);
+  assert.equal(JSON.parse(missingPath.stderr).reason, 'missing-target-path');
+
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    const caseBypass = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+      cwd: root,
+      input: JSON.stringify({
+        cwd: repo,
+        tool_name: 'Edit',
+        tool_input: { file_path: 'EVALS/cases.json' },
+      }),
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(caseBypass.status, 2);
+    assert.equal(JSON.parse(caseBypass.stderr).matchedRule, 'evals/');
+  }
+
+  for (const badConfig of [
+    'null',
+    '[]',
+    JSON.stringify({ hooks: 'bad' }),
+    JSON.stringify({ hooks: { protectedPaths: [123] } }),
+    JSON.stringify({ hooks: { protectedPaths: [''] } }),
+  ]) {
+    fs.writeFileSync(path.join(repo, 'deepstack.config.json'), badConfig);
+    const badCfgRes = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+      cwd: root,
+      input: JSON.stringify({
+        cwd: repo,
+        tool_name: 'Edit',
+        tool_input: { file_path: 'src/app.mjs' },
+      }),
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(badCfgRes.status, 2, `badConfig=${badConfig}`);
+    assert.equal(JSON.parse(badCfgRes.stderr).reason, 'invalid-hook-config', badConfig);
+  }
+});
+
+test('hook-runner pre-tool-use blocks symlink escapes, dangling symlinks, and symlink loops', (t) => {
+  const repo = makeGitRepo(t);
+  fs.mkdirSync(path.join(repo, 'evals'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'evals', 'cases.json'), '[]\n');
+  fs.writeFileSync(path.join(repo, 'src', 'app.mjs'), 'export default 1;\n');
+  fs.writeFileSync(
+    path.join(repo, 'deepstack.config.json'),
+    JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }),
+  );
+
+  try {
+    fs.symlinkSync(path.join(repo, 'evals', 'cases.json'), path.join(repo, 'live-link.json'));
+    fs.symlinkSync(path.join(repo, 'evals', 'new-file.json'), path.join(repo, 'dangling-link.json'));
+    fs.symlinkSync(path.join(repo, 'evals', 'newdir'), path.join(repo, 'dangling-dir'));
+    fs.symlinkSync(path.join(repo, 'src', 'app.mjs'), path.join(repo, 'evals', 'escape.mjs'));
+    fs.symlinkSync(path.join(repo, 'loop-b.json'), path.join(repo, 'loop-a.json'));
+    fs.symlinkSync(path.join(repo, 'loop-a.json'), path.join(repo, 'loop-b.json'));
+  } catch (err) {
+    if (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EACCES')) {
+      t.skip('Windows environment lacks symlink creation privilege');
+      return;
+    }
+    throw err;
+  }
+
+  for (const target of [
+    'live-link.json',
+    'dangling-link.json',
+    'dangling-dir/sub.json',
+    'evals/escape.mjs',
+    'loop-a.json',
+  ]) {
+    const r = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+      cwd: root,
+      input: JSON.stringify({
+        cwd: repo,
+        tool_name: 'Write',
+        tool_input: { file_path: target },
+      }),
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(r.status, 2, `symlink target ${target} must be blocked with exit 2, got ${r.status}`);
+    assert.equal(JSON.parse(r.stderr).status, 'BLOCKED', target);
+  }
 });
