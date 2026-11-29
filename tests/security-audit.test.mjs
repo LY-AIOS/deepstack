@@ -94,10 +94,20 @@ test('scripts and lib contain zero dynamic code execution or shell:true executio
 
 test('opt-in hook templates are valid and root hooks/hooks.json is absent', () => {
   assert.equal(fs.existsSync(path.join(root, 'hooks/hooks.json')), false, 'hooks must stay opt-in under templates/hooks/');
+  assert.equal(fs.existsSync(path.join(root, 'node_modules')), false, 'root node_modules must remain absent');
+
+  const pkgPath = path.join(root, 'package.json');
+  assert.ok(fs.existsSync(pkgPath), 'root package.json must exist');
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  assert.equal(pkg.type, 'module');
+  for (const depField of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+    assert.equal(Object.keys(pkg[depField] || {}).length, 0, `${depField} must be empty`);
+  }
 
   const settingsPath = path.join(root, 'templates/hooks/claude-code.settings.json');
   const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
   assert.ok(Array.isArray(settings?.hooks?.SessionStart) && settings.hooks.SessionStart.length > 0);
+  assert.ok(Array.isArray(settings?.hooks?.PreToolUse) && settings.hooks.PreToolUse.length > 0);
   assert.ok(Array.isArray(settings?.hooks?.Stop) && settings.hooks.Stop.length > 0);
 
   for (const rel of [
@@ -107,7 +117,11 @@ test('opt-in hook templates are valid and root hooks/hooks.json is absent', () =
   ]) {
     const abs = path.join(root, rel);
     assert.ok(fs.existsSync(abs), `${rel} must exist`);
-    const syntax = spawnSync('sh', ['-n', abs], { encoding: 'utf8', shell: false });
-    assert.equal(syntax.status, 0, `${rel} failed sh -n: ${syntax.stderr}`);
+    const content = fs.readFileSync(abs, 'utf8');
+    assert.ok(content.startsWith('#!/usr/bin/env sh'), `${rel} must start with #!/usr/bin/env sh`);
+    if (process.platform !== 'win32') {
+      const syntax = spawnSync('sh', ['-n', abs], { encoding: 'utf8', shell: false });
+      assert.equal(syntax.status, 0, `${rel} failed sh -n: ${syntax.stderr}`);
+    }
   }
 });

@@ -10,12 +10,23 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${DEEPSTACK_ROOT}/scripts/hook-runner.mjs\" pre-tool-use --compact"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "\"${DEEPSTACK_ROOT}/templates/hooks/claude-stop-gate.sh\""
+            "command": "node \"${DEEPSTACK_ROOT}/scripts/hook-runner.mjs\" stop-gate --compact"
           }
         ]
       }

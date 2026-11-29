@@ -47,6 +47,23 @@ if (!marketplacePlugin) {
   }
 }
 
+if (fs.existsSync(path.join(root, "package.json"))) {
+  const pkg = readJsonFile("package.json");
+  if (pkg) {
+    if (pkg.type !== "module") errors.push("package.json: type must be 'module'");
+    for (const key of ["name", "version", "description"]) {
+      if (canonical?.[key] && pkg[key] !== canonical[key]) {
+        errors.push(`package.json: ${key} differs from canonical manifest`);
+      }
+    }
+    for (const depField of ["dependencies", "devDependencies", "optionalDependencies"]) {
+      if (pkg[depField] && Object.keys(pkg[depField]).length > 0) {
+        errors.push(`package.json: ${depField} must remain empty (zero external dependencies)`);
+      }
+    }
+  }
+}
+
 const skillsRoot = path.join(root, "skills");
 const skillDirs = fs.existsSync(skillsRoot)
   ? fs.readdirSync(skillsRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory())

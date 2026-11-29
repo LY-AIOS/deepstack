@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { collectProtectedPaths, evaluatePreToolUse } from '../lib/hook-runner.mjs';
+
+const deepstackRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const rawArgs = process.argv.slice(2);
+const event = rawArgs[0];
+
+const usage = 'Usage: node scripts/hook-runner.mjs <stop-gate|pre-commit|pre-push|pre-tool-use> [--repo <path>] [--protect <path>]... [--compact]';
+
+let repoArg = null;
+const protectFlags = [];
+let compact = false;
+
+for (let i = 1; i < rawArgs.length; i += 1) {
+  const arg = rawArgs[i];
+  if (arg === '--compact') {
+    compact = true;
+  } else if (arg === '--repo' && rawArgs[i + 1]) {
+    repoArg = rawArgs[++i];
+  } else if (arg === '--protect' && rawArgs[i + 1]) {
+    protectFlags.push(rawArgs[++i]);
+  } else {
+    console.error(usage);
+    process.exit(2);
+  }
+}
+
+if (!['stop-gate', 'pre-commit', 'pre-push', 'pre-tool-use'].includes(event)) {
+  console.error(usage);
+  process.exit(2);
+}
+
+function readStdinSync() {
+  if (process.stdin.isTTY) return '';
+  try {
+    return fs.readFileSync(0, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function parseJsonSafe(raw) {
+  if (!raw || !raw.trim()) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function gitRoot(cwd) {
+  const r = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
+    encoding: 'utf8',
+    shell: false,
+  });
+  return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : null;
+}
+
+function runSubScript(scriptRel, scriptArgs) {
+  const scriptPath = path.join(deepstackRoot, scriptRel);
+  if (!fs.existsSync(scriptPath)) {
+    console.error(`deepstack ${event}: missing ${scriptRel} under ${deepstackRoot}`);
+    process.exit(1);
+  }
+  const child = spawnSync(process.execPath, [scriptPath, ...scriptArgs], {
+    cwd: deepstackRoot,
+    encoding: 'utf8',
+    shell: false,
+  });
+  if (child.stdout) process.stdout.write(child.stdout);
+  if (child.stderr) process.stderr.write(child.stderr);
+  process.exit(child.status ?? 1);
+}
+
+const stdinPayload = parseJsonSafe(readStdinSync());
+const effectiveCwd = path.resolve(
+  repoArg || stdinPayload?.cwd || process.env.DEEPSTACK_PROJECT_ROOT || process.cwd(),
+);
+
+if (event === 'stop-gate') {
+  const repoRoot = gitRoot(effectiveCwd);
+  if (!repoRoot) process.exit(0);
+  const diffCached = spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], {
+    encoding: 'utf8',
+    shell: false,
+  });
+  if (diffCached.status === 0) process.exit(0);
+  const args = ['inspect', repoRoot, ...(compact ? ['--compact'] : [])];
+  runSubScript('scripts/staged-check.mjs', args);
+} else if (event === 'pre-commit') {
+  const repoRoot = gitRoot(effectiveCwd);
+  if (!repoRoot) {
+    console.error(`deepstack pre-commit: not a git repository (${effectiveCwd})`);
+    process.exit(1);
+  }
+  const args = ['inspect', repoRoot, ...(compact ? ['--compact'] : [])];
+  runSubScript('scripts/staged-check.mjs', args);
+} else if (event === 'pre-push') {
+  const repoRoot = gitRoot(effectiveCwd);
+  if (!repoRoot) {
+    console.error(`deepstack pre-push: not a git repository (${effectiveCwd})`);
+    process.exit(1);
+  }
+  if (!fs.existsSync(path.join(repoRoot, 'deepstack.config.json'))) {
+    process.exit(0);
+  }
+  runSubScript('scripts/scm-workflow.mjs', ['push-check', repoRoot]);
+} else if (event === 'pre-tool-use') {
+  if (!stdinPayload) process.exit(0);
+  const repoRoot = gitRoot(effectiveCwd) || effectiveCwd;
+  const protectedPaths = collectProtectedPaths({
+    repoRoot,
+    cliPaths: protectFlags,
+    envValue: process.env.DEEPSTACK_PROTECTED_PATHS || '',
+  });
+  const readonlyLock = process.env.DEEPSTACK_READONLY_LOCK === '1';
+  const decision = evaluatePreToolUse({
+    payload: stdinPayload,
+    repoRoot,
+    cwd: effectiveCwd,
+    protectedPaths,
+    readonlyLock,
+  });
+  if (!decision.allow) {
+    console.error(JSON.stringify(decision));
+    process.exit(2);
+  }
+  process.exit(0);
+}

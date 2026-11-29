@@ -4,33 +4,39 @@ DeepStack 不会在插件安装时自动注入或覆盖宿主的 Hook、Git Hook
 
 ## 1. 为什么提供原生 Hooks 模板
 
-- **Prompt 规则是软约束**：模型在复杂长对话中可能遗忘手动调用 `agent-preflight.mjs` 或 `staged-check.mjs`。
-- **宿主/Git Hook 是确定性硬门禁**：将 DeepStack 确定性脚本接入宿主的 `SessionStart` / `Stop` Hook 或 Git `pre-commit` / `pre-push`，可以在回合开始时注入只读项目上下文，并在提交/推送/宣称完成前自动拦截不一致状态。
+- **Prompt 规则是软约束**：模型在复杂长对话中可能遗忘手动调用 `agent-preflight.mjs`、`staged-check.mjs` 或遵守只读护栏。
+- **跨平台纯 Node.js 硬门禁**：统一由 [`scripts/hook-runner.mjs`](../scripts/hook-runner.mjs) 承接 `PreToolUse`、`Stop`、`pre-commit`、`pre-push` 事件（兼容 macOS / Linux / Windows，不再在 Shell 中内嵌复杂逻辑）。
 - **边界声明**：Hook 属于流程门禁，不等于操作系统级沙箱，也不能替代远程分支保护与人工授权。
 
-## 2. Claude Code 模板接入
+## 2. 一键按需安装（`install-hooks.mjs`）
+
+提供安全、非破坏性的按需安装入口（不会自动触发，必须手动运行）：
+
+```bash
+# 预览将进行的变更（不写入任何文件）
+node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --claude --git --dry-run
+
+# 安全合并到目标仓库 .claude/settings.json（保留既有配置，幂等不重复）
+node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --claude
+
+# 安装 Git pre-commit / pre-push（若已存在非 DeepStack 托管钩子会自动跳过，需 --force 才会覆盖）
+node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --git
+```
+
+## 3. Claude Code 模板接入（含 `PreToolUse` 硬拦截）
 
 参考配置见 [`templates/hooks/claude-code.settings.json`](../templates/hooks/claude-code.settings.json)：
 
-- `SessionStart`：执行 `node "${DEEPSTACK_ROOT}/scripts/agent-preflight.mjs"`，向会话注入只读仓库摘要（Git 工作流、Authority 路径、`CURRENT` 状态与技术栈），不授予任何写权限。
-- `Stop`：执行 [`templates/hooks/claude-stop-gate.sh`](../templates/hooks/claude-stop-gate.sh)：
+- `SessionStart`：执行 `node "${DEEPSTACK_ROOT}/scripts/agent-preflight.mjs"`，向会话注入只读仓库摘要。
+- `PreToolUse`（matcher: `Edit|Write|MultiEdit|NotebookEdit`）：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" pre-tool-use --compact`。
+  - 默认不拦阻任何文件；当目标项目 `deepstack.config.json` 声明 `hooks.protectedPaths`（或环境传入 `DEEPSTACK_PROTECTED_PATHS="evals/,deepstack-quality-gate.json"` / `DEEPSTACK_READONLY_LOCK=1`）时，写入受保护路径将直接返回退出码 `2` 并输出精简 `BLOCKED` JSON 硬拦截。
+- `Stop`：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" stop-gate --compact`：
   - 非 Git 目录或无暂存改动时**直接退出 `0`**，不阻塞只读分析与问答。
-  - 若工作区存在暂存（staged）改动，则调用 `staged-check.mjs inspect` 核对工作树是否与暂存区一致（拦截“测了 A、暂存 B”或未跟踪源码遗漏）。
+  - 若工作区存在暂存（staged）改动，则调用 `staged-check.mjs inspect --compact` 核对工作树是否与暂存区一致。
 
-将 `templates/hooks/claude-code.settings.json` 中的 `hooks` 片段按需合并到目标项目的 `.claude/settings.json` 或本地配置中，并确保运行环境中导出 `DEEPSTACK_ROOT`（指向 DeepStack 插件目录）。
+## 4. Git `pre-commit` / `pre-push` 包装模板
 
-## 3. Git `pre-commit` / `pre-push` 模板接入
+[`templates/hooks/git-pre-commit.sh`](../templates/hooks/git-pre-commit.sh) 与 [`templates/hooks/git-pre-push.sh`](../templates/hooks/git-pre-push.sh) 已收口为极简转发入口（或直接由 `install-hooks.mjs --git` 生成），最终统一执行：
 
-若希望脱离具体 Agent 宿主在 Git 层强制校验，可将脚本链接或复制到目标仓库 `.git/hooks/`（或接入项目既有 Hook 管理器），并导出 `DEEPSTACK_ROOT`：
-
-```bash
-export DEEPSTACK_ROOT="/path/to/deepstack"
-
-# 提交前校验暂存区与工作树一致性
-cp "$DEEPSTACK_ROOT/templates/hooks/git-pre-commit.sh" .git/hooks/pre-commit
-chmod +x .git/hooks/pre-commit
-
-# 推送前校验 deepstack.config.json 工作流与远端基线（未配置 deepstack.config.json 时自动放行）
-cp "$DEEPSTACK_ROOT/templates/hooks/git-pre-push.sh" .git/hooks/pre-push
-chmod +x .git/hooks/pre-push
-```
+- `pre-commit` → `node "$DEEPSTACK_ROOT/scripts/hook-runner.mjs" pre-commit --compact`
+- `pre-push` → `node "$DEEPSTACK_ROOT/scripts/hook-runner.mjs" pre-push --compact`（未配置 `deepstack.config.json` 时自动退出 `0`）
