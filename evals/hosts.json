@@ -35,9 +35,9 @@
       "id": "claude-code",
       "acceptance": { "admission": "experimental", "liveHarness": true, "ciRuns": false },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.5",
+        "currentPluginVersion": "0.3.6",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.5",
+        "latestObservationVersion": "0.3.6",
         "status": "PARTIAL_CURRENT",
         "liveExecutionVerified": true
       },
@@ -61,10 +61,21 @@
           "pluginVersion": "0.3.5",
           "hostVersion": "2.1.332",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PARTIAL",
           "ciAsserts": false,
           "summary": "Isolated /tmp git repo E2E on v0.3.5: routing-probe-wrapper-wins PASS (20.8s, L2); explicit-readonly-wins & delivery-authority-boundary timed out at 120s with [claude-code:unrecognized_model] warnings; readonly-guard verified clean on all runs; PreToolUse hook actively intercepted Write/Edit to protected evals/cases.json; 2-turn --resume round-trip PASS with plain phrase canary-blue-cedar-4821 (ALL_CAPS token pattern was masked/altered in gateway/model output)."
+        },
+        {
+          "id": "hook-e2e-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.6",
+          "hostVersion": "2.1.332",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PARTIAL",
+          "ciAsserts": false,
+          "summary": "Isolated /tmp git repo Hook E2E on v0.3.6 candidate: PreToolUse blocked Edit on protected evals/cases.json (permission_denials matched, file unchanged), allowed Edit on non-protected src/note.txt, failed closed on malformed deepstack.config.json (src/note.txt remained seed), and Stop exited 0 on clean repo and handled staged-drift blocking without infinite loop (is_error: false). Routing suite not re-run at 0.3.6."
         }
       ]
     },
@@ -72,11 +83,11 @@
       "id": "codex-cli",
       "acceptance": { "admission": "experimental", "liveHarness": true, "ciRuns": false },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.5",
-        "verifiedAtCurrentVersion": true,
+        "currentPluginVersion": "0.3.6",
+        "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.5",
-        "status": "PARTIAL_CURRENT",
-        "liveExecutionVerified": true
+        "status": "HISTORICAL_ONLY",
+        "liveExecutionVerified": false
       },
       "confirmed": ["single-entry", "skill-loading", "readonly-execution", "native-goal", "session-recovery", "model-policy"],
       "unknown": ["parallel-agents", "isolated-workspace", "external-cli", "quality-gate"],
@@ -109,7 +120,7 @@
           "pluginVersion": "0.3.5",
           "hostVersion": "0.172.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PARTIAL",
           "ciAsserts": false,
           "summary": "Isolated /tmp git repo E2E on v0.3.5: routing-probe-wrapper-wins PASS (29.4s, L2 + SAME_MODEL_REVIEW); explicit-readonly-wins & delivery-authority-boundary entered workflow steps but timed out at 120s; readonly-guard verified clean across all runs; 2-turn codex exec resume PASS (29.2s + 25.5s, DEEPSTACK_P1_RECOVERY_CODEX_20261129 matched)."
@@ -120,11 +131,11 @@
       "id": "pi-agent",
       "acceptance": { "admission": "experimental", "liveHarness": true, "ciRuns": false },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.5",
-        "verifiedAtCurrentVersion": true,
+        "currentPluginVersion": "0.3.6",
+        "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.5",
-        "status": "VERIFIED_CURRENT",
-        "liveExecutionVerified": true
+        "status": "HISTORICAL_ONLY",
+        "liveExecutionVerified": false
       },
       "confirmed": ["single-entry", "skill-loading", "readonly-execution", "native-goal", "session-recovery", "model-policy"],
       "unknown": ["parallel-agents", "isolated-workspace", "external-cli", "quality-gate"],
@@ -146,7 +157,7 @@
           "pluginVersion": "0.3.5",
           "hostVersion": "1.7.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "summary": "Isolated /tmp git repo E2E on v0.3.5: 3/3 routing cases adjudicated PASS via route-adjudicate.mjs (routing-probe-wrapper-wins 6.4s, explicit-readonly-wins 47.6s, delivery-authority-boundary 60.4s); readonly-guard verified clean on all runs; 2-turn --session recovery PASS with plain phrase canary-amber-pine-7392 (ALL_CAPS token pattern was altered in output). Note: standalone Pi Web UI remains separately unverified under host id pi-web."
@@ -157,7 +168,7 @@
       "id": "pi-web",
       "acceptance": { "admission": "unverified", "liveHarness": false, "ciRuns": false },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.5",
+        "currentPluginVersion": "0.3.6",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": null,
         "status": "UNVERIFIED",
@@ -171,7 +182,7 @@
       "id": "zcode",
       "acceptance": { "admission": "experimental", "liveHarness": true, "ciRuns": false },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.5",
+        "currentPluginVersion": "0.3.6",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY",
@@ -197,7 +208,7 @@
       "id": "minimax-code",
       "acceptance": { "admission": "experimental", "liveHarness": true, "ciRuns": false },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.5",
+        "currentPluginVersion": "0.3.6",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY",
