@@ -5,19 +5,25 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { judgeCiEvidence } from '../lib/ci-evidence.mjs';
 import { judgeReviewEvidence } from '../lib/review-evidence.mjs';
+import { compactReviewEvidence } from '../lib/compact-output.mjs';
 
-const [repoArg, commitSha, ...args] = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const compact = rawArgs.includes('--compact');
+const [repoArg, commitSha, ...args] = rawArgs.filter((arg) => arg !== '--compact');
 const fullSha = /^[a-f0-9]{40}$/;
 function run(command, argv, cwd) {
   return spawnSync(command, argv, { cwd, encoding: 'utf8', shell: false,
     timeout: 40_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
 }
+function printPayload(data) {
+  console.log(compact ? JSON.stringify(compactReviewEvidence(data)) : JSON.stringify(data, null, 2));
+}
 function result(data, code = 3) {
-  console.log(JSON.stringify(data, null, 2));
+  printPayload(data);
   process.exit(code);
 }
 if (!repoArg || !fullSha.test(commitSha || '')) {
-  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]...');
+  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoArg);
@@ -55,9 +61,9 @@ catch { result({ status: 'INCOMPLETE', reason: 'github-ci-unparseable', commitSh
 const assessment = judgeReviewEvidence({ commitSha, parentSha: parentList[0] || null,
   parentShas: parentList, treeSha: tree.stdout.trim(), policy, ci, checks: reports });
 const diff = run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', commitSha], repo);
-console.log(JSON.stringify({
+printPayload({
   ...assessment, repository, ci, changedFiles: diff.status === 0 ? diff.stdout.trim().split('\n').filter(Boolean) : null,
   source: 'git-commit+committed-config+live-github-actions',
   worktreeIndependent: true,
-}, null, 2));
+});
 process.exitCode = assessment.status === 'READY_FOR_HUMAN_REVIEW' ? 0 : assessment.status === 'BLOCKED' ? 1 : 3;

@@ -1,14 +1,23 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compactGoalState } from "../lib/compact-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GOAL_SCHEMA = 1;
 const REQUIRED = ["schema", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "next_step", "updated_at"];
 const STATUSES = new Set(["active", "blocked", "complete"]);
 
+const rawArgs = process.argv.slice(2);
+const compact = rawArgs.includes("--compact");
+const [command, target, ...args] = rawArgs.filter((arg) => arg !== "--compact");
+
+function emit(payload) {
+  console.log(compact ? JSON.stringify(compactGoalState(payload)) : JSON.stringify(payload, null, 2));
+}
+
 function usage() {
-  console.error("Usage: node scripts/goal-state.mjs <adapter|init|validate|update|summary> ...");
+  console.error("Usage: node scripts/goal-state.mjs <adapter|init|validate|update|summary> ... [--compact]");
   process.exitCode = 2;
 }
 
@@ -114,30 +123,30 @@ function adapter(host) {
     recommendation: nativeGoal ? goalAdapter.entry : "fallback checkpoint only when explicitly requested",
     status: nativeGoal ? "READY" : "ROUTER_UNVERIFIED",
   };
-  console.log(JSON.stringify(result, null, 2));
+  emit(result);
 }
 
-function init(repo, args) {
+function init(repo, initArgs) {
   const file = checkpointPath(repo);
-  if (fs.existsSync(file) && !has(args, "--force")) throw new Error(`checkpoint exists: ${file}; use --force only for an explicit reset`);
-  const list = (flag, fallback = []) => values(args, flag).length ? values(args, flag) : fallback;
+  if (fs.existsSync(file) && !has(initArgs, "--force")) throw new Error(`checkpoint exists: ${file}; use --force only for an explicit reset`);
+  const list = (flag, fallback = []) => values(initArgs, flag).length ? values(initArgs, flag) : fallback;
   const data = {
     schema: GOAL_SCHEMA,
-    status: value(args, "--status", "active"),
-    goal: value(args, "--goal"),
-    scope: value(args, "--scope", "current repository"),
+    status: value(initArgs, "--status", "active"),
+    goal: value(initArgs, "--goal"),
+    scope: value(initArgs, "--scope", "current repository"),
     non_goals: list("--non-goal"),
     constraints: list("--constraint"),
     acceptance: list("--acceptance"),
-    current_phase: value(args, "--phase", "1"),
+    current_phase: value(initArgs, "--phase", "1"),
     evidence: list("--evidence"),
     blockers: list("--blocker"),
-    next_step: value(args, "--next-step", "define the next verifiable phase"),
+    next_step: value(initArgs, "--next-step", "define the next verifiable phase"),
     updated_at: now(),
   };
   if (!data.goal || !data.acceptance.length) throw new Error("init requires --goal and at least one --acceptance");
   writeCheckpoint(file, data);
-  console.log(JSON.stringify({ ok: true, command: "init", file, data }, null, 2));
+  emit({ ok: true, command: "init", file, data });
 }
 
 function validate(fileInput) {
@@ -145,32 +154,31 @@ function validate(fileInput) {
   const { data } = parseCheckpoint(file);
   const errors = validateData(data);
   if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
-  console.log(JSON.stringify({ ok: true, command: "validate", file, status: data.status, phase: data.current_phase }, null, 2));
+  emit({ ok: true, command: "validate", file, status: data.status, phase: data.current_phase });
 }
 
-function update(fileInput, args) {
+function update(fileInput, updateArgs) {
   const file = checkpointPath(fileInput);
   const parsed = parseCheckpoint(file);
   const data = parsed.data;
   const scalarFlags = [["--status", "status"], ["--phase", "current_phase"], ["--next-step", "next_step"], ["--goal", "goal"], ["--scope", "scope"]];
-  for (const [flag, key] of scalarFlags) if (value(args, flag) !== undefined) data[key] = value(args, flag);
+  for (const [flag, key] of scalarFlags) if (value(updateArgs, flag) !== undefined) data[key] = value(updateArgs, flag);
   for (const [flag, key] of [["--evidence", "evidence"], ["--blocker", "blockers"], ["--acceptance", "acceptance"], ["--constraint", "constraints"], ["--non-goal", "non_goals"]]) {
-    data[key] = [...data[key], ...values(args, flag)];
+    data[key] = [...data[key], ...values(updateArgs, flag)];
   }
   data.updated_at = now();
   writeCheckpoint(file, data);
-  console.log(JSON.stringify({ ok: true, command: "update", file, status: data.status, phase: data.current_phase }, null, 2));
+  emit({ ok: true, command: "update", file, status: data.status, phase: data.current_phase });
 }
 
 function summary(fileInput) {
   const file = checkpointPath(fileInput);
   const { data } = parseCheckpoint(file);
   const errors = validateData(data);
-  console.log(JSON.stringify({ ok: errors.length === 0, command: "summary", file, status: data.status, phase: data.current_phase, goal: data.goal, next_step: data.next_step, evidence_count: data.evidence.length, blockers: data.blockers, errors }, null, 2));
+  emit({ ok: errors.length === 0, command: "summary", file, status: data.status, phase: data.current_phase, goal: data.goal, next_step: data.next_step, evidence_count: data.evidence.length, blockers: data.blockers, errors });
   if (errors.length) process.exitCode = 1;
 }
 
-const [command, target, ...args] = process.argv.slice(2);
 try {
   if (!command) usage();
   else if (command === "adapter" && target) adapter(target);
@@ -180,6 +188,7 @@ try {
   else if (command === "summary" && target) summary(target);
   else usage();
 } catch (error) {
-  console.error(`ERROR ${error.message}`);
+  if (compact) emit({ ok: false, command, error: error.message });
+  else console.error(`ERROR ${error.message}`);
   process.exitCode = 1;
 }

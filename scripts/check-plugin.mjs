@@ -2,8 +2,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compactCheckPlugin } from "../lib/compact-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const compact = process.argv.slice(2).includes("--compact");
 const errors = [];
 
 function readJsonFile(relativePath) {
@@ -24,7 +26,7 @@ if (!manifests.length) errors.push("no plugin manifest found");
 
 const canonical = manifests[0]?.value;
 for (const { file, value } of manifests) {
-  for (const key of ["name", "version"]) {
+  for (const key of ["name", "version", "description"]) {
     if (!value[key]) errors.push(`${file}: missing ${key}`);
     if (canonical?.[key] && value[key] !== canonical[key]) {
       errors.push(`${file}: ${key} differs from canonical manifest`);
@@ -319,7 +321,20 @@ for (const file of markdownFiles(skillsRoot)) {
   }
 }
 
-if (errors.length) {
+if (compact) {
+  console.log(
+    JSON.stringify(
+      compactCheckPlugin({
+        ok: errors.length === 0,
+        manifests: manifests.length,
+        skills: names.size,
+        routeCases: routeCases?.cases?.length || 0,
+        errors,
+      }),
+    ),
+  );
+  if (errors.length) process.exitCode = 1;
+} else if (errors.length) {
   console.error(errors.map((error) => `ERROR ${error}`).join("\n"));
   process.exitCode = 1;
 } else {

@@ -81,9 +81,11 @@ node "$DEEPSTACK_ROOT/scripts/writer-lease.mjs" release /path/to/project
 node scripts/quality-gate.mjs plan /path/to/project --manifest /path/to/project/deepstack-quality-gate.json
 node scripts/quality-gate.mjs run /path/to/project --manifest /path/to/project/deepstack-quality-gate.json --component backend --category test
 node scripts/quality-gate.mjs run /path/to/project --manifest /path/to/project/deepstack-quality-gate.json --component web --category test
-# 可选 --compact：供 Agent 消费的单行降噪输出（PASS 省略日志尾；FAIL/TIMEOUT 提取去 ANSI 报错摘要）
+# 可选 --compact：供 Agent 消费的单行降噪输出（含 nextAction；quality-gate FAIL/TIMEOUT 另附去 ANSI 报错摘要）
 node scripts/quality-gate.mjs run /path/to/project --manifest /path/to/project/deepstack-quality-gate.json --component backend --category test --compact
 ```
+
+> 除 `quality-gate.mjs` 与 `project-doctor.mjs` 外，`staged-check.mjs`、`ci-evidence.mjs`、`review-evidence.mjs`、`host-acceptance.mjs`、`goal-state.mjs`、`issue-governance.mjs`、`check-plugin.mjs` 也均支持 `--compact`：输出单行精简 JSON，并在失败/阻断时附带 `nextAction` 修复指引；不传 `--compact` 时保持完整默认输出不变。
 
 执行器以 `spawnSync(executable, args, {shell:false})` 执行，拒绝相对工作目录越界、仓库外或未提交 manifest、与 HEAD 不一致的 manifest、动态覆盖和 shell wrapper。**manifest 是与源码同等可信的可执行配置**；目前只允许执行 HEAD 已提交且未被本地改写的 manifest。如果需要新增或修改 manifest，应先在项目正常代码审查流程中提交它，再使用新的授权命令。它授权的脚本仍可能改变文件或访问资源。`readonly` 仅限制指定的类别，不是操作系统只读沙箱。缺少命令不构成测试通过。
 

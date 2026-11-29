@@ -4,14 +4,18 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { inspectStagedSnapshot, compareStagedSnapshots } from '../lib/staged-check.mjs';
+import { compactStagedCheck } from '../lib/compact-output.mjs';
 
-const [command, repoInput, ...args] = process.argv.slice(2);
-function output(result) {
-  console.log(JSON.stringify(result));
+const rawArgs = process.argv.slice(2);
+const compact = rawArgs.includes('--compact');
+const [command, repoInput, ...args] = rawArgs.filter((arg) => arg !== '--compact');
+
+function output(result, checkPayload = null) {
+  console.log(JSON.stringify(compact ? compactStagedCheck(result, checkPayload) : result));
   if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
 }
 if (!repoInput || !['inspect', 'run'].includes(command)) {
-  console.error('Usage: node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...]');
+  console.error('Usage: node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoInput);
@@ -19,10 +23,14 @@ const before = inspectStagedSnapshot(repo);
 if (command === 'inspect' || before.status !== 'PASS') {
   output(before); // no execution when index cannot be matched
 } else {
-  const child = spawnSync(process.execPath, ['scripts/quality-gate.mjs', 'run', repo, ...args], {
-    cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
-    shell: false, encoding: 'utf8', timeout: 3_660_000,
-  });
+  const child = spawnSync(
+    process.execPath,
+    ['scripts/quality-gate.mjs', 'run', repo, ...args, ...(compact ? ['--compact'] : [])],
+    {
+      cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
+      shell: false, encoding: 'utf8', timeout: 3_660_000,
+    },
+  );
   let check;
   try { check = JSON.parse(child.stdout); } catch { check = { status: 'UNKNOWN', reason: 'invalid-quality-gate-response' }; }
   const after = inspectStagedSnapshot(repo);
@@ -35,5 +43,5 @@ if (command === 'inspect' || before.status !== 'PASS') {
       args: check.args, component: check.component || 'root', category: check.category, exitCode: check.exitCode },
     reasons: [...integrity.reasons, ...(status === 'PASS' ? [] : [check.reason || `check-status:${check.status}`])],
     limitations: ['Snapshot evidence only, not a sandbox, commit-hook enforcement, or exact-SHA CI'],
-  });
+  }, check);
 }

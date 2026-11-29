@@ -11,6 +11,7 @@ import {
   caseSetDigest,
   parseRouteOutput,
 } from "../lib/route-contract.mjs";
+import { compactHostAcceptance } from "../lib/compact-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_OUTPUT_BYTES = 256 * 1024;
@@ -318,14 +319,19 @@ function importEvidence(inputPath) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
+  const rawArgs = process.argv.slice(2);
+  const compact = rawArgs.includes("--compact");
+  const args = rawArgs.filter((arg) => arg !== "--compact");
   const command = args[0];
+  const printOut = (payload) => {
+    console.log(compact ? JSON.stringify(compactHostAcceptance(payload)) : JSON.stringify(payload, null, 2));
+  };
   if (!command) {
     console.error(`usage:
-  host-acceptance suite [--mode fixture]
-  host-acceptance probe-live
-  host-acceptance import --input <evidence.json>
-  host-acceptance record-fixture --out <path>`);
+  host-acceptance suite [--mode fixture] [--compact]
+  host-acceptance probe-live [--compact]
+  host-acceptance import --input <evidence.json> [--compact]
+  host-acceptance record-fixture --out <path> [--compact]`);
     process.exit(2);
   }
 
@@ -346,14 +352,14 @@ async function main() {
       countsAsLiveVerified: false,
       results,
     };
-    console.log(JSON.stringify(summary, null, 2));
+    printOut(summary);
     process.exit(summary.ok ? 0 : 1);
   }
 
   if (command === "probe-live") {
     const probe = await runLiveProbe();
     const summary = { schema: 1, command: "probe-live", ...probe };
-    console.log(JSON.stringify(summary, null, 2));
+    printOut(summary);
     process.exit(probe.status === "BLOCKED_NOT_CONFIGURED" ? 0 : probe.ok ? 0 : 1);
   }
 
@@ -361,7 +367,7 @@ async function main() {
     const idx = args.indexOf("--input");
     if (idx < 0) process.exit(2);
     const result = importEvidence(args[idx + 1]);
-    console.log(JSON.stringify({ schema: 1, command: "import", ...result }, null, 2));
+    printOut({ schema: 1, command: "import", ...result });
     process.exit(result.ok ? 0 : 1);
   }
 
@@ -398,7 +404,7 @@ async function main() {
     evidence.limitations = contract.defaultLimitations;
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, `${JSON.stringify(evidence, null, 2)}\n`);
-    console.log(JSON.stringify({ ok: true, command: "record-fixture", path: outPath, verificationTier: "fixture-sim" }, null, 2));
+    printOut({ ok: true, command: "record-fixture", path: outPath, verificationTier: "fixture-sim" });
     process.exit(0);
   }
 

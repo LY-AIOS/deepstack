@@ -4,13 +4,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseIndexedIssue, selectCandidates, parseBoundaryItems, renderMatrix, writeMatrix } from '../lib/issue-governance.mjs';
+import { compactIssueGovernance } from '../lib/compact-output.mjs';
+
+const rawArgs = process.argv.slice(2);
+const compact = rawArgs.includes('--compact');
+const [command, repoArg, ...args] = rawArgs.filter((arg) => arg !== '--compact');
 
 function respond(payload, code = null) {
-  console.log(JSON.stringify(payload, null, 2));
+  console.log(compact ? JSON.stringify(compactIssueGovernance(payload)) : JSON.stringify(payload, null, 2));
   if (code !== null) process.exitCode = code;
 }
-function run(cwd, args) {
-  const result = spawnSync('gh', args, { cwd, encoding: 'utf8', timeout: 30_000, shell: false });
+function run(cwd, argv) {
+  const result = spawnSync('gh', argv, { cwd, encoding: 'utf8', timeout: 30_000, shell: false });
   if (result.status !== 0) throw new Error('github-unavailable');
   return result.stdout.trim();
 }
@@ -18,9 +23,8 @@ function within(root, file) {
   const rel = path.relative(root, file);
   return rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
-const [command, repoArg, ...args] = process.argv.slice(2);
 if (!command || !repoArg || !['status', 'candidates', 'matrix'].includes(command)) {
-  console.error('Usage: node scripts/issue-governance.mjs <status|candidates|matrix> <repo> [--issue <n>] [--write]');
+  console.error('Usage: node scripts/issue-governance.mjs <status|candidates|matrix> <repo> [--issue <n>] [--write] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoArg);

@@ -5,11 +5,33 @@ on:
   pull_request:
 
 jobs:
-  plugin:
-    runs-on: ubuntu-latest
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            node: 20
+          - os: ubuntu-latest
+            node: 22
+          - os: macos-latest
+            node: 20
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node scripts/verify.mjs
+      - run: node --test tests/*.test.mjs
+
+  validate-windows:
+    # Schema-1 `npm` and symlink tests stay on POSIX until Windows hook/npm support lands in 0.3.2.
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/verify.mjs
+      - run: node scripts/check-plugin.mjs --compact
+      - run: node --test tests/compact-output.test.mjs tests/security-audit.test.mjs tests/ci-evidence.test.mjs tests/review-evidence.test.mjs tests/issue-governance.test.mjs tests/scm-workflow.test.mjs tests/staged-check.test.mjs tests/project-doctor.test.mjs tests/agent-preflight.test.mjs tests/manifest-provenance.test.mjs tests/host-acceptance.test.mjs tests/quality-gate-mixed.test.mjs
