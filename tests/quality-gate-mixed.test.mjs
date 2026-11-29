@@ -8,9 +8,6 @@ import { spawnSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.join(root, 'fixtures/quality-gate/mixed');
-const posixOnlySkip = process.platform === 'win32'
-  ? 'POSIX python3/npm executables require POSIX PATH without shell:true'
-  : false;
 
 function run(manifest, component = 'backend', category = 'test', extra = [], targetRepo = repo) {
   const result = spawnSync(process.execPath, [
@@ -20,10 +17,10 @@ function run(manifest, component = 'backend', category = 'test', extra = [], tar
   assert.ok(result.stdout.startsWith('{'), result.stderr);
   return JSON.parse(result.stdout);
 }
-test('mixed Python backend command succeeds', { skip: posixOnlySkip }, () => {
+test('mixed Python backend command succeeds', () => {
   assert.equal(run('deepstack-quality-gate.json').status, 'PASS');
 });
-test('mixed Node frontend command succeeds', { skip: posixOnlySkip }, () => {
+test('mixed Node frontend command succeeds', () => {
   assert.equal(run('deepstack-quality-gate.json', 'frontend').status, 'PASS');
 });
 test('cross-platform schema-2 node component execution verifies PASS and FAIL', (t) => {

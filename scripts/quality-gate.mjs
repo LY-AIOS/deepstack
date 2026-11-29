@@ -60,9 +60,36 @@ function trustCommand(repo, command, manifest, category) {
   return { ok: true, script };
 }
 
+function resolveSpawnTarget(executable, args) {
+  if (process.platform === "win32" && String(executable).toLowerCase() === "npm") {
+    const execDir = path.dirname(process.execPath);
+    const candidates = [
+      path.join(execDir, "node_modules", "npm", "bin", "npm-cli.js"),
+      path.join(execDir, "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+    ];
+    if (
+      typeof process.env.npm_execpath === "string" &&
+      path.basename(process.env.npm_execpath).toLowerCase() === "npm-cli.js"
+    ) {
+      candidates.push(process.env.npm_execpath);
+    }
+    for (const candidate of candidates) {
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+          return { executable: process.execPath, args: [candidate, ...args] };
+        }
+      } catch {
+        // Continue checking fallback npm-cli.js locations.
+      }
+    }
+  }
+  return { executable, args };
+}
+
 function execute(repo, command, timeoutMs) {
   const started = Date.now();
-  const child = spawnSync("npm", ["run", command.match(/^npm run ([a-zA-Z0-9:_-]+)$/)[1]], {
+  const target = resolveSpawnTarget("npm", ["run", command.match(/^npm run ([a-zA-Z0-9:_-]+)$/)[1]]);
+  const child = spawnSync(target.executable, target.args, {
     cwd: repo,
     encoding: "utf8",
     timeout: timeoutMs,
@@ -215,7 +242,8 @@ function runComponent(repo, manifest, options) {
     return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "invalid-timeout" });
   }
   const started = Date.now();
-  const child = spawnSync(spec.executable, spec.args, {
+  const target = resolveSpawnTarget(spec.executable, spec.args);
+  const child = spawnSync(target.executable, target.args, {
     cwd: spec.cwd, encoding: "utf8", shell: false, timeout: timeoutMs,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
   });
