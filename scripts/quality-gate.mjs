@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactQualityGatePlan, compactQualityGateRun } from "../lib/compact-output.mjs";
+import { canonicalPath } from "../lib/path-utils.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATEGORIES = ["format", "lint", "type", "test", "security"];
@@ -142,9 +143,9 @@ function trackedManifest(repo, manifestFile) {
   let repoReal;
   let full;
   try {
-    root = fs.realpathSync(gitRoot.stdout.trim());
-    repoReal = fs.realpathSync(repo);
-    full = fs.realpathSync(manifestFile);
+    root = canonicalPath(gitRoot.stdout.trim());
+    repoReal = canonicalPath(repo);
+    full = canonicalPath(manifestFile);
   } catch {
     return false;
   }
@@ -159,8 +160,12 @@ function trackedManifest(repo, manifestFile) {
   if (committed.status !== 0) return false;
   try {
     const live = fs.readFileSync(full);
-    return live.length <= 1024 * 1024 && Buffer.isBuffer(committed.stdout) &&
-      live.equals(committed.stdout);
+    if (live.length > 1024 * 1024 || !Buffer.isBuffer(committed.stdout)) return false;
+    if (live.equals(committed.stdout)) return true;
+    // Normalize CRLF -> LF for Windows core.autocrlf=true checkouts of UTF-8 JSON manifests.
+    const liveLf = Buffer.from(live.toString("utf8").replaceAll("\r\n", "\n"), "utf8");
+    const committedLf = Buffer.from(committed.stdout.toString("utf8").replaceAll("\r\n", "\n"), "utf8");
+    return liveLf.equals(committedLf);
   } catch { return false; }
 }
 function componentCommand(repo, manifest, options) {
@@ -185,7 +190,7 @@ function componentCommand(repo, manifest, options) {
   }
   const cwd = path.resolve(repo, relativeCwd);
   if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) return { status: "REJECTED", reason: "missing-cwd" };
-  const realRoot = fs.realpathSync(repo), realCwd = fs.realpathSync(cwd);
+  const realRoot = canonicalPath(repo), realCwd = canonicalPath(cwd);
   if (realRoot !== realCwd && !within(realRoot, realCwd)) return { status: "REJECTED", reason: "cwd-escape" };
   return { status: "AUTHORIZED", executable, args, cwd, component: id };
 }

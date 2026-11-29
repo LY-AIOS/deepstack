@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectProtectedPaths, evaluatePreToolUse } from '../lib/hook-runner.mjs';
+import { evaluatePreToolUse, loadProtectedPathsConfig } from '../lib/hook-runner.mjs';
 
 const deepstackRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rawArgs = process.argv.slice(2);
@@ -113,7 +113,7 @@ if (event === 'stop-gate') {
 } else if (event === 'pre-tool-use') {
   if (!stdinPayload) process.exit(0);
   const repoRoot = gitRoot(effectiveCwd) || effectiveCwd;
-  const protectedPaths = collectProtectedPaths({
+  const { protectedPaths, configError } = loadProtectedPathsConfig({
     repoRoot,
     cliPaths: protectFlags,
     envValue: process.env.DEEPSTACK_PROTECTED_PATHS || '',
@@ -125,6 +125,7 @@ if (event === 'stop-gate') {
     cwd: effectiveCwd,
     protectedPaths,
     readonlyLock,
+    configError,
   });
   if (!decision.allow) {
     console.error(JSON.stringify(decision));

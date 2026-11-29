@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseIndexedIssue, selectCandidates, parseBoundaryItems, renderMatrix, writeMatrix } from '../lib/issue-governance.mjs';
 import { compactIssueGovernance } from '../lib/compact-output.mjs';
+import { canonicalPath } from '../lib/path-utils.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -71,10 +72,10 @@ try {
               if (!within(repo, directory)) respond({ status: 'REJECTED', reason: 'matrix-path-escape' }, 1);
               else {
                 // Check existing ancestors BEFORE creating anything: symlinks may escape.
-                const realRoot = fs.realpathSync(repo);
+                const realRoot = canonicalPath(repo);
                 let ancestor = directory;
                 while (!fs.existsSync(ancestor)) ancestor = path.dirname(ancestor);
-                const realAncestor = fs.realpathSync(ancestor);
+                const realAncestor = canonicalPath(ancestor);
                 if (realRoot !== realAncestor && !within(realRoot, realAncestor)) {
                   respond({ status: 'REJECTED', reason: 'matrix-symlink-escape' }, 1);
                 } else {

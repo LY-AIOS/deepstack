@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { matchesProtectedRule } from '../lib/hook-runner.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runner = path.join(root, 'scripts/hook-runner.mjs');
@@ -193,4 +194,56 @@ test('hook-runner pre-tool-use enforces opt-in protectedPaths and readonlyLock',
     shell: false,
   });
   assert.equal(allowRead.status, 0);
+});
+
+test('hook-runner pre-tool-use fails closed on malformed config and enforces case-insensitive Windows rules', (t) => {
+  const repo = makeGitRepo(t);
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), '{ invalid json');
+
+  const blockedWrite = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({
+      cwd: repo,
+      tool_name: 'Write',
+      tool_input: { file_path: 'src/app.mjs' },
+    }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(blockedWrite.status, 2);
+  const blockJson = JSON.parse(blockedWrite.stderr);
+  assert.equal(blockJson.status, 'BLOCKED');
+  assert.equal(blockJson.reason, 'invalid-hook-config');
+
+  const allowRead = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({
+      cwd: repo,
+      tool_name: 'Read',
+      tool_input: { file_path: 'src/app.mjs' },
+    }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(allowRead.status, 0);
+
+  fs.writeFileSync(
+    path.join(repo, 'deepstack.config.json'),
+    JSON.stringify({ hooks: { protectedPaths: 'evals/' } }),
+  );
+  const blockedBadShape = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({
+      cwd: repo,
+      tool_name: 'Edit',
+      tool_input: { file_path: 'src/app.mjs' },
+    }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(blockedBadShape.status, 2);
+  assert.equal(JSON.parse(blockedBadShape.stderr).reason, 'invalid-hook-config');
+
+  assert.equal(matchesProtectedRule('EVALS/cases.json', 'evals/', { caseInsensitive: true }), true);
+  assert.equal(matchesProtectedRule('EVALS/cases.json', 'evals/', { caseInsensitive: false }), false);
 });

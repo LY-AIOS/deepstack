@@ -12,6 +12,7 @@ import {
   parseRouteOutput,
 } from "../lib/route-contract.mjs";
 import { compactHostAcceptance } from "../lib/compact-output.mjs";
+import { canonicalPath } from "../lib/path-utils.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_OUTPUT_BYTES = 256 * 1024;
@@ -43,9 +44,9 @@ function resolveSafePath(userPath) {
   if (!fs.existsSync(ancestor)) {
     throw new Error(`path outside repo or tmp: ${userPath}`);
   }
-  const realAncestor = fs.realpathSync(ancestor);
+  const realAncestor = canonicalPath(ancestor);
   const candidateReal = path.join(realAncestor, path.relative(ancestor, resolved));
-  if (isWithin(fs.realpathSync(root), candidateReal) || isWithin(fs.realpathSync(os.tmpdir()), candidateReal)) {
+  if (isWithin(canonicalPath(root), candidateReal) || isWithin(canonicalPath(os.tmpdir()), candidateReal)) {
     return resolved;
   }
   throw new Error(`path outside repo or tmp: ${userPath}`);

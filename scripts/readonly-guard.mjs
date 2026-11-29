@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { canonicalPath } from "../lib/path-utils.mjs";
 
 const [, , command, repoArg, baselineArg] = process.argv;
 
@@ -18,7 +19,7 @@ if (!["snapshot", "verify"].includes(command) || !repoArg || !baselineArg) {
 
 let repo;
 try {
-  repo = fs.realpathSync(path.resolve(repoArg));
+  repo = canonicalPath(repoArg);
 } catch (error) {
   fail(`cannot resolve Git root: ${error.message}`);
 }
@@ -35,7 +36,7 @@ function git(args) {
   return result.stdout;
 }
 
-const root = path.resolve(git(["rev-parse", "--show-toplevel"]).trim());
+const root = canonicalPath(git(["rev-parse", "--show-toplevel"]).trim());
 if (root !== repo) fail(`path is not the Git root; use ${root}`);
 
 function trackedFiles() {

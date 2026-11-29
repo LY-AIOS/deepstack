@@ -147,3 +147,28 @@ test('locally modified schema 1 manifest is REJECTED with non-zero exit code', t
   assert.equal(res.data.reason, 'manifest-not-identical-to-committed-HEAD');
   assert.equal(fs.existsSync(path.join(repo, 'marker')), false);
 });
+
+test('CRLF checkout of committed LF manifest passes while single-char drift rejects', t => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-crlf-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'fixture@example.test');
+  git(repo, 'config', 'user.name', 'fixture');
+  fs.writeFileSync(path.join(repo, 'test.mjs'), "import assert from 'node:assert/strict'; assert.equal(1,1);\n");
+  const manifest = path.join(repo, 'deepstack-quality-gate.json');
+  const content = { schema: 2, components: { app: { cwd: '.', allow: { test: { executable: 'node', args: ['test.mjs'] } } } } };
+  const lfText = `${JSON.stringify(content, null, 2)}\n`;
+  fs.writeFileSync(manifest, lfText, 'utf8');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'committed lf manifest');
+
+  // Simulate Windows core.autocrlf=true checkout with CRLF line endings on disk
+  fs.writeFileSync(manifest, lfText.replaceAll('\n', '\r\n'), 'utf8');
+  assert.equal(run({ repo, manifest }).status, 'PASS');
+
+  // Even a 1-character semantic change under CRLF must still be REJECTED
+  fs.writeFileSync(manifest, lfText.replace('test.mjs', 'evil.mjs').replaceAll('\n', '\r\n'), 'utf8');
+  const rejected = run({ repo, manifest });
+  assert.equal(rejected.status, 'REJECTED');
+  assert.equal(rejected.reason, 'manifest-not-identical-to-committed-HEAD');
+});
