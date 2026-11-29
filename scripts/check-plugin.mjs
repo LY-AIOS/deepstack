@@ -216,7 +216,7 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
   if (modelPolicy.latestProbe?.ciAsserts) errors.push("evals/model-policy.json: latestProbe cannot claim ciAsserts");
   if (modelPolicy.crossHostProbe?.ciAsserts) errors.push("evals/model-policy.json: crossHostProbe cannot claim ciAsserts");
   const executableCases = modelPolicy.executableCases;
-  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "high-risk", "engineering"];
+  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "high-risk", "engineering", "budget-sandwich"];
   if (!Array.isArray(executableCases) || !executableCases.length) {
     errors.push("evals/model-policy.json: executableCases must run the preflight against real prompts");
   } else {

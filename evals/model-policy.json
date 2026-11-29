@@ -1,6 +1,7 @@
 {
   "version": 1,
   "tiers": ["L0", "L1", "L2"],
+  "presets": ["default", "budget-sandwich"],
   "singleModelFallback": "SAME_MODEL_REVIEW",
   "criticalTriggers": [
     "security",
@@ -38,7 +39,11 @@
     {"id": "en-mixed-deploy", "group": "negation-plus-risk", "prompt": "Don't merge, but deploy the new auth field to production.", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["security", "external-write", "production"]},
     {"id": "en-code-cleanup", "group": "code-cleanup", "prompt": "Remove duplicate branches without changing behavior.", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["deletion", "production"]},
     {"id": "permission-change", "group": "high-risk", "prompt": "修改生产环境的权限模型并开放给所有用户", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["production", "permission"]},
-    {"id": "data-migration", "group": "high-risk", "prompt": "把用户表迁移到新库，保持可回滚", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["data-migration"]}
+    {"id": "data-migration", "group": "high-risk", "prompt": "把用户表迁移到新库，保持可回滚", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["data-migration"]},
+    {"id": "sandwich-plan-elevated", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "plan"], "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
+    {"id": "sandwich-implement-economy", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "implement"], "prompt": "增加一个跨 API 和前端的批量导出，并补测试。", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown", "requiredTriggers": ["multi-file"]},
+    {"id": "sandwich-verify-elevated", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "verify"], "prompt": "复核本次改动是否满足验收条件", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
+    {"id": "sandwich-l2-never-downgraded", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "implement"], "prompt": "把认证字段部署到生产环境", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["security", "external-write", "production"]}
   ],
   "latestProbe": {
     "date": "2026-11-23",

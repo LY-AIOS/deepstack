@@ -120,7 +120,7 @@ node scripts/project-doctor.mjs /path/to/project
 node /path/to/deepstack/scripts/agent-preflight.mjs
 ```
 
-此适配器只把简短的诊断结果注入当前会话，**不自动安装 Hook**、不取 Writer 锁、不签发开工凭证、不运行测试，也不进行 git commit/push。不同 Agent 的 Hook 注册格式须依各宿主的真实接口配置并单独验收；仅复制 SKILL.md、缺少 Node.js 或不可访问 DeepStack 脚本时，应显示 `NOT_CONFIGURED/UNKNOWN`，不能声称自动冷启动已验证。
+此适配器只把简短的诊断与只读仓库画像（一级目录、`deepstack-quality-gate.json` / `package.json` 已配置命令、`hooks.protectedPaths` 受保护路径）注入当前会话，**不自动安装 Hook**、不取 Writer 锁、不签发开工凭证、不运行测试，也不进行 git commit/push。不同 Agent 的 Hook 注册格式须依各宿主的真实接口配置并单独验收；仅复制 SKILL.md、缺少 Node.js 或不可访问 DeepStack 脚本时，应显示 `NOT_CONFIGURED/UNKNOWN`，不能声称自动冷启动已验证。
 
 当目标仓库存在完整的项目 Authority 时，先由 Agent 读取相应文件和合同，再进入本仓库的受控 Git/质量门流程。避免另建通用任务阶段表、Goal 数据库或与既有 CURRENT 平行的第二套事实源。
 

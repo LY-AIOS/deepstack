@@ -2,6 +2,8 @@ import fs from "node:fs";
 
 const rawArgs = process.argv.slice(2);
 let independentReview = "unknown";
+let preset = "default";
+let stage = null;
 const textParts = [];
 for (let index = 0; index < rawArgs.length; index += 1) {
   const arg = rawArgs[index];
@@ -16,6 +18,26 @@ for (let index = 0; index < rawArgs.length; index += 1) {
       process.exit(2);
     }
     independentReview = value;
+    index += 1;
+    continue;
+  }
+  if (arg === "--preset") {
+    const value = rawArgs[index + 1];
+    if (!["default", "budget-sandwich"].includes(value)) {
+      console.error("model-policy: --preset 只能是 default 或 budget-sandwich");
+      process.exit(2);
+    }
+    preset = value;
+    index += 1;
+    continue;
+  }
+  if (arg === "--stage") {
+    const value = rawArgs[index + 1];
+    if (!["plan", "implement", "verify"].includes(value)) {
+      console.error("model-policy: --stage 只能是 plan、implement 或 verify");
+      process.exit(2);
+    }
+    stage = value;
     index += 1;
     continue;
   }
@@ -85,12 +107,34 @@ for (const clause of clausesOf(text)) {
   collect(clause, engineeringRules, engineering);
 }
 
-const tier = critical.size ? "L2" : engineering.size ? "L1" : "L0";
+const baseTier = critical.size ? "L2" : engineering.size ? "L1" : "L0";
+let effectiveStage = stage;
+let tier = baseTier;
+
+if (preset === "budget-sandwich") {
+  if (!effectiveStage) {
+    if (/规划|架构|设计方案|拆解|澄清需求|interrogate|architect|\bplan\b/i.test(text)) {
+      effectiveStage = "plan";
+    } else if (/验收|审查|评审|复核|review[- ]?evidence|\breview\b|\baudit\b|\bverify\b/i.test(text)) {
+      effectiveStage = "verify";
+    } else {
+      effectiveStage = "implement";
+    }
+  }
+  if (baseTier === "L2") {
+    tier = "L2";
+  } else if (effectiveStage === "plan" || effectiveStage === "verify") {
+    tier = "L1";
+  } else {
+    tier = "L0";
+  }
+}
+
 let fallback = "无";
 if (tier === "L2" && independentReview === "absent") fallback = "SAME_MODEL_REVIEW";
 if (tier === "L2" && independentReview === "unknown") fallback = "未确认";
 
-process.stdout.write(`${JSON.stringify({
+const payload = {
   version: 1,
   source: "deterministic-preflight",
   tier,
@@ -98,4 +142,11 @@ process.stdout.write(`${JSON.stringify({
   independentReview,
   triggers: [...critical, ...engineering],
   availableModels: "未确认",
-})}\n`);
+};
+if (preset === "budget-sandwich") {
+  payload.preset = "budget-sandwich";
+  payload.stage = effectiveStage;
+  payload.baseTier = baseTier;
+}
+
+process.stdout.write(`${JSON.stringify(payload)}\n`);
