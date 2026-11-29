@@ -128,13 +128,13 @@ $deepstack 修复导出丢失最后一行的问题，先复现并给出测试证
 https://github.com/pwl1987/deepstack.git
 ```
 
-安装成功后应在插件卡片或会话中看到 `deepstack`。当前清单版本是 `0.3.4`。如果插件卡片仍显示旧版本，停用并重新安装，不能用旧缓存的探针结果证明当前路由器已生效。首次在 ZCode 中验证时应使用临时或可恢复工作区；只读探针一旦出现文件变更，立即停止并恢复变更。
+安装成功后应在插件卡片或会话中看到 `deepstack`。当前清单版本是 `0.3.5`。如果插件卡片仍显示旧版本，停用并重新安装，不能用旧缓存的探针结果证明当前路由器已生效。首次在 ZCode 中验证时应使用临时或可恢复工作区；只读探针一旦出现文件变更，立即停止并恢复变更。
 
-2026-11-23 本机验证结论：ZCode `3.19.1` 已加载 `0.2.2`，在临时本地 Git 仓库中可正常执行 `$deepstack` 路由；高风险只读探针返回 `investigation + L2 + SAME_MODEL_REVIEW`，工作区保持 clean。当前 `0.3.4` 在此基础上完成了跨平台纯 Node.js Hook 执行器与 opt-in `PreToolUse` 硬拦截、Onboarding Card 与 `budget-sandwich` 策略、Playbook 正反范例、`goal` 技能瘦身及离线确定性基准，ZCode 宿主原生探针需要重新加载后再确认 `0.3.4`。
+2026-11-23 本机验证结论：ZCode `3.19.1` 已加载 `0.2.2`，在临时本地 Git 仓库中可正常执行 `$deepstack` 路由；高风险只读探针返回 `investigation + L2 + SAME_MODEL_REVIEW`，工作区保持 clean。当前 `0.3.5` 在此基础上完成了 Windows 跨平台 CI 对齐（`realpathSync.native` 规范路径、CRLF 清单兼容、`node <npm-cli.js>` 与 `.gitattributes`）与 `PreToolUse` fail-closed 安全加固，以及纯 Node.js Hook 执行器、Onboarding Card 与 `budget-sandwich` 策略、Playbook 正反范例、`goal` 技能瘦身及离线确定性基准；ZCode 宿主原生探针需要重新加载后再确认 `0.3.5`。
 
 ### MiniMax Code
 
-在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址；MiniMax Code 支持指定 GitHub 分支或子目录。导入预览应显示 `deepstack`、当前版本 `0.3.4` 和技能数量，安装后在管理页启用插件，再用自然语言任务验证路由。若仍显示旧版本或加载的 `SKILL.md` 没有“模型策略”字段，先删除旧插件并重新导入；旧缓存的结果只能记为 `ROUTER_UNVERIFIED`。多项目工作区应先切换到目标项目，避免把父目录当成单一仓库扫描。
+在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址；MiniMax Code 支持指定 GitHub 分支或子目录。导入预览应显示 `deepstack`、当前版本 `0.3.5` 和技能数量，安装后在管理页启用插件，再用自然语言任务验证路由。若仍显示旧版本或加载的 `SKILL.md` 没有“模型策略”字段，先删除旧插件并重新导入；旧缓存的结果只能记为 `ROUTER_UNVERIFIED`。多项目工作区应先切换到目标项目，避免把父目录当成单一仓库扫描。
 
 ### 其他支持 Agent Skills 的宿主
 
