@@ -155,7 +155,7 @@ function runHostAcceptanceSuite() {
 }
 
 function runScmAndMixedSuites() {
-  const child = spawnSync(process.execPath, ["--test", "tests/scm-workflow.test.mjs", "tests/quality-gate-mixed.test.mjs", "tests/ci-evidence.test.mjs", "tests/issue-governance.test.mjs", "tests/staged-check.test.mjs", "tests/review-evidence.test.mjs", "tests/project-doctor.test.mjs", "tests/agent-preflight.test.mjs", "tests/manifest-provenance.test.mjs", "tests/host-acceptance.test.mjs", "tests/readonly-guard.test.mjs", "tests/security-audit.test.mjs"], {
+  const child = spawnSync(process.execPath, ["--test", "tests/scm-workflow.test.mjs", "tests/quality-gate-mixed.test.mjs", "tests/ci-evidence.test.mjs", "tests/issue-governance.test.mjs", "tests/staged-check.test.mjs", "tests/review-evidence.test.mjs", "tests/project-doctor.test.mjs", "tests/agent-preflight.test.mjs", "tests/manifest-provenance.test.mjs", "tests/host-acceptance.test.mjs", "tests/readonly-guard.test.mjs", "tests/security-audit.test.mjs", "tests/compact-output.test.mjs"], {
     cwd: root, encoding: "utf8", timeout: 120_000, shell: false,
   });
   record("scm-and-mixed-stack", child.status === 0,

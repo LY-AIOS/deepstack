@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { compactQualityGatePlan, compactQualityGateRun } from "../lib/compact-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATEGORIES = ["format", "lint", "type", "test", "security"];
@@ -9,9 +10,9 @@ const REPORT_STATUS = new Set(["PASS", "FAIL", "NOT_CONFIGURED", "SKIPPED", "NOT
 
 function usage() {
   console.error("Usage: node scripts/quality-gate.mjs <plan|validate|run> ...");
-  console.error("  plan <repo> [--manifest <file>]");
+  console.error("  plan <repo> [--manifest <file>] [--compact]");
   console.error("  validate <report.json>");
-  console.error("  run <repo> --manifest <file> --mode <readonly|write-authorized> [--category <name>] [--component <id>] [--allow-command <cmd>] [--timeout-ms <n>]");
+  console.error("  run <repo> --manifest <file> --mode <readonly|write-authorized> [--category <name>] [--component <id>] [--allow-command <cmd>] [--timeout-ms <n>] [--compact]");
   process.exitCode = 2;
 }
 
@@ -74,7 +75,10 @@ function execute(repo, command, timeoutMs) {
   return { status, exitCode: child.status, elapsedMs, stdout: child.stdout || "", stderr: child.stderr || "" };
 }
 
-function plan(repoInput, manifestInput = null) {
+function plan(repoInput, manifestInput = null, options = {}) {
+  const formatPlan = (result) =>
+    options.compact ? JSON.stringify(compactQualityGatePlan(result)) : JSON.stringify(result, null, 2);
+
   if (manifestInput) {
     const manifest = readJson(path.resolve(manifestInput));
     if (manifest.schema === 2) {
@@ -85,7 +89,7 @@ function plan(repoInput, manifestInput = null) {
             : { status: "NOT_CONFIGURED", command: null }]));
       }
       const result = { schema: 2, command: "plan", status: "NOT_RUN", components };
-      console.log(JSON.stringify(result, null, 2));
+      console.log(formatPlan(result));
       return result;
     }
   }
@@ -102,7 +106,7 @@ function plan(repoInput, manifestInput = null) {
     configured,
     unverified: configured.map((category) => `${category}: command discovered but not executed`),
   };
-  console.log(JSON.stringify(result, null, 2));
+  console.log(formatPlan(result));
   return result;
 }
 
@@ -186,22 +190,24 @@ function componentCommand(repo, manifest, options) {
   return { status: "AUTHORIZED", executable, args, cwd, component: id };
 }
 function runComponent(repo, manifest, options) {
+  const formatRun = (result, rawStdout = "", rawStderr = "") =>
+    options.compact ? compactQualityGateRun(result, rawStdout, rawStderr) : result;
   const category = options.category || "test";
   const mode = options.mode || "write-authorized";
   if (!CATEGORIES.includes(category) || !["readonly", "write-authorized"].includes(mode)) {
-    return { schema: 2, command: "run", status: "REJECTED", reason: "invalid-mode-or-category" };
+    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "invalid-mode-or-category" });
   }
   if (!trackedManifest(repo, path.resolve(options.manifest))) {
-    return { schema: 2, command: "run", status: "REJECTED", reason: "manifest-not-identical-to-committed-HEAD" };
+    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "manifest-not-identical-to-committed-HEAD" });
   }
   if (mode === "readonly" && (manifest.readonlySkipCategories || ["format"]).includes(category)) {
-    return { schema: 2, command: "run", category, status: "SKIPPED", reason: "readonly-skip" };
+    return formatRun({ schema: 2, command: "run", category, status: "SKIPPED", reason: "readonly-skip" });
   }
   const spec = componentCommand(repo, manifest, { ...options, category });
-  if (spec.status !== "AUTHORIZED") return { schema: 2, command: "run", category, component: options.component, ...spec };
+  if (spec.status !== "AUTHORIZED") return formatRun({ schema: 2, command: "run", category, component: options.component, ...spec });
   const timeoutMs = Number(options.timeoutMs || 30_000);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 3_600_000) {
-    return { schema: 2, command: "run", status: "REJECTED", reason: "invalid-timeout" };
+    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "invalid-timeout" });
   }
   const started = Date.now();
   const child = spawnSync(spec.executable, spec.args, {
@@ -211,14 +217,24 @@ function runComponent(repo, manifest, options) {
   const status = child.error?.code === "ETIMEDOUT" ? "TIMEOUT"
     : child.error?.code === "ENOENT" ? "NOT_CONFIGURED"
     : child.status === 0 ? "PASS" : "FAIL";
-  return { schema: 2, command: "run", category, component: spec.component,
+  const rawStdout = child.stdout || "";
+  const rawStderr = child.stderr || child.error?.message || "";
+  return formatRun({
+    schema: 2, command: "run", category, component: spec.component,
     status, executable: spec.executable, args: spec.args, cwd: spec.cwd,
     exitCode: child.status, elapsedMs: Date.now() - started,
-    stdoutTail: (child.stdout || "").slice(-400),
-    stderrTail: (child.stderr || child.error?.message || "").slice(-400) };
+    stdoutTail: rawStdout.slice(-400),
+    stderrTail: rawStderr.slice(-400),
+  }, rawStdout, rawStderr);
 }
 
 function runCategory(repoInput, options) {
+  const emit = (result, rawStdout = "", rawStderr = "") => {
+    const out = options.compact ? compactQualityGateRun(result, rawStdout, rawStderr) : result;
+    console.log(JSON.stringify(out));
+    if (["FAIL", "TIMEOUT", "REJECTED"].includes(out.status)) process.exitCode = 1;
+    return out;
+  };
   const repo = path.resolve(repoInput);
   const manifest = readJson(path.resolve(options.manifest));
   if (manifest.schema === 2) {
@@ -232,35 +248,25 @@ function runCategory(repoInput, options) {
   const timeoutMs = Number(options.timeoutMs || 30_000);
   if (!["readonly", "write-authorized"].includes(mode)) throw new Error(`invalid mode: ${mode}`);
   if (!trackedManifest(repo, path.resolve(options.manifest))) {
-    const result = { schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: "manifest-not-identical-to-committed-HEAD" };
-    console.log(JSON.stringify(result));
-    process.exitCode = 1;
-    return result;
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: "manifest-not-identical-to-committed-HEAD" });
   }
   if (mode === "readonly" && (manifest.readonlySkipCategories || []).includes(category)) {
-    const result = { schema: 1, action: "run", repo, mode, category, status: "SKIPPED", reason: "readonly-skip", command: null };
-    console.log(JSON.stringify(result));
-    return result;
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "SKIPPED", reason: "readonly-skip", command: null });
   }
   let command = options.allowCommand || manifest.allow?.[category];
   if (!command) {
     const discovered = commandFor(repo, category);
     command = discovered.command;
     if (!command) {
-      const result = { schema: 1, action: "run", repo, mode, category, status: "NOT_CONFIGURED", command: null };
-      console.log(JSON.stringify(result));
-      return result;
+      return emit({ schema: 1, action: "run", repo, mode, category, status: "NOT_CONFIGURED", command: null });
     }
   }
   const trust = trustCommand(repo, command, manifest, category);
   if (!trust.ok) {
-    const result = { schema: 1, action: "run", repo, mode, category, status: "REJECTED", command, reason: trust.reason };
-    console.log(JSON.stringify(result));
-    process.exitCode = 1;
-    return result;
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command, reason: trust.reason });
   }
   const executed = execute(repo, command, timeoutMs);
-  const result = {
+  return emit({
     schema: 1,
     action: "run",
     repo,
@@ -272,15 +278,29 @@ function runCategory(repoInput, options) {
     elapsedMs: executed.elapsedMs,
     stdoutTail: executed.stdout.slice(-400),
     stderrTail: executed.stderr.slice(-400),
-  };
-  console.log(JSON.stringify(result));
-  if (["FAIL", "TIMEOUT", "REJECTED"].includes(result.status)) process.exitCode = 1;
-  return result;
+  }, executed.stdout, executed.stderr);
+}
+
+function parsePlanArgs(argv) {
+  let repo = null;
+  let manifest = null;
+  let compact = false;
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index];
+    if (token === "--manifest") {
+      manifest = argv[++index];
+      if (!manifest) throw new Error("plan --manifest requires a file");
+    } else if (token === "--compact") compact = true;
+    else if (token.startsWith("-") || repo) throw new Error(`unknown plan option: ${token}`);
+    else repo = token;
+  }
+  if (!repo) throw new Error("plan requires <repo>");
+  return { repo, manifest, options: { compact } };
 }
 
 function parseRunArgs(argv) {
   const repo = argv[0];
-  const options = { timeoutMs: 30_000 };
+  const options = { timeoutMs: 30_000, compact: false };
   for (let index = 1; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === "--manifest") options.manifest = argv[++index];
@@ -289,6 +309,7 @@ function parseRunArgs(argv) {
     else if (token === "--component") options.component = argv[++index];
     else if (token === "--allow-command") options.allowCommand = argv[++index];
     else if (token === "--timeout-ms") options.timeoutMs = argv[++index];
+    else if (token === "--compact") options.compact = true;
     else throw new Error(`unknown run option: ${token}`);
   }
   if (!repo || !options.manifest) throw new Error("run requires <repo> --manifest <file>");
@@ -297,9 +318,9 @@ function parseRunArgs(argv) {
 
 const [command, ...rest] = process.argv.slice(2);
 try {
-  if (command === "plan" && rest[0]) {
-    const ix = rest.indexOf("--manifest");
-    plan(rest[0], ix >= 0 ? rest[ix + 1] : null);
+  if (command === "plan" && rest.length) {
+    const { repo, manifest, options } = parsePlanArgs(rest);
+    plan(repo, manifest, options);
   }
   else if (command === "validate" && rest[0]) validateReport(rest[0]);
   else if (command === "run") {
