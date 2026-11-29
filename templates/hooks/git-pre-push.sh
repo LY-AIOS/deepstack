@@ -7,4 +7,4 @@ if [ -z "${DEEPSTACK_ROOT:-}" ] || [ ! -f "$DEEPSTACK_ROOT/scripts/hook-runner.m
   exit 1
 fi
 
-exec node "$DEEPSTACK_ROOT/scripts/hook-runner.mjs" pre-push --compact
+exec node "$DEEPSTACK_ROOT/scripts/hook-runner.mjs" pre-push --compact -- "$@"

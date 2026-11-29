@@ -44,7 +44,7 @@ user-invocable: true
 路由器状态：<已路由 / UNVERIFIED>
 路由：<主流程>
 模型策略：<L0 / L1 / L2>
-降级：<无 / SAME_MODEL_REVIEW / ROUTER_UNVERIFIED>
+降级：<无 / 未确认 / SAME_MODEL_REVIEW / ROUTER_UNVERIFIED>
 可用模型：<当前注册表中的名称 / 未确认>
 ```
 

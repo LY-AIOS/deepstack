@@ -8,8 +8,10 @@
 |---|---|---|---|
 | fixture-sim | `node scripts/host-acceptance.mjs suite` | 是 | 否 |
 | 离线契约 | `node scripts/route-adjudicate.mjs case --id …` | 是（经 verify） | 否 |
-| host-import | `node scripts/host-acceptance.mjs import --input …` | 负例 fixture | 否（自报来源） |
-| host-live | `DEEPSTACK_HOST_ACCEPTANCE` + `probe-live` | 未配置则 BLOCKED（不算失败） | 仅当 verificationTier=host-live 且证据完整 |
+| host-import | `node scripts/host-acceptance.mjs import --input …` | 负例 fixture | 否（自报来源，禁止声明 `countsAsLiveVerified: true`） |
+| host-manual-historical | `evals/hosts.json` (`scope: "historical"`) | 否 | 否（仅旧版本历史记录） |
+| host-manual-current | `evals/hosts.json` (`scope: "current"`) | 否 | 仍需匹配 `pluginVersion` 与原始证据 |
+| host-live | `DEEPSTACK_HOST_ACCEPTANCE` + `probe-live` | 未配置则 BLOCKED（不算失败） | 仅当 `verificationTier=host-live` 且逐用例原始输出完整裁决 |
 
 ## 五字段契约
 

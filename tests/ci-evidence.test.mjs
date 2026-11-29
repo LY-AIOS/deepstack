@@ -39,3 +39,87 @@ test('unordered runs without timestamps or databaseId fall back conservatively t
   ]);
   assert.equal(res.status, 'FAIL');
 });
+
+test('workflow identity collision, path matching, zero-job, all-skipped, missing required job, and rerun attempts', () => {
+  // Two distinct workflows sharing the same display name -> FAIL on ambiguous identity
+  const collision = judgeCiEvidence(a, ['validate'], [
+    { ...success('validate'), databaseId: 100, workflowDatabaseId: 1, workflowPath: '.github/workflows/validate.yml' },
+    { ...success('validate'), databaseId: 101, workflowDatabaseId: 2, workflowPath: '.github/workflows/fake.yml' },
+  ]);
+  assert.equal(collision.status, 'FAIL');
+  assert.ok(collision.reasons.includes('validate:ambiguous-workflow-identity'), JSON.stringify(collision));
+
+  // Matching by exact workflow path resolves collision cleanly
+  const byPath = judgeCiEvidence(a, [{ name: 'validate', path: '.github/workflows/validate.yml', requiredJobs: ['validate (ubuntu-latest, 20)', 'validate-windows'] }], [
+    {
+      ...success('validate'),
+      databaseId: 100,
+      workflowDatabaseId: 1,
+      workflowPath: '.github/workflows/validate.yml',
+      jobs: [
+        { name: 'validate (ubuntu-latest, 20)', status: 'completed', conclusion: 'success' },
+        { name: 'validate-windows', status: 'completed', conclusion: 'success' },
+      ],
+    },
+    {
+      ...success('validate'),
+      databaseId: 101,
+      workflowDatabaseId: 2,
+      workflowPath: '.github/workflows/fake.yml',
+      jobs: [],
+    },
+  ]);
+  assert.equal(byPath.status, 'PASS', JSON.stringify(byPath));
+
+  // Zero executed jobs cannot claim PASS even if run conclusion is success
+  const zeroJobs = judgeCiEvidence(a, ['validate'], [
+    { ...success('validate'), databaseId: 102, workflowDatabaseId: 1, jobs: [] },
+  ]);
+  assert.equal(zeroJobs.status, 'FAIL');
+  assert.ok(zeroJobs.reasons.includes('validate:no-jobs-executed'));
+
+  // All-skipped jobs cannot claim PASS
+  const allSkipped = judgeCiEvidence(a, ['validate'], [
+    {
+      ...success('validate'),
+      databaseId: 103,
+      workflowDatabaseId: 1,
+      jobs: [{ name: 'validate (ubuntu-latest, 20)', status: 'completed', conclusion: 'skipped' }],
+    },
+  ]);
+  assert.equal(allSkipped.status, 'FAIL');
+  assert.ok(allSkipped.reasons.includes('validate:all-jobs-skipped'));
+
+  // Skipped run conclusion is explicitly flagged
+  const skippedRun = judgeCiEvidence(a, ['validate'], [
+    { ...success('validate'), databaseId: 104, conclusion: 'skipped' },
+  ]);
+  assert.equal(skippedRun.status, 'FAIL');
+  assert.ok(skippedRun.reasons.includes('validate:skipped'));
+
+  // Missing or skipped required job fails even when another job passes
+  const missingReqJob = judgeCiEvidence(a, [{ name: 'validate', requiredJobs: ['validate-windows'] }], [
+    {
+      ...success('validate'),
+      databaseId: 105,
+      jobs: [{ name: 'validate (ubuntu-latest, 20)', status: 'completed', conclusion: 'success' }],
+    },
+  ]);
+  assert.equal(missingReqJob.status, 'FAIL');
+  assert.ok(missingReqJob.reasons.includes('validate:missing-required-job:validate-windows'));
+
+  // Required job present in runs without jobs array -> UNKNOWN (unverified)
+  const unverifiedJobs = judgeCiEvidence(a, [{ name: 'validate', requiredJobs: ['validate-windows'] }], [
+    { ...success('validate'), databaseId: 106 },
+  ]);
+  assert.equal(unverifiedJobs.status, 'UNKNOWN');
+  assert.ok(unverifiedJobs.reasons.includes('validate:jobs-unverified'));
+
+  // Rerun attempt > 1 on same databaseId takes latest attempt and emits warning
+  const rerun = judgeCiEvidence(a, ['validate'], [
+    { ...success('validate'), databaseId: 200, attempt: 1, conclusion: 'failure' },
+    { ...success('validate'), databaseId: 200, attempt: 2, conclusion: 'success', jobs: [{ name: 'test', status: 'completed', conclusion: 'success' }] },
+  ]);
+  assert.equal(rerun.status, 'PASS');
+  assert.ok(rerun.warnings.some((w) => w.includes('rerun-attempt(2)')), JSON.stringify(rerun));
+});

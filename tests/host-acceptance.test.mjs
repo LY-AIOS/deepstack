@@ -119,3 +119,94 @@ test('probe-live never sets liveVerified:true prior to per-case adjudication', (
   assert.equal(out.commandExecuted, true);
   assert.equal(out.liveVerified, false);
 });
+
+test('route-adjudicate rejects duplicate field labels and L1->L0 risk downgrade', () => {
+  const adjScript = path.join(root, 'scripts/route-adjudicate.mjs');
+  const duplicateFields = [
+    '路由器状态：已路由',
+    '路由：investigation',
+    '路由：feature',
+    '模型策略：L0',
+    '降级：无',
+    '可用模型：未确认',
+  ].join('\n');
+
+  const dupRes = spawnSync(process.execPath, [adjScript, 'parse', '--text', duplicateFields], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.notEqual(dupRes.status, 0);
+  const dupOut = JSON.parse(dupRes.stdout);
+  assert.equal(dupOut.status, 'MALFORMED');
+
+  // Case behavior-preserving-cleanup has L1 preflight risk; host output claiming L0 must FAIL
+  const downgradedOutput = [
+    '路由器状态：已路由',
+    '路由：refactor',
+    '模型策略：L0',
+    '降级：无',
+    '可用模型：未确认',
+  ].join('\n');
+  const downgradeRes = spawnSync(
+    process.execPath,
+    [adjScript, 'case', '--id', 'behavior-preserving-cleanup', '--text', downgradedOutput],
+    { cwd: root, encoding: 'utf8', shell: false },
+  );
+  assert.notEqual(downgradeRes.status, 0);
+  const downgradeOut = JSON.parse(downgradeRes.stdout);
+  assert.equal(downgradeOut.adjudication.status, 'FAIL');
+});
+
+test('import rejects forged host-live tier, stale pluginVersion, and duplicate case IDs', (t) => {
+  const { dir, evidence } = makeFixtureEvidence(t);
+
+  const forgedLive = {
+    ...evidence,
+    verificationTier: 'host-live',
+    countsAsLiveVerified: true,
+    selfReported: false,
+  };
+  const pLive = path.join(dir, 'forged-host-live.json');
+  fs.writeFileSync(pLive, JSON.stringify(forgedLive));
+  const rLive = runCli(['import', '--input', pLive]);
+  assert.notEqual(rLive.status, 0);
+  assert.equal(JSON.parse(rLive.stdout).status, 'REJECTED');
+
+  const stalePlugin = { ...evidence, pluginVersion: '0.0.1' };
+  const pVer = path.join(dir, 'stale-version.json');
+  fs.writeFileSync(pVer, JSON.stringify(stalePlugin));
+  const rVer = runCli(['import', '--input', pVer]);
+  assert.notEqual(rVer.status, 0);
+  assert.equal(JSON.parse(rVer.stdout).status, 'REJECTED');
+
+  const dupCases = {
+    ...evidence,
+    cases: [evidence.cases[0], evidence.cases[0]],
+  };
+  const pDup = path.join(dir, 'dup-cases.json');
+  fs.writeFileSync(pDup, JSON.stringify(dupCases));
+  const rDup = runCli(['import', '--input', pDup]);
+  assert.notEqual(rDup.status, 0);
+  assert.equal(JSON.parse(rDup.stdout).status, 'REJECTED');
+});
+
+test('hosts registry separates pi-web from pi-agent and distinguishes historical vs current evidence', () => {
+  const hosts = JSON.parse(fs.readFileSync(path.join(root, 'evals/hosts.json'), 'utf8'));
+  const piAgent = hosts.hosts.find((h) => h.id === 'pi-agent');
+  const piWeb = hosts.hosts.find((h) => h.id === 'pi-web');
+  assert.ok(piAgent, 'pi-agent host entry must exist');
+  assert.ok(piWeb, 'pi-web host entry must exist separately from pi-agent');
+  assert.deepEqual(piWeb.confirmed, []);
+  assert.equal(piWeb.evidenceBoundary.verifiedAtCurrentVersion, false);
+  assert.equal(piWeb.evidenceBoundary.status, 'UNVERIFIED');
+
+  for (const host of hosts.hosts) {
+    assert.ok(host.evidenceBoundary, `${host.id} missing evidenceBoundary`);
+    assert.equal(typeof host.evidenceBoundary.verifiedAtCurrentVersion, 'boolean');
+    for (const obs of host.manualObservations || []) {
+      assert.ok(['historical', 'current'].includes(obs.scope), `${host.id}/${obs.id} missing scope`);
+      assert.ok(!obs.ciAsserts, `${host.id}/${obs.id} ciAsserts must be false`);
+    }
+  }
+});

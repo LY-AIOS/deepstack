@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { extractFailureSummary } from '../lib/compact-output.mjs';
+import { compactCiEvidence, extractFailureSummary } from '../lib/compact-output.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const mixedRepo = path.join(root, 'fixtures/quality-gate/mixed');
@@ -279,4 +279,13 @@ test('issue-governance --compact and check-plugin --compact emit compact single-
   assert.equal(pluginRes.stdout.trim().includes('\n'), false);
   const pluginObj = JSON.parse(pluginRes.stdout);
   assert.deepEqual(pluginObj, { ok: true, manifests: 3, skills: 14, routeCases: 10 });
+
+  const ciPassCompact = compactCiEvidence({
+    status: 'PASS',
+    sha: 'a'.repeat(40),
+    workflows: { validate: 'PASS', lint: 'PASS' },
+    warnings: ['validate:rerun-attempt(2)'],
+  });
+  assert.equal(ciPassCompact.verifiedWorkflows, 2);
+  assert.deepEqual(ciPassCompact.warnings, ['validate:rerun-attempt(2)']);
 });

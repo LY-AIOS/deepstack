@@ -33,6 +33,11 @@
       "admission": "experimental",
       "live": true
     },
+    "pi-web": {
+      "admission": "unverified",
+      "live": false,
+      "description": "Standalone Pi Web GUI; separate from pi-agent CLI and unverified"
+    },
     "minimax-code": {
       "admission": "experimental",
       "live": true

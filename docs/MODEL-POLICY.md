@@ -41,7 +41,7 @@ DeepStack 不根据模型品牌、版本号或宣传名称判断能力。能力�
 路由器状态：<已路由 / UNVERIFIED>
 路由：<主流程>
 模型策略：L0 / L1 / L2
-降级：<无 / SAME_MODEL_REVIEW / ROUTER_UNVERIFIED>
+降级：<无 / 未确认 / SAME_MODEL_REVIEW / ROUTER_UNVERIFIED>
 可用模型：<当前注册表中的名称 / 未确认>
 ```
 
@@ -49,9 +49,11 @@ DeepStack 不根据模型品牌、版本号或宣传名称判断能力。能力�
 
 模型名称只能作为记录，不能作为能力证据。真实测试、质量门和独立审查结果优先于模型自述。
 
-仓库内的 `scripts/model-policy.mjs` 只根据任务文字给出 `L0/L1/L2` 和触发器。它看不到宿主有几个模型，默认 `independentReview` 为 `unknown`；这时 `L2` 的 `fallback` 是 `未确认`，不能写成 `SAME_MODEL_REVIEW`，也不能写成已经有独立审查。调用方证明没有独立审查时，才传 `--independent-review absent` 或 `--single-model`，`L2` 才标 `SAME_MODEL_REVIEW`。证明已有独立审查时传 `--independent-review present`，`fallback` 为 `无`，`可用模型` 仍是 `未确认`。原有调用方式不变：位置参数和标准输入仍是任务原文。模型判断不得低于脚本给出的等级。否定只覆盖同一分句里、重新提出要求之前的那个动作；后一句里的生产、认证、部署或数据破坏仍然算数。
+仓库内的 `scripts/model-policy.mjs` 只根据任务文字与失败升级标志给出 `riskTier`（兼容字段 `tier`）、`reasoningBudget` 与 `reviewRequirement`。它看不到宿主有几个模型，默认 `independentReview` 为 `unknown`；这时 `L2` 的 `fallback` 是 `未确认`，不能写成 `SAME_MODEL_REVIEW`，也不能写成已经有独立审查。调用方证明没有独立审查时，才传 `--independent-review absent` 或 `--single-model`，`L2` 才标 `SAME_MODEL_REVIEW`。证明已有独立审查时传 `--independent-review present`，`fallback` 为 `无`，`可用模型` 仍是 `未确认`。原有调用方式不变：位置参数和标准输入仍是任务原文。模型判断不得低于脚本给出的 `riskTier`。否定只覆盖同一分句里、重新提出要求之前的那个动作；后一句里的生产、认证、部署或数据破坏仍然算数。
 
-可选推理三明治预设：`node scripts/model-policy.mjs --preset budget-sandwich [--stage plan|implement|verify] "<任务>"`。启用 `budget-sandwich` 时，规划（`plan`）与验收（`verify`）阶段至少使用 `L1`，中间编码实现（`implement`）阶段在非 `L2` 场景可降级为 `L0` 节省高推理预算；但只要命中 `L2` 关键风险，一律保持 `L2` 绝不降级。
+可选推理三明治预设与失败升级参数：
+- `node scripts/model-policy.mjs --preset budget-sandwich [--stage plan|implement|verify] "<任务>"`：将**推理预算建议**（`reasoningBudget.suggestedTier` / `reasoningBudget.level`）与**任务风险等级**（`riskTier` / `tier`）分离。`plan` / `verify` 阶段可将推理预算建议提升至至少 `L1`，非 `L2` 的 `implement` 阶段可建议 `L0`（`economy`）以节省推理预算；**但 `riskTier` 与 `tier` 绝不因推理预算优化而降级**（例如 `L1` 工程任务在 `implement` 阶段仍保持 `tier: "L1"` / `riskTier: "L1"` 与 `structured-self-review` 要求；`v0.3.5` 旧调用方若曾直接读取 `tier` 获取三明治阶段预算，应迁移读取 `reasoningBudget.suggestedTier`）。
+- `--gate-failed` / `--missing-evidence` / `--rework-count <n>`：当门禁失败、证据缺失或发生返工时，自动将 `riskTier` 升一级（`L0 -> L1`、`L1 -> L2`），并在 `reworkCount >= 2` 或 `L2` 处触发 `escalation.stopAndEscalate: true`。
 
 如果宿主没有确认 `single-entry`、`skill-loading` 和 `model-policy`，自动升级状态必须标记为 `ROUTER_UNVERIFIED`。没有读取当前宿主模型注册表或得到真实模型探测结果时，`可用模型` 必须写 `未确认`。此时只能报告模型自身的建议，不能把它称为 DeepStack 的 `L0/L1/L2` 决策，也不能把模型列出的名称当成可用模型清单。
 

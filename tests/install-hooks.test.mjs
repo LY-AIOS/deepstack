@@ -117,3 +117,62 @@ test('install-hooks --git installs managed hooks, skips existing without --force
   assert.equal(forcedOut.actions.find((a) => a.target === 'git:pre-push').status, 'UNCHANGED');
   assert.ok(fs.readFileSync(preCommitPath, 'utf8').includes('hook-runner.mjs'));
 });
+
+test('installed git pre-push hook forwards remote args and stdin to block tags/wrong-remote and allow valid push', (t) => {
+  if (process.platform === 'win32') {
+    // Git for Windows executes POSIX sh hooks with /bin/sh; keep POSIX E2E here and cover hook-runner CLI cross-platform.
+    t.skip('POSIX sh git hook execution test skipped on win32');
+    return;
+  }
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-git-e2e-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const remote = path.join(home, 'origin.git');
+  const remote2 = path.join(home, 'other.git');
+  const repo = path.join(home, 'work');
+  git(home, 'init', '--bare', '-b', 'main', remote);
+  git(home, 'init', '--bare', '-b', 'main', remote2);
+  git(home, 'init', '-b', 'main', repo);
+  git(repo, 'config', 'user.email', 'e2e@example.test');
+  git(repo, 'config', 'user.name', 'e2e');
+  fs.writeFileSync(
+    path.join(repo, 'deepstack.config.json'),
+    JSON.stringify({ git: { workflow: 'branch-pr', baseBranch: 'main', remote: 'origin', writerPolicy: 'none' } }),
+  );
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'seed');
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'remote', 'add', 'other', remote2);
+  git(repo, 'push', '-u', 'origin', 'main');
+
+  git(repo, 'switch', '-c', 'feat/hook-e2e');
+  git(repo, 'push', '-u', 'origin', 'feat/hook-e2e');
+
+  const inst = spawnSync(process.execPath, [installer, repo, '--git', '--compact'], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(inst.status, 0, inst.stderr);
+
+  const preflight = spawnSync(process.execPath, [path.join(root, 'scripts/scm-workflow.mjs'), 'preflight', repo], {
+    cwd: root,
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(preflight.status, 0, preflight.stderr || preflight.stdout);
+
+  fs.writeFileSync(path.join(repo, 'feature.txt'), 'hello\n');
+  git(repo, 'add', 'feature.txt');
+  git(repo, 'commit', '-m', 'feat commit');
+  git(repo, 'tag', 'v9.9.9');
+
+  const env = { ...process.env, DEEPSTACK_ROOT: root };
+  const tagPush = spawnSync('git', ['push', 'origin', 'v9.9.9'], { cwd: repo, env, encoding: 'utf8' });
+  assert.notEqual(tagPush.status, 0, 'tag push must be blocked by pre-push hook');
+
+  const otherRemotePush = spawnSync('git', ['push', 'other', 'feat/hook-e2e'], { cwd: repo, env, encoding: 'utf8' });
+  assert.notEqual(otherRemotePush.status, 0, 'wrong remote push must be blocked by pre-push hook');
+
+  const validPush = spawnSync('git', ['push', 'origin', 'feat/hook-e2e'], { cwd: repo, env, encoding: 'utf8' });
+  assert.equal(validPush.status, 0, validPush.stderr || validPush.stdout);
+});

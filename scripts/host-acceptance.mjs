@@ -265,18 +265,27 @@ function importEvidence(inputPath) {
     return { ok: false, status: "REJECTED", reasons: ["missing or stale repoSha; cannot treat as current PASS"] };
   }
 
-  if (payload.selfReported || payload.verificationTier === "import-self-reported") {
-    payload.countsAsLiveVerified = false;
+  if (payload.countsAsLiveVerified === true) {
+    return { ok: false, status: "REJECTED", reasons: ["imported evidence cannot claim countsAsLiveVerified"] };
   }
 
-  if (payload.countsAsLiveVerified && payload.verificationTier !== "host-live") {
-    return { ok: false, status: "REJECTED", reasons: ["countsAsLiveVerified requires host-live tier"] };
+  const plugin = readJson("plugin.json");
+  if (typeof payload.pluginVersion !== "string" || payload.pluginVersion !== plugin.version) {
+    return { ok: false, status: "REJECTED", reasons: ["missing or mismatched pluginVersion"] };
   }
 
   const routerCases = readJson("evals/router-cases.json");
   const expectedDigest = caseSetDigest(routerCases);
   if (typeof payload.caseSetDigest !== "string" || payload.caseSetDigest !== expectedDigest) {
     return { ok: false, status: "REJECTED", reasons: ["missing or mismatched caseSetDigest"] };
+  }
+
+  const seenIds = new Set();
+  for (const entry of payload.cases || []) {
+    if (!entry?.id || seenIds.has(entry.id)) {
+      return { ok: false, status: "REJECTED", reasons: [`duplicate or missing case id: ${entry?.id || "<unknown>"}`] };
+    }
+    seenIds.add(entry.id);
   }
 
   const caseResults = [];
@@ -304,7 +313,7 @@ function importEvidence(inputPath) {
     const adj = adjudicateCase(caseDef, parsed, { modelPolicySnapshot: mp });
     const stamped = {
       ...adj,
-      cannotUpgradeToLiveVerified: payload.selfReported === true,
+      cannotUpgradeToLiveVerified: true,
     };
     caseResults.push({ id: entry.id, ...stamped });
   }
@@ -313,9 +322,10 @@ function importEvidence(inputPath) {
   return {
     ok: allPass,
     status: allPass ? "PASS" : "FAIL",
+    verificationTier: "import-self-reported",
     countsAsLiveVerified: false,
     importAdjudication: caseResults,
-    limitations: ["imported evidence never counts as live verified without host-live tier"],
+    limitations: ["imported evidence never counts as live verified"],
   };
 }
 

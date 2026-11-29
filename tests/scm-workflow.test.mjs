@@ -199,3 +199,166 @@ test('writer lease status never leaks token and break requires force + reason', 
   const b = acquireWriter(repo, 'next-agent');
   assert.equal(b.status, 'PASS');
 });
+
+test('pre-push contract blocks non-current branch, wrong remote, multi-ref, tag, deletion, remote drift, and branch-pr main push', (t) => {
+  const { repo, root, remote } = fixture(t);
+  const a = acquireWriter(repo, 'one-agent');
+  const opts = { writerToken: a.token };
+  assert.equal(issuePreflight(repo, main, opts).status, 'PASS');
+
+  const baseHead = git(repo, 'rev-parse', 'HEAD');
+  fs.appendFileSync(path.join(repo, 'README.md'), 'commit-2\n');
+  git(repo, 'add', 'README.md');
+  git(repo, 'commit', '-m', 'commit-2');
+  const newHead = git(repo, 'rev-parse', 'HEAD');
+
+  // Create another branch with its own commit and a tag
+  git(repo, 'branch', 'other', newHead);
+  git(repo, 'tag', 'v0.3.6-rc1', newHead);
+
+  // Add second remote
+  const remote2 = path.join(root, 'upstream.git');
+  git(root, 'init', '--bare', '-b', 'main', remote2);
+  git(repo, 'remote', 'add', 'upstream', remote2);
+
+  // Valid main-only push passes
+  const validLine = `refs/heads/main ${newHead} refs/heads/main ${baseHead}\n`;
+  const okPush = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: validLine,
+  });
+  assert.equal(okPush.status, 'PASS', JSON.stringify(okPush));
+
+  // Non-current branch push (pushing refs/heads/other while on main)
+  const nonCurrent = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `refs/heads/other ${newHead} refs/heads/main ${baseHead}\n`,
+  });
+  assert.equal(nonCurrent.status, 'FAIL');
+  assert.ok(nonCurrent.reasons.includes('non-current-branch-push'), JSON.stringify(nonCurrent));
+
+  // Different remote name or URL
+  const wrongRemoteName = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'upstream',
+    pushRemoteUrl: remote2,
+    prePushStdin: validLine,
+  });
+  assert.equal(wrongRemoteName.status, 'FAIL');
+  assert.ok(wrongRemoteName.reasons.includes('remote-mismatch'), JSON.stringify(wrongRemoteName));
+
+  const wrongRemoteUrl = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote2,
+    prePushStdin: validLine,
+  });
+  assert.equal(wrongRemoteUrl.status, 'FAIL');
+  assert.ok(wrongRemoteUrl.reasons.includes('remote-mismatch'), JSON.stringify(wrongRemoteUrl));
+
+  // Multi-ref push
+  const multiRef = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `${validLine}refs/heads/other ${newHead} refs/heads/other ${'0'.repeat(40)}\n`,
+  });
+  assert.equal(multiRef.status, 'FAIL');
+  assert.ok(multiRef.reasons.includes('multi-ref-push-blocked'), JSON.stringify(multiRef));
+
+  // Tag push
+  const tagPush = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `refs/tags/v0.3.6-rc1 ${newHead} refs/tags/v0.3.6-rc1 ${'0'.repeat(40)}\n`,
+  });
+  assert.equal(tagPush.status, 'FAIL');
+  assert.ok(tagPush.reasons.includes('tag-push-blocked'), JSON.stringify(tagPush));
+
+  // Ref deletion
+  const delPush = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `(delete) ${'0'.repeat(40)} refs/heads/main ${baseHead}\n`,
+  });
+  assert.equal(delPush.status, 'FAIL');
+  assert.ok(delPush.reasons.includes('ref-deletion-blocked'), JSON.stringify(delPush));
+
+  // Stale remoteOid in stdin even before live check
+  const staleRemoteOid = checkPush(repo, main, {
+    ...opts,
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `refs/heads/main ${newHead} refs/heads/main ${'f'.repeat(40)}\n`,
+  });
+  assert.equal(staleRemoteOid.status, 'FAIL');
+  assert.ok(staleRemoteOid.reasons.includes('remote-advanced-since-preflight'), JSON.stringify(staleRemoteOid));
+});
+
+test('branch-pr blocks direct push to baseBranch main while allowing tracked feature branch push', (t) => {
+  const { repo, remote } = fixture(t);
+  assert.equal(issuePreflight(repo, pr).status, 'PASS');
+  const baseHead = git(repo, 'rev-parse', 'HEAD');
+  fs.appendFileSync(path.join(repo, 'README.md'), 'direct-main\n');
+  git(repo, 'add', 'README.md');
+  git(repo, 'commit', '-m', 'direct-main');
+  const mainHead = git(repo, 'rev-parse', 'HEAD');
+
+  const blockedDirectMain = checkPush(repo, pr, {
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `refs/heads/main ${mainHead} refs/heads/main ${baseHead}\n`,
+  });
+  assert.equal(blockedDirectMain.status, 'FAIL');
+  assert.ok(
+    blockedDirectMain.reasons.includes('branch-pr-base-branch-push-blocked'),
+    JSON.stringify(blockedDirectMain),
+  );
+
+  // Switch to tracked feature branch and verify branch-pr push passes
+  git(repo, 'reset', '--hard', baseHead);
+  git(repo, 'switch', '-c', 'feature/two');
+  git(repo, 'push', '-u', 'origin', 'feature/two');
+  assert.equal(issuePreflight(repo, pr).status, 'PASS');
+  const featBase = git(repo, 'rev-parse', 'HEAD');
+  fs.appendFileSync(path.join(repo, 'README.md'), 'feat-change\n');
+  git(repo, 'add', 'README.md');
+  git(repo, 'commit', '-m', 'feat-change');
+  const featHead = git(repo, 'rev-parse', 'HEAD');
+
+  const okFeaturePush = checkPush(repo, pr, {
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `refs/heads/feature/two ${featHead} refs/heads/feature/two ${featBase}\n`,
+  });
+  assert.equal(okFeaturePush.status, 'PASS', JSON.stringify(okFeaturePush));
+
+  // Even on feature branch, pushing targeting refs/heads/main is blocked
+  const sneakyMainTarget = checkPush(repo, pr, {
+    prePush: true,
+    pushRemoteName: 'origin',
+    pushRemoteUrl: remote,
+    prePushStdin: `refs/heads/feature/two ${featHead} refs/heads/main ${baseHead}\n`,
+  });
+  assert.equal(sneakyMainTarget.status, 'FAIL');
+  assert.ok(
+    sneakyMainTarget.reasons.includes('branch-pr-base-branch-push-blocked'),
+    JSON.stringify(sneakyMainTarget),
+  );
+});
