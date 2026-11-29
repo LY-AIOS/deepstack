@@ -82,8 +82,10 @@ node scripts/readonly-guard.mjs verify "$(git rev-parse --show-toplevel)" /tmp/d
 
 ## 原生 Hooks 与跨端标准
 
-- **Opt-in 原生 Hooks 模板**：[`templates/hooks/`](templates/hooks) 提供可选的 Claude Code `SessionStart` / `Stop`（[`claude-code.settings.json`](templates/hooks/claude-code.settings.json)、[`claude-stop-gate.sh`](templates/hooks/claude-stop-gate.sh)）与 Git `pre-commit` / `pre-push` 适配脚本，可将软提示转为提交/推送/收尾硬门禁；启用方法见 [原生 Hooks 指南](docs/HOOKS.md)。
-- **开放标准兼容**：仓库根目录提供 [AGENTS.md](AGENTS.md)，`skills/` 下所有 `SKILL.md` 保持标准 YAML Frontmatter 与渐进式披露结构，支持直接映射到 `.agents/skills/` 供跨宿主客户端加载。
+- **跨平台纯 Node.js Hook 执行器**：[`scripts/hook-runner.mjs`](scripts/hook-runner.mjs) 统一承接 `stop-gate`、`pre-commit`、`pre-push` 与 opt-in `pre-tool-use`（按 `hooks.protectedPaths` / `DEEPSTACK_PROTECTED_PATHS` 硬拦截受保护路径写入，返回退出码 `2`），摆脱对复杂 Bash 逻辑的依赖，兼容 POSIX 与 Windows；[`templates/hooks/`](templates/hooks) 提供 [`claude-code.settings.json`](templates/hooks/claude-code.settings.json) 与极简转发脚本（详见 [原生 Hooks 指南](docs/HOOKS.md)）。
+- **一键 Opt-in 安装器**：通过 `node scripts/install-hooks.mjs <repo> --claude --git --dry-run` 预览并安全合并项目级 `.claude/settings.json` 与 Git hooks（绝不自动写入或修改宿主全局配置）。
+- **弱模型友好底座**：[`scripts/agent-preflight.mjs`](scripts/agent-preflight.mjs) 在会话前注入只读 Onboarding Card（顶层目录、可用命令、受保护路径），[`scripts/model-policy.mjs`](scripts/model-policy.mjs) 支持 `--preset budget-sandwich` 推理三明治策略（`plan`/`verify` 升至至少 `L1`，非 `L2` 的 `implement` 降为 `L0`，`L2` 永不降级），配合 playbook 正反范例与 `pickup` 4 行交接单降低弱模型探索和返工成本。
+- **开放标准兼容**：仓库根目录提供 [AGENTS.md](AGENTS.md)，`skills/` 下所有 `SKILL.md` 遵循 Agent Skills（`agentskills.io`）YAML Frontmatter 与渐进式披露结构，支持映射到 `.agents/skills/` 供 Claude Code、Codex、OpenCode、Gemini CLI、Pi、ZCode 与 MiniMax Code 等宿主加载。
 
 ## 工程治理核心：原生 Node.js（增量迁移）
 
@@ -126,13 +128,13 @@ $deepstack 修复导出丢失最后一行的问题，先复现并给出测试证
 https://github.com/pwl1987/deepstack.git
 ```
 
-安装成功后应在插件卡片或会话中看到 `deepstack`。当前清单版本是 `0.3.0`。如果插件卡片仍显示旧版本，停用并重新安装，不能用旧缓存的探针结果证明当前路由器已生效。首次在 ZCode 中验证时应使用临时或可恢复工作区；只读探针一旦出现文件变更，立即停止并恢复变更。
+安装成功后应在插件卡片或会话中看到 `deepstack`。当前清单版本是 `0.3.4`。如果插件卡片仍显示旧版本，停用并重新安装，不能用旧缓存的探针结果证明当前路由器已生效。首次在 ZCode 中验证时应使用临时或可恢复工作区；只读探针一旦出现文件变更，立即停止并恢复变更。
 
-2026-11-23 本机验证结论：ZCode `3.19.1` 已加载 `0.2.2`，在临时本地 Git 仓库中可正常执行 `$deepstack` 路由；高风险只读探针返回 `investigation + L2 + SAME_MODEL_REVIEW`，工作区保持 clean。当前 `0.3.0` 在此基础上完成了核心 `SKILL.md` 渐进式披露瘦身、根目录 `AGENTS.md`、可选原生 Hooks 模板、CI 静态安全审计及 `--compact` 降噪输出，ZCode 宿主原生探针需要重新加载后再确认 `0.3.0`。
+2026-11-23 本机验证结论：ZCode `3.19.1` 已加载 `0.2.2`，在临时本地 Git 仓库中可正常执行 `$deepstack` 路由；高风险只读探针返回 `investigation + L2 + SAME_MODEL_REVIEW`，工作区保持 clean。当前 `0.3.4` 在此基础上完成了跨平台纯 Node.js Hook 执行器与 opt-in `PreToolUse` 硬拦截、Onboarding Card 与 `budget-sandwich` 策略、Playbook 正反范例、`goal` 技能瘦身及离线确定性基准，ZCode 宿主原生探针需要重新加载后再确认 `0.3.4`。
 
 ### MiniMax Code
 
-在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址；MiniMax Code 支持指定 GitHub 分支或子目录。导入预览应显示 `deepstack`、当前版本 `0.3.0` 和技能数量，安装后在管理页启用插件，再用自然语言任务验证路由。若仍显示旧版本或加载的 `SKILL.md` 没有“模型策略”字段，先删除旧插件并重新导入；旧缓存的结果只能记为 `ROUTER_UNVERIFIED`。多项目工作区应先切换到目标项目，避免把父目录当成单一仓库扫描。
+在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址；MiniMax Code 支持指定 GitHub 分支或子目录。导入预览应显示 `deepstack`、当前版本 `0.3.4` 和技能数量，安装后在管理页启用插件，再用自然语言任务验证路由。若仍显示旧版本或加载的 `SKILL.md` 没有“模型策略”字段，先删除旧插件并重新导入；旧缓存的结果只能记为 `ROUTER_UNVERIFIED`。多项目工作区应先切换到目标项目，避免把父目录当成单一仓库扫描。
 
 ### 其他支持 Agent Skills 的宿主
 
@@ -149,7 +151,10 @@ node scripts/verify.mjs
 ```bash
 node scripts/host-acceptance.mjs suite          # fixture 端到端
 node scripts/host-acceptance.mjs record-fixture --out /tmp/evidence.json
+node scripts/offline-bench.mjs --markdown       # 离线确定性基准（体积预算 / compact 降噪比 / 评测覆盖率）
 ```
+
+> 注：`offline-bench.mjs` 仅统计本地确定性离线指标（`offlineOnly: true`），不包含未实测的线上 LLM 路由或任务通过率。
 
 ## License
 

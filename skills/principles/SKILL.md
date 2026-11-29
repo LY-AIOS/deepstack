@@ -1,12 +1,12 @@
 ---
 name: principles
-description: Index of 23 DeepStack engineering principles. Load the core group and only the reference group required by the selected workflow; do not load every principle into context.
+description: Optional / on-demand index of 23 DeepStack engineering principles (archived from default routing). Load only the reference group required by an explicit write, architecture, or complex review step.
 user-invocable: false
 ---
 
-# DeepStack 原则索引
+# DeepStack 原则索引（按需参考）
 
-原则不是用户要记的命令，也不是完成证据。它们只改变当前任务中的判断，并且要在报告中指出改变了什么决定。
+本模块为**可选/按需加载参考（optional / on-demand）**，不作为默认路由步骤。原则不是用户要记的命令，也不是完成证据；仅在写入、架构或复杂审查明确需要时加载对应分组，并在报告中指出改变了什么决定。
 
 ## 加载规则
 

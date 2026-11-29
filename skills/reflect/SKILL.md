@@ -1,12 +1,12 @@
 ---
 name: reflect
-description: Post-task retrospective. Use after finishing a task, and especially after rework, rollback, or fixing the same class of problem a second time. Extracts the common root cause and encodes it into rules, automation, or skills — not advice.
+description: Optional / on-demand post-task retrospective (archived from default routing). Load only after finishing major tasks, rework, rollback, or recurring bug classes to encode root causes into rules, automation, or skills.
 user-invocable: false
 ---
 
-# reflect 复盘沉淀
+# reflect 复盘沉淀（按需参考）
 
-触发:大任务完成(建议)/ 出现返工、回滚 / 同类问题第二次修。
+本模块为**可选/按需加载参考（optional / on-demand）**，不作为默认路由步骤。触发条件：大任务完成（建议）/ 出现返工、回滚 / 同类问题第二次修。
 
 ## 流程
 

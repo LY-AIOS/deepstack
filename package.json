@@ -1,6 +1,6 @@
 {
   "name": "deepstack",
-  "version": "0.3.0",
+  "version": "0.3.4",
   "private": true,
   "type": "module",
   "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
@@ -13,6 +13,7 @@
   "scripts": {
     "verify": "node scripts/verify.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check-plugin": "node scripts/check-plugin.mjs"
+    "check-plugin": "node scripts/check-plugin.mjs",
+    "bench": "node scripts/offline-bench.mjs --compact"
   }
 }

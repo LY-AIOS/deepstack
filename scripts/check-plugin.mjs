@@ -123,6 +123,20 @@ for (const dir of skillDirs) {
   if (fields.name) names.add(fields.name);
 }
 
+const skillBudgets = [
+  { relativePath: "skills/deepstack/SKILL.md", maxBytes: 5632 },
+  { relativePath: "skills/goal/SKILL.md", maxBytes: 2200 },
+];
+for (const { relativePath, maxBytes } of skillBudgets) {
+  const abs = path.join(root, relativePath);
+  if (fs.existsSync(abs)) {
+    const size = fs.statSync(abs).size;
+    if (size > maxBytes) {
+      errors.push(`${relativePath}: size ${size} bytes exceeds budget ${maxBytes} bytes`);
+    }
+  }
+}
+
 if (!fs.existsSync(skillsRoot)) errors.push("skills/: missing directory");
 if (!fs.existsSync(path.join(root, "scripts", "model-policy.mjs"))) {
   errors.push("scripts/model-policy.mjs: missing deterministic model policy preflight");
