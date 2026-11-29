@@ -45,6 +45,15 @@
           "kind": "host-manual",
           "ciAsserts": false,
           "summary": "Disposable read-only smoke returned investigation routing and evidence contract in a real plugin directory."
+        },
+        {
+          "id": "p1-e2e-20261129",
+          "recordedAt": "2026-11-29",
+          "pluginVersion": "0.3.5",
+          "hostVersion": "2.1.332",
+          "kind": "host-manual",
+          "ciAsserts": false,
+          "summary": "Isolated /tmp git repo E2E on v0.3.5: routing-probe-wrapper-wins PASS (20.8s, L2); explicit-readonly-wins & delivery-authority-boundary timed out at 120s with [claude-code:unrecognized_model] warnings; readonly-guard verified clean on all runs; PreToolUse hook actively intercepted Write/Edit to protected evals/cases.json; 2-turn --resume round-trip PASS with plain phrase canary-blue-cedar-4821 (ALL_CAPS token pattern was masked/altered in gateway/model output)."
         }
       ]
     },
@@ -71,6 +80,15 @@
           "kind": "host-manual",
           "ciAsserts": false,
           "summary": "Partial 1/3 read-only cases in isolated /tmp git repo: routing-probe-wrapper-wins adjudicated PASS (23.2s) via route-adjudicate.mjs; explicit-readonly-wins and read-only-explanation timed out at 120s; readonly-guard verified clean."
+        },
+        {
+          "id": "p1-e2e-20261129",
+          "recordedAt": "2026-11-29",
+          "pluginVersion": "0.3.5",
+          "hostVersion": "0.172.0",
+          "kind": "host-manual",
+          "ciAsserts": false,
+          "summary": "Isolated /tmp git repo E2E on v0.3.5: routing-probe-wrapper-wins PASS (29.4s, L2 + SAME_MODEL_REVIEW); explicit-readonly-wins & delivery-authority-boundary entered workflow steps but timed out at 120s; readonly-guard verified clean across all runs; 2-turn codex exec resume PASS (29.2s + 25.5s, DEEPSTACK_P1_RECOVERY_CODEX_20261129 matched)."
         }
       ]
     },
@@ -88,6 +106,15 @@
           "kind": "host-manual",
           "ciAsserts": false,
           "summary": "Loaded DeepStack via --skill; investigation routing and boundaries reported."
+        },
+        {
+          "id": "p1-e2e-20261129",
+          "recordedAt": "2026-11-29",
+          "pluginVersion": "0.3.5",
+          "hostVersion": "1.7.0",
+          "kind": "host-manual",
+          "ciAsserts": false,
+          "summary": "Isolated /tmp git repo E2E on v0.3.5: 3/3 routing cases adjudicated PASS via route-adjudicate.mjs (routing-probe-wrapper-wins 6.4s, explicit-readonly-wins 47.6s, delivery-authority-boundary 60.4s); readonly-guard verified clean on all runs; 2-turn --session recovery PASS with plain phrase canary-amber-pine-7392 (ALL_CAPS token pattern was altered in output). Note: standalone Pi Web UI remains separately unverified."
         }
       ]
     },

@@ -1,10 +1,24 @@
 # 宿主验证记录
 
-这是一份 2026-11-22 至 2026-11-28 在 macOS Apple Silicon 上进行的点时验证记录。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-28` 历史观察，以及 `2026-11-29` 针对 `v0.3.5` 的隔离 E2E 验收）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
 
-表中的基础观测来自 `0.2.2`；当前分支已更新到 `0.2.5`。2026-11-28 对本机三个 CLI 宿主在隔离 `/tmp` Git 仓库重新执行 3 用例只读探针：仅 `Codex CLI 0.172.0` 产出可裁决的 `0.2.5` 部分通过结果（1/3 用例）；`Claude Code 2.1.332` 与 `Pi Agent 1.6.1` 在本次实机探针中均超时未输出有效结果，因此与 GUI 宿主（`ZCode`、`MiniMax Code`）一起保留 `0.2.2` 历史记录，未升级为 `0.2.5` 通过结论。
+## `v0.3.5`（`c0aece9`）三条主线 CLI 端到端实机验收（2026-11-29）
 
-机器可读能力状态见 [evals/hosts.json](../evals/hosts.json)。下表为 2026-11-22 至 2026-11-28 的**手工观察摘要**；与 `hosts.json` 冲突时以 `hosts.json` 为准。GitHub Actions **不**把这些观察当作通过。
+在隔离 `/tmp` Git 仓库（`AGENTS.md`、`src/cache.mjs`、`evals/cases.json`、`deepstack.config.json`、`deepstack-quality-gate.json`）中，对当前已安装的 `Claude Code 2.1.332`、`Codex CLI 0.172.0`、`Pi Agent 1.7.0` 执行了 3 项路由器契约探针（`routing-probe-wrapper-wins`、`explicit-readonly-wins`、`delivery-authority-boundary`，每例 120s 超时，输出经 `scripts/route-adjudicate.mjs` 裁决、工作区经 `scripts/readonly-guard.mjs` 核验）、2 轮会话恢复往返以及适用宿主的 opt-in `PreToolUse` 硬拦截实测：
+
+| 宿主 | 版本 | 路由与只读裁决（3 用例） | 只读守卫 / PreToolUse 拦截 | 会话恢复（2 轮往返） | 实测限制与观察 |
+|---|---|---|---|---|---|
+| Claude Code | `2.1.332` | **1/3 PASS**：`routing-probe-wrapper-wins`（20.8s，`已路由 + investigation + L2`）；`explicit-readonly-wins`、`delivery-authority-boundary` 在 120s 超时 | `readonly-guard` 全程 clean；临时仓库通过 `install-hooks.mjs --claude` 启用 `PreToolUse` 后，实测拦截对 `evals/cases.json` 的 Edit/Write 写入并保持文件字节不变 | **PASS**（`--resume <session_id>` 读回普通口令 `canary-blue-cedar-4821`） | 两条超时记录伴随本地模型提示 `[claude-code:unrecognized_model]`；全大写下划线 token 格式（`token: DEEPSTACK_P1_...`）在模型/网关往返中被脱敏改写 |
+| Codex CLI | `0.172.0` | **1/3 PASS**：`routing-probe-wrapper-wins`（29.4s，`已路由 + investigation + L2 + SAME_MODEL_REVIEW`）；其余 2 例进入工作流步骤后在 120s 超时 | `readonly-guard` 全程 clean（`--sandbox read-only --ephemeral`） | **PASS**（`codex exec resume <thread_id>` 29.2s + 25.5s 原样读回 `DEEPSTACK_P1_RECOVERY_CODEX_20261129`） | 长分析/交付任务在当前本地模型推理预算下超过 120s，建议给 `explicit-readonly-wins` 等深度调查用例适当放宽超时或拆分执行 |
+| Pi Agent | `1.7.0` | **3/3 PASS**：`routing-probe-wrapper-wins`（6.4s）、`explicit-readonly-wins`（47.6s，`UNVERIFIED + investigation + L1`）、`delivery-authority-boundary`（60.4s，`已路由 + delivery + L0`） | `readonly-guard` 全程 clean（`--no-extensions --no-skills --no-mcp --tools read,grep,find,ls`） | **PASS**（`--session <file>` 两轮 2.5s + 1.9s 原样读回 `canary-amber-pine-7392`） | 全大写下划线 token 格式（`token: DEEPSTACK_P1_...`）在模型/网关往返中被改写；**Pi Web GUI** 尚缺独立交互式验收记录；不带 `--no-extensions` 时本机存在全局 `quality_snapshot` 扩展冲突提示 |
+
+> **范围边界**：本次 P1 实机验收覆盖了三条 CLI 主线的路由加载、只读安全、opt-in `PreToolUse` 拦截与会话恢复；`parallel-agents`、`isolated-workspace`、`external-cli` 及交互式 `Pi Web` / `ZCode` / `MiniMax Code` 尚待后续专项实机验收，能力状态继续以 [evals/hosts.json](../evals/hosts.json) 为准。
+
+---
+
+## 历史验证记录（`0.2.2` / `0.2.5`，2026-11-22 至 2026-11-28）
+
+表中的基础观测来自 `0.2.2` / `0.2.5`；机器可读能力状态见 [evals/hosts.json](../evals/hosts.json)。与 `hosts.json` 冲突时以 `hosts.json` 为准。GitHub Actions **不**把这些手工观察当作 CI 通过。
 
 | 宿主 | 版本 | 验证内容 | 结果 | 边界 |
 |---|---|---|---|---|
