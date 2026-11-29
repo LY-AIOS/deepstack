@@ -43,7 +43,7 @@ function modelPolicyForPrompt(prompt) {
 }
 
 if (command === "parse") {
-  const text = readInput("--input") ?? readInput("--text");
+  const text = readInput("--input") ?? (args.includes("--text") ? args[args.indexOf("--text") + 1] : null);
   if (!text) usage();
   const parsed = parseRouteOutput(text);
   console.log(JSON.stringify({ command: "parse", ...parsed }, null, 2));

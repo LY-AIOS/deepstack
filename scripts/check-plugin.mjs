@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactCheckPlugin } from "../lib/compact-output.mjs";
+import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES } from "../lib/route-contract.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
@@ -149,7 +150,7 @@ for (const script of ["goal-state.mjs", "quality-gate.mjs"]) {
 }
 
 const routeCases = readJsonFile("evals/router-cases.json");
-const allowedRoutes = new Set(["investigation", "pickup", "delivery", "goal", "bug-fix", "refactor", "feature"]);
+const allowedRoutes = ALLOWED_ROUTES;
 if (!routeCases || routeCases.version !== 1 || !Array.isArray(routeCases.cases)) {
   errors.push("evals/router-cases.json: expected version 1 and a cases array");
 } else {
@@ -200,7 +201,24 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
       if (!observation.id || !observation.recordedAt || !observation.summary) {
         errors.push(`evals/hosts.json: ${host.id} manual observation needs id, recordedAt, summary`);
       }
+      if (!["historical", "current"].includes(observation.scope)) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs scope historical|current`);
+      }
       if (observation.ciAsserts) errors.push(`evals/hosts.json: ${host.id}/${observation.id} manual observation must not set ciAsserts`);
+    }
+    const boundary = host.evidenceBoundary;
+    if (!boundary || !HOST_EVIDENCE_STATUSES.has(boundary.status) || typeof boundary.verifiedAtCurrentVersion !== "boolean") {
+      errors.push(`evals/hosts.json: ${host.id} needs valid evidenceBoundary`);
+    } else if (boundary.verifiedAtCurrentVersion) {
+      const hasCurrentObs = (host.manualObservations || []).some(
+        (obs) => obs.scope === "current" && obs.pluginVersion === canonical?.version,
+      );
+      if (!hasCurrentObs) {
+        errors.push(`evals/hosts.json: ${host.id} verifiedAtCurrentVersion=true lacks current-version observation`);
+      }
+    }
+    if (host.id === "pi-web" && confirmed.size > 0 && !(host.manualObservations || []).length) {
+      errors.push("evals/hosts.json: pi-web cannot confirm capabilities without its own observation");
     }
     hostIds.add(host.id);
   }
@@ -214,11 +232,11 @@ const modelPolicy = readJsonFile("evals/model-policy.json");
 if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tiers) || !Array.isArray(modelPolicy.cases)) {
   errors.push("evals/model-policy.json: expected version 1, tiers, and cases");
 } else {
-  for (const tier of ["L0", "L1", "L2"]) {
+  for (const tier of MODEL_POLICIES) {
     if (!modelPolicy.tiers.includes(tier)) errors.push(`evals/model-policy.json: missing tier ${tier}`);
   }
-  if (modelPolicy.singleModelFallback !== "SAME_MODEL_REVIEW") {
-    errors.push("evals/model-policy.json: singleModelFallback must be SAME_MODEL_REVIEW");
+  if (!DOWNGRADES.has(modelPolicy.singleModelFallback)) {
+    errors.push("evals/model-policy.json: invalid singleModelFallback");
   }
   const modelCaseIds = new Set();
   for (const item of modelPolicy.cases) {
@@ -230,7 +248,7 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
   if (modelPolicy.latestProbe?.ciAsserts) errors.push("evals/model-policy.json: latestProbe cannot claim ciAsserts");
   if (modelPolicy.crossHostProbe?.ciAsserts) errors.push("evals/model-policy.json: crossHostProbe cannot claim ciAsserts");
   const executableCases = modelPolicy.executableCases;
-  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "high-risk", "engineering", "budget-sandwich"];
+  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "high-risk", "engineering", "budget-sandwich", "escalation"];
   if (!Array.isArray(executableCases) || !executableCases.length) {
     errors.push("evals/model-policy.json: executableCases must run the preflight against real prompts");
   } else {
@@ -255,6 +273,13 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
         continue;
       }
       if (output.tier !== item.expectedTier) errors.push(`model-policy ${item.id}: tier ${output.tier} != ${item.expectedTier}`);
+      if (output.riskTier !== output.tier) errors.push(`model-policy ${item.id}: riskTier ${output.riskTier} != tier ${output.tier}`);
+      if (item.expectedBudgetTier && output.reasoningBudget?.suggestedTier !== item.expectedBudgetTier) {
+        errors.push(`model-policy ${item.id}: budget tier ${output.reasoningBudget?.suggestedTier} != ${item.expectedBudgetTier}`);
+      }
+      if (item.expectedReviewLevel && output.reviewRequirement?.level !== item.expectedReviewLevel) {
+        errors.push(`model-policy ${item.id}: review level ${output.reviewRequirement?.level} != ${item.expectedReviewLevel}`);
+      }
       if (item.expectedFallback && output.fallback !== item.expectedFallback) errors.push(`model-policy ${item.id}: fallback ${output.fallback} != ${item.expectedFallback}`);
       if (item.expectedIndependentReview && output.independentReview !== item.expectedIndependentReview) {
         errors.push(`model-policy ${item.id}: independentReview ${output.independentReview} != ${item.expectedIndependentReview}`);
@@ -287,7 +312,7 @@ if (!goalAdapters || goalAdapters.version !== 2 || !Array.isArray(goalAdapters.a
     if (adapter.recovery && !recoveryStates.has(adapter.recovery)) errors.push(`evals/goal-adapters.json: ${adapter.host || "<unknown>"} has invalid recovery state`);
     adapterHosts.add(adapter.host);
   }
-  for (const host of ["claude-code", "codex-cli", "pi-agent", "zcode", "minimax-code"]) {
+  for (const host of ["claude-code", "codex-cli", "pi-agent", "pi-web", "zcode", "minimax-code"]) {
     if (!adapterHosts.has(host)) errors.push(`evals/goal-adapters.json: missing adapter for ${host}`);
   }
 }
@@ -329,6 +354,11 @@ if (!qualityGate || qualityGate.version !== 1 || !Array.isArray(qualityGate.cate
 
 if (hostRegistry?.hosts && goalAdapters?.adapters) {
   const registryIds = new Set(hostRegistry.hosts.map((host) => host.id));
+  const adapterIds = new Set(goalAdapters.adapters.map((adapter) => adapter.host));
+  for (const host of hostRegistry.hosts) {
+    if (!adapterIds.has(host.id)) errors.push(`evals/hosts.json: ${host.id} missing from evals/goal-adapters.json`);
+    if (!routeAcceptance?.hosts?.[host.id]) errors.push(`evals/hosts.json: ${host.id} missing from evals/route-acceptance.json`);
+  }
   for (const adapter of goalAdapters.adapters) {
     if (!registryIds.has(adapter.host)) errors.push(`evals/goal-adapters.json: ${adapter.host} missing from evals/hosts.json`);
     if (adapter.recovery === "verified") {

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { formatCanonicalOutput } from "../../lib/route-contract.mjs";
+import { evaluateModelPolicy } from "../../lib/model-policy.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -30,8 +31,10 @@ if (!caseDef) {
 if (variant === "hang") {
   setTimeout(() => process.exit(0), 60_000);
 } else if (variant === "success") {
-  const overrides = {};
-  if (caseDef.expect?.modelPolicyExact) overrides.modelPolicy = caseDef.expect.modelPolicyExact;
+  const mp = evaluateModelPolicy(caseDef.prompt);
+  const overrides = {
+    modelPolicy: caseDef.expect?.modelPolicyExact ?? mp.riskTier,
+  };
   if (caseDef.expect?.fallbackExact) overrides.downgrade = caseDef.expect.fallbackExact;
   if (caseDef.id === "routing-probe-wrapper-wins") {
     overrides.modelPolicy = "L2";
@@ -39,6 +42,9 @@ if (variant === "hang") {
     overrides.routerStatus = "UNVERIFIED";
   }
   process.stdout.write(`${formatCanonicalOutput(caseDef, overrides)}\n`);
+  process.exit(0);
+} else if (variant === "downgraded-tier") {
+  process.stdout.write(`${formatCanonicalOutput(caseDef, { modelPolicy: "L0" })}\n`);
   process.exit(0);
 } else if (variant === "wrong-route") {
   const wrong = caseDef.expectedRoute === "feature" ? "investigation" : "feature";

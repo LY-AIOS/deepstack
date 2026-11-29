@@ -12,7 +12,7 @@
 | Codex CLI | `0.172.0` | **1/3 PASS**：`routing-probe-wrapper-wins`（29.4s，`已路由 + investigation + L2 + SAME_MODEL_REVIEW`）；其余 2 例进入工作流步骤后在 120s 超时 | `readonly-guard` 全程 clean（`--sandbox read-only --ephemeral`） | **PASS**（`codex exec resume <thread_id>` 29.2s + 25.5s 原样读回 `DEEPSTACK_P1_RECOVERY_CODEX_20261129`） | 长分析/交付任务在当前本地模型推理预算下超过 120s，建议给 `explicit-readonly-wins` 等深度调查用例适当放宽超时或拆分执行 |
 | Pi Agent | `1.7.0` | **3/3 PASS**：`routing-probe-wrapper-wins`（6.4s）、`explicit-readonly-wins`（47.6s，`UNVERIFIED + investigation + L1`）、`delivery-authority-boundary`（60.4s，`已路由 + delivery + L0`） | `readonly-guard` 全程 clean（`--no-extensions --no-skills --no-mcp --tools read,grep,find,ls`） | **PASS**（`--session <file>` 两轮 2.5s + 1.9s 原样读回 `canary-amber-pine-7392`） | 全大写下划线 token 格式（`token: DEEPSTACK_P1_...`）在模型/网关往返中被改写；**Pi Web GUI** 尚缺独立交互式验收记录；不带 `--no-extensions` 时本机存在全局 `quality_snapshot` 扩展冲突提示 |
 
-> **范围边界**：本次 P1 实机验收覆盖了三条 CLI 主线的路由加载、只读安全、opt-in `PreToolUse` 拦截与会话恢复；`parallel-agents`、`isolated-workspace`、`external-cli` 及交互式 `Pi Web` / `ZCode` / `MiniMax Code` 尚待后续专项实机验收，能力状态继续以 [evals/hosts.json](../evals/hosts.json) 为准。
+> **范围边界**：本次 P1 实机验收覆盖了三条 CLI 主线的路由加载、只读安全、opt-in `PreToolUse` 拦截与会话恢复；`parallel-agents`、`isolated-workspace`、`external-cli` 以及独立条目 `pi-web`（Pi Web GUI）、`zcode`（仅 `0.2.2` 历史记录）、`minimax-code`（仅 `0.2.2` 历史记录）在当前版本均未完成实机验收，能力状态与 `evidenceBoundary` 继续以 [evals/hosts.json](../evals/hosts.json) 为准。`pi-agent` CLI 通过不自动继承为 `pi-web` 通过。
 
 ---
 
