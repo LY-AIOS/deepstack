@@ -160,7 +160,7 @@ node scripts/review-evidence.mjs /path/to/project <完整40位实现提交SHA> \
   --check-report /tmp/deepstack-web-test.json
 ```
 
-评审入口**从被评审提交自身读取版本化 `deepstack.config.json`**，核对真实 Git commit 的父 SHA 与 tree SHA 是否等于检查时的快照，并即时查询 GitHub Actions 的 exact-SHA 必需工作流。输出 `READY_FOR_HUMAN_REVIEW` / `INCOMPLETE` / `BLOCKED`；唯一人工裁决字段始终为 `WAIT_HUMAN`。本地 JSON 是调用者提供的未签名记录，不是可靠的远程证明；最终仍须通过独立 CI、diff review 和项目 Authority。CLI 不直接触发 `git commit`、push、PR 合并或 Issue 状态修改。
+评审入口**从被评审提交自身及父提交/基线读取版本化 `deepstack.config.json`**，核对真实 Git commit 的父 SHA 与 tree SHA 是否等于检查时的快照，即时查询 GitHub Actions 的 exact-SHA 工作流身份与 Job 实际执行状态（拒绝 0 Job、全 skipped、工作流重名碰撞），并阻止待审提交在未传 `--allow-policy-change` 时削弱基线验证要求或修改 `.github/workflows/`、`deepstack.config.json`、`deepstack-quality-gate.json`。输出 `READY_FOR_HUMAN_REVIEW` / `INCOMPLETE` / `BLOCKED`；`trustBoundaries` 明确区分「本地未签名自报（`caller-self-reported-unsigned`）」、「独立远程 CI（`independent-remote-github-actions`）」与唯一人工裁决字段 `WAIT_HUMAN`。CLI 不直接触发 `git commit`、push、PR 合并或 Issue 状态修改。
 
 这些脚本不取代原有 `node scripts/quality-gate.mjs` 的执行能力，也不要求另建 CI/进度状态数据库。新项目不使用 DeepStack 的暂存区质量门时仍可单独使用原有质量门，但不能把它的检查输出冒充暂存一致性证明。
 

@@ -4,12 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { judgeCiEvidence } from '../lib/ci-evidence.mjs';
-import { judgeReviewEvidence } from '../lib/review-evidence.mjs';
+import { judgeReviewEvidence, mergePolicies } from '../lib/review-evidence.mjs';
 import { compactReviewEvidence } from '../lib/compact-output.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
-const [repoArg, commitSha, ...args] = rawArgs.filter((arg) => arg !== '--compact');
+const allowPolicyChange = rawArgs.includes('--allow-policy-change');
+const [repoArg, commitSha, ...args] = rawArgs.filter(
+  (arg) => arg !== '--compact' && arg !== '--allow-policy-change',
+);
 const fullSha = /^[a-f0-9]{40}$/;
 function run(command, argv, cwd) {
   return spawnSync(command, argv, { cwd, encoding: 'utf8', shell: false,
@@ -23,15 +26,23 @@ function result(data, code = 3) {
   process.exit(code);
 }
 if (!repoArg || !fullSha.test(commitSha || '')) {
-  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--compact]');
+  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--base <ref>] [--allow-policy-change] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoArg);
 const reports = [];
+let baseRef = null;
 for (let i = 0; i < args.length; i++) {
-  if (args[i] !== '--check-report' || !args[i + 1]) result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
-  try { reports.push(JSON.parse(fs.readFileSync(path.resolve(args[++i]), 'utf8'))); }
-  catch { result({ status: 'INCOMPLETE', reason: 'check-report-unreadable' }); }
+  if (args[i] === '--check-report') {
+    if (!args[i + 1]) result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
+    try { reports.push(JSON.parse(fs.readFileSync(path.resolve(args[++i]), 'utf8'))); }
+    catch { result({ status: 'INCOMPLETE', reason: 'check-report-unreadable' }); }
+  } else if (args[i] === '--base') {
+    if (!args[i + 1]) result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
+    baseRef = args[++i];
+  } else {
+    result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
+  }
 }
 const rawConfig = run('git', ['show', `${commitSha}:deepstack.config.json`], repo);
 if (rawConfig.status !== 0) result({ status: 'INCOMPLETE', reason: 'committed-verification-policy-missing', commitSha });
@@ -49,20 +60,85 @@ const parentList = parents.stdout.trim() ? parents.stdout.trim().split(/\s+/) : 
 if (parents.status !== 0 || tree.status !== 0 || parentList.some(p => !fullSha.test(p))) {
   result({ status: 'INCOMPLETE', reason: 'commit-parent-tree-unavailable', commitSha });
 }
+
+let baselinePolicy = null;
+const effectiveBase = baseRef || parentList[0] || null;
+if (effectiveBase) {
+  const baseConfig = run('git', ['show', `${effectiveBase}:deepstack.config.json`], repo);
+  if (baseConfig.status === 0) {
+    try {
+      baselinePolicy = JSON.parse(baseConfig.stdout).verification || null;
+    } catch {
+      baselinePolicy = null;
+    }
+  }
+}
+
 const slug = run('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], repo);
 if (slug.status !== 0 || !slug.stdout.trim()) result({ status: 'INCOMPLETE', reason: 'github-repo-unavailable', commitSha });
 const repository = slug.stdout.trim();
 const query = run('gh', ['run', 'list', '-R', repository, '--commit', commitSha, '--limit', '100',
-  '--json', 'databaseId,workflowName,status,conclusion,headSha,event,createdAt'], repo);
+  '--json', 'databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,createdAt,updatedAt,attempt'], repo);
 if (query.status !== 0) result({ status: 'INCOMPLETE', reason: 'github-ci-unavailable', commitSha });
 let ci;
-try { ci = judgeCiEvidence(commitSha, policy.requiredWorkflows, JSON.parse(query.stdout)); }
-catch { result({ status: 'INCOMPLETE', reason: 'github-ci-unparseable', commitSha }); }
-const assessment = judgeReviewEvidence({ commitSha, parentSha: parentList[0] || null,
-  parentShas: parentList, treeSha: tree.stdout.trim(), policy, ci, checks: reports });
+try {
+  const parsedRuns = JSON.parse(query.stdout);
+  if (Array.isArray(parsedRuns)) {
+    const wfRes = run('gh', ['api', `repos/${repository}/actions/workflows`, '--jq', '.workflows'], repo);
+    if (wfRes.status === 0 && wfRes.stdout.trim()) {
+      try {
+        const workflows = JSON.parse(wfRes.stdout);
+        const pathById = new Map((workflows || []).map((w) => [w.id, w.path]));
+        for (const item of parsedRuns) {
+          if (item && item.workflowDatabaseId !== undefined && pathById.has(item.workflowDatabaseId)) {
+            item.workflowPath = pathById.get(item.workflowDatabaseId);
+          }
+        }
+      } catch {
+        // Best-effort workflow path resolution.
+      }
+    }
+    const hydrated = new Set();
+    for (const item of parsedRuns) {
+      if (item?.headSha === commitSha && item.status === 'completed' && item.conclusion === 'success' && Number.isFinite(item.databaseId)) {
+        if (hydrated.has(item.databaseId)) continue;
+        hydrated.add(item.databaseId);
+        const view = run('gh', ['run', 'view', String(item.databaseId), '-R', repository, '--json', 'jobs,attempt,updatedAt'], repo);
+        if (view.status === 0 && view.stdout.trim()) {
+          try {
+            const detail = JSON.parse(view.stdout);
+            if (Array.isArray(detail.jobs)) item.jobs = detail.jobs;
+            if (Number.isFinite(detail.attempt)) item.attempt = detail.attempt;
+            if (detail.updatedAt) item.updatedAt = detail.updatedAt;
+          } catch {
+            // Keep unhydrated if run view fails to parse.
+          }
+        }
+      }
+    }
+  }
+  const requiredWorkflows = baselinePolicy
+    ? mergePolicies(baselinePolicy, policy).requiredWorkflows
+    : policy.requiredWorkflows;
+  ci = judgeCiEvidence(commitSha, requiredWorkflows, parsedRuns);
+} catch { result({ status: 'INCOMPLETE', reason: 'github-ci-unparseable', commitSha }); }
+
 const diff = run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', commitSha], repo);
+const changedFiles = diff.status === 0 ? diff.stdout.trim().split('\n').filter(Boolean) : null;
+const assessment = judgeReviewEvidence({
+  commitSha,
+  parentSha: parentList[0] || null,
+  parentShas: parentList,
+  treeSha: tree.stdout.trim(),
+  policy,
+  baselinePolicy,
+  changedFiles,
+  allowPolicyChange,
+  ci,
+  checks: reports,
+});
 printPayload({
-  ...assessment, repository, ci, changedFiles: diff.status === 0 ? diff.stdout.trim().split('\n').filter(Boolean) : null,
+  ...assessment, repository, ci, changedFiles,
   source: 'git-commit+committed-config+live-github-actions',
   worktreeIndependent: true,
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeReviewEvidence } from '../lib/review-evidence.mjs';
+import { judgeReviewEvidence, mergePolicies } from '../lib/review-evidence.mjs';
 const parent = 'a'.repeat(40), tree = 'b'.repeat(40), commit = 'c'.repeat(40);
 const ci = { status: 'PASS', sha: commit, workflows: { validate: 'PASS' }, reasons: [] };
 const required = { requiredWorkflows: ['validate'], requiredLocalChecks: [{ component: 'backend', category: 'test' }] };
@@ -69,4 +69,64 @@ test('merge commit with failed CI is BLOCKED', () => {
   });
   assert.equal(mergeRes.status, 'BLOCKED');
   assert.equal(mergeRes.isMergeCommit, true);
+});
+
+test('pending commit cannot weaken baseline verification policy or silently modify acceptance files', () => {
+  const baselinePolicy = {
+    requiredWorkflows: ['validate'],
+    requiredLocalChecks: [{ component: 'backend', category: 'test' }],
+  };
+  const weakenedPolicy = {
+    requiredWorkflows: ['validate'],
+    requiredLocalChecks: [],
+  };
+
+  const weakened = judgeReviewEvidence({
+    commitSha: commit,
+    parentSha: parent,
+    treeSha: tree,
+    policy: weakenedPolicy,
+    baselinePolicy,
+    ci,
+    checks: [],
+  });
+  assert.equal(weakened.status, 'BLOCKED');
+  assert.ok(weakened.reasons.includes('verification-policy-weakened'), JSON.stringify(weakened));
+  assert.equal(weakened.policyAudit.weakened, true);
+  assert.equal(weakened.trustBoundaries.localChecks, 'caller-self-reported-unsigned');
+
+  const editedWorkflow = judgeReviewEvidence({
+    commitSha: commit,
+    parentSha: parent,
+    treeSha: tree,
+    policy: required,
+    baselinePolicy: required,
+    changedFiles: ['src/app.mjs', '.github/workflows/validate.yml'],
+    ci,
+    checks: [evidence],
+  });
+  assert.equal(editedWorkflow.status, 'BLOCKED');
+  assert.ok(editedWorkflow.reasons.includes('acceptance-criteria-modified'), JSON.stringify(editedWorkflow));
+  assert.deepEqual(editedWorkflow.policyAudit.modifiedAcceptanceFiles, ['.github/workflows/validate.yml']);
+
+  // Explicit --allow-policy-change lifts the block ONLY when baseline + new requirements are both satisfied
+  const authorizedChange = judgeReviewEvidence({
+    commitSha: commit,
+    parentSha: parent,
+    treeSha: tree,
+    policy: required,
+    baselinePolicy: required,
+    changedFiles: ['.github/workflows/validate.yml'],
+    allowPolicyChange: true,
+    ci,
+    checks: [evidence],
+  });
+  assert.equal(authorizedChange.status, 'READY_FOR_HUMAN_REVIEW');
+  assert.equal(authorizedChange.ownerVerdict, 'WAIT_HUMAN');
+
+  const merged = mergePolicies(
+    { requiredWorkflows: ['validate'], requiredLocalChecks: [] },
+    { requiredWorkflows: [{ name: 'validate', requiredJobs: ['validate-windows'] }], requiredLocalChecks: [] },
+  );
+  assert.deepEqual(merged.requiredWorkflows, [{ name: 'validate', requiredJobs: ['validate-windows'] }]);
 });
