@@ -64,6 +64,11 @@ if (command === "case") {
   if (!text) usage();
   const parsed = parseRouteOutput(text);
   const mp = caseDef.expect?.runModelPolicy !== false ? modelPolicyForPrompt(caseDef.prompt) : null;
+  if (caseDef.expect?.runModelPolicy !== false && !mp) {
+    console.log(JSON.stringify({ schema: 1, command: "case", caseId, parse: parsed, modelPolicy: null,
+      adjudication: { status: "FAIL", ok: false, reasons: ["preflight-unavailable"] } }, null, 2));
+    process.exit(1);
+  }
   const result = adjudicateCase(caseDef, parsed, { modelPolicySnapshot: mp });
   const out = {
     schema: 1,

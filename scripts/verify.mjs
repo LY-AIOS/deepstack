@@ -112,16 +112,20 @@ function runGoalStateSuite() {
 
 function runHostsNegativeChecks() {
   const hosts = readJson("evals/hosts.json");
+  let violations = 0;
+  const fail = (name, detail) => { violations += 1; record(name, false, detail); };
   for (const host of hosts.hosts) {
     for (const observation of host.manualObservations || []) {
-      if (observation.ciAsserts) record(`hosts:${host.id}:manual-ci`, false, "manual observation cannot set ciAsserts");
+      if (observation.ciAsserts) fail(`hosts:${host.id}:manual-ci`, "manual observation cannot set ciAsserts");
     }
     const confirmed = new Set(host.confirmed || []);
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
-      record(`hosts:${host.id}:arena-gate`, false, "parallel-agents confirmed without isolated-workspace");
+      fail(`hosts:${host.id}:arena-gate`, "parallel-agents confirmed without isolated-workspace");
     }
   }
-  record("hosts:negative-checks", true, `${hosts.hosts.length} hosts scanned`);
+  // A real assertion instead of a constant true: the registry must cover the declared hosts.
+  record("hosts:negative-checks", violations === 0 && Array.isArray(hosts.hosts) && hosts.hosts.length >= 5,
+    `${hosts.hosts?.length || 0} hosts scanned, ${violations} violations`);
 }
 
 const pluginPlan = runNode("scripts/quality-gate.mjs", ["plan", root]);
@@ -137,6 +141,7 @@ function runHostAcceptanceSuite() {
     return;
   }
   record("host-acceptance:fixture-suite", payload.ok === true, `${payload.passed}/${payload.ran} fixture adjudication`);
+  if (payload.ok !== true) return;
   for (const item of payload.results || []) {
     record(`host-acceptance:${item.id}`, item.ok, `${item.status}${item.expect ? ` want ${item.expect}` : ""}`);
   }

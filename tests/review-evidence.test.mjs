@@ -11,6 +11,39 @@ test('exact parent/tree + required local checks + CI only yields review readines
   const result = judgeReviewEvidence(input);
   assert.equal(result.status, 'READY_FOR_HUMAN_REVIEW');
   assert.equal(result.ownerVerdict, 'WAIT_HUMAN');
+  // Readiness never claims the local checks were verified: they are unsigned caller input.
+  assert.equal(result.checksTrust, 'self-reported-unsigned');
+  assert.ok(result.evidenceLimitations.some((line) => /not signed attestations/.test(line)));
+  assert.equal(judgeReviewEvidence({ ...input, checks: [], policy: { ...required, requiredLocalChecks: [] } }).checksTrust, 'not-collected');
+});
+test('acceptance-defining artifacts are protected wherever they live', () => {
+  const protectedFiles = [
+    'scripts/verify.mjs',
+    'lib/review-evidence.mjs',
+    'tests/review-evidence.test.mjs',
+    'evals/verification-suite.json',
+    'skills/deepstack/SKILL.md',
+    'templates/hooks/git-pre-push.sh',
+    '.github/workflows/validate.yml',
+    'deepstack.config.json',
+    'package.json',
+    'AGENTS.md',
+  ];
+  for (const file of protectedFiles) {
+    const result = judgeReviewEvidence({ ...input, policy: required, baselinePolicy: required, changedFiles: [file], ci, checks: [evidence] });
+    assert.equal(result.status, 'BLOCKED', file);
+    assert.ok(result.reasons.includes('acceptance-criteria-modified'), file);
+  }
+  const unrelated = judgeReviewEvidence({ ...input, policy: required, baselinePolicy: required, changedFiles: ['docs/README-extra.md'], ci, checks: [evidence] });
+  assert.equal(unrelated.status, 'READY_FOR_HUMAN_REVIEW');
+});
+test('merging policies keeps a path entry path-based', () => {
+  const merged = mergePolicies(
+    { requiredWorkflows: ['.github/workflows/validate.yml'], requiredLocalChecks: [] },
+    { requiredWorkflows: [{ path: '.github/workflows/validate.yml', requiredJobs: ['validate-windows'] }], requiredLocalChecks: [] },
+  );
+  assert.deepEqual(merged.requiredWorkflows, [{ path: '.github/workflows/validate.yml', requiredJobs: ['validate-windows'] }]);
+  assert.equal(merged.requiredWorkflows[0].name, undefined);
 });
 test('wrong tree or different parent cannot be promoted', () => {
   assert.notEqual(judgeReviewEvidence({ ...input, treeSha: 'd'.repeat(40) }).status, 'READY_FOR_HUMAN_REVIEW');

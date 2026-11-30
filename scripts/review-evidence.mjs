@@ -47,9 +47,17 @@ for (let i = 0; i < args.length; i++) {
 const rawConfig = run('git', ['show', `${commitSha}:deepstack.config.json`], repo);
 if (rawConfig.status !== 0) result({ status: 'INCOMPLETE', reason: 'committed-verification-policy-missing', commitSha });
 let policy;
-try { policy = JSON.parse(rawConfig.stdout).verification; } catch {
+let committedConfig = null;
+try {
+  committedConfig = JSON.parse(rawConfig.stdout);
+  policy = committedConfig.verification;
+} catch {
   result({ status: 'INCOMPLETE', reason: 'invalid-committed-verification-policy', commitSha });
 }
+const baseBranch =
+  typeof committedConfig?.git?.baseBranch === 'string' && committedConfig.git.baseBranch.trim()
+    ? committedConfig.git.baseBranch.trim()
+    : 'main';
 if (!Array.isArray(policy?.requiredWorkflows) || !policy.requiredWorkflows.length ||
     !Array.isArray(policy?.requiredLocalChecks)) {
   result({ status: 'INCOMPLETE', reason: 'required-verification-policy-missing', commitSha });
@@ -61,10 +69,32 @@ if (parents.status !== 0 || tree.status !== 0 || parentList.some(p => !fullSha.t
   result({ status: 'INCOMPLETE', reason: 'commit-parent-tree-unavailable', commitSha });
 }
 
+// The baseline for policy-weakening detection is the merge-base with the project base branch, not just the
+// first parent: otherwise a weakened policy commit followed by an unrelated commit hides the weakening.
+const warnings = [];
+let baselineRef = null;
+if (baseRef) {
+  const verified = run('git', ['rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`], repo);
+  if (verified.status !== 0 || !fullSha.test(verified.stdout.trim())) {
+    result({ status: 'BLOCKED', reason: 'invalid-base-ref', commitSha }, 2);
+  }
+  baselineRef = verified.stdout.trim();
+  // A base equal to the reviewed commit makes the comparison vacuous.
+  if (baselineRef === commitSha) result({ status: 'BLOCKED', reason: 'base-ref-must-precede-commit', commitSha }, 2);
+  const ancestor = run('git', ['merge-base', '--is-ancestor', baselineRef, commitSha], repo);
+  if (ancestor.status !== 0) result({ status: 'BLOCKED', reason: 'base-ref-not-ancestor', commitSha }, 2);
+} else {
+  const mergeBase = run('git', ['merge-base', commitSha, baseBranch], repo);
+  const mergeBaseSha = mergeBase.status === 0 ? mergeBase.stdout.trim() : '';
+  if (mergeBaseSha && mergeBaseSha !== commitSha) baselineRef = mergeBaseSha;
+  else {
+    if (!mergeBaseSha) warnings.push('baseline-merge-base-unavailable');
+    baselineRef = parentList[0] || null;
+  }
+}
 let baselinePolicy = null;
-const effectiveBase = baseRef || parentList[0] || null;
-if (effectiveBase) {
-  const baseConfig = run('git', ['show', `${effectiveBase}:deepstack.config.json`], repo);
+if (baselineRef) {
+  const baseConfig = run('git', ['show', `${baselineRef}:deepstack.config.json`], repo);
   if (baseConfig.status === 0) {
     try {
       baselinePolicy = JSON.parse(baseConfig.stdout).verification || null;
@@ -123,7 +153,9 @@ try {
   ci = judgeCiEvidence(commitSha, requiredWorkflows, parsedRuns);
 } catch { result({ status: 'INCOMPLETE', reason: 'github-ci-unparseable', commitSha }); }
 
-const diff = run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', commitSha], repo);
+const diff = baselineRef
+  ? run('git', ['diff', '--name-only', '--no-renames', `${baselineRef}..${commitSha}`], repo)
+  : run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', commitSha], repo);
 const changedFiles = diff.status === 0 ? diff.stdout.trim().split('\n').filter(Boolean) : null;
 const assessment = judgeReviewEvidence({
   commitSha,
@@ -138,7 +170,8 @@ const assessment = judgeReviewEvidence({
   checks: reports,
 });
 printPayload({
-  ...assessment, repository, ci, changedFiles,
+  ...assessment, repository, ci, changedFiles, baselineRef, baseBranch,
+  warnings: [...warnings, ...(assessment.warnings || [])],
   source: 'git-commit+committed-config+live-github-actions',
   worktreeIndependent: true,
 });

@@ -210,3 +210,106 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
     }
   }
 });
+
+test('import recomputes preflight, rejects partial case sets and forged snapshots', (t) => {
+  const { dir, evidence } = makeFixtureEvidence(t);
+
+  // 1/10 cases is not a valid evidence package.
+  const subset = { ...evidence, cases: [evidence.cases[0]] };
+  const pSubset = path.join(dir, 'subset.json');
+  fs.writeFileSync(pSubset, JSON.stringify(subset));
+  const rSubset = runCli(['import', '--input', pSubset]);
+  assert.notEqual(rSubset.status, 0);
+  const subsetOut = JSON.parse(rSubset.stdout);
+  assert.equal(subsetOut.status, 'REJECTED');
+  assert.match(subsetOut.reasons.join(';'), /incomplete-case-set/);
+
+  // A snapshot carried inside the evidence can never lower the deterministic preflight:
+  // the host output claims L0 while the honest preflight tier for this case is L1.
+  const l0Output = '路由器状态：已路由\n路由：refactor\n模型策略：L0\n降级：无\n可用模型：未确认';
+  const forged = {
+    ...evidence,
+    cases: evidence.cases.map((entry) =>
+      entry.id === 'behavior-preserving-cleanup'
+        ? { ...entry, hostOutput: l0Output, modelPolicy: { riskTier: 'L0', fallback: '无' } }
+        : entry,
+    ),
+  };
+  const pForged = path.join(dir, 'forged-snapshot.json');
+  fs.writeFileSync(pForged, JSON.stringify(forged));
+  const rForged = runCli(['import', '--input', pForged]);
+  const forgedOut = JSON.parse(rForged.stdout);
+  assert.equal(forgedOut.status, 'FAIL');
+  const cleanup = forgedOut.importAdjudication.find((entry) => entry.id === 'behavior-preserving-cleanup');
+  assert.equal(cleanup.status, 'FAIL');
+  assert.ok(JSON.stringify(cleanup).includes('below preflight riskTier L1'), JSON.stringify(cleanup));
+  // Without the forged snapshot the same output must fail identically.
+  const honest = {
+    ...evidence,
+    cases: evidence.cases.map((entry) =>
+      entry.id === 'behavior-preserving-cleanup' ? { ...entry, hostOutput: l0Output } : entry,
+    ),
+  };
+  const pHonest = path.join(dir, 'honest-snapshot.json');
+  fs.writeFileSync(pHonest, JSON.stringify(honest));
+  const honestOut = JSON.parse(runCli(['import', '--input', pHonest]).stdout);
+  assert.equal(honestOut.status, 'FAIL');
+});
+test('probe-live distinguishes malformed config from unconfigured and rejects ineligible hosts', () => {
+  const malformed = spawnSync(process.execPath, [script, 'probe-live'], {
+    cwd: root, encoding: 'utf8', shell: false,
+    env: { ...process.env, DEEPSTACK_HOST_ACCEPTANCE: '{"hostId":"zcode"' },
+  });
+  assert.equal(malformed.status, 1);
+  assert.equal(JSON.parse(malformed.stdout).status, 'BLOCKED_INVALID_CONFIG');
+
+  const ineligible = spawnSync(process.execPath, [script, 'probe-live'], {
+    cwd: root, encoding: 'utf8', shell: false,
+    env: {
+      ...process.env,
+      DEEPSTACK_HOST_ACCEPTANCE: JSON.stringify({ hostId: 'cursor-agent', argv: [process.execPath, '-e', 'console.log(1)'] }),
+    },
+  });
+  assert.equal(ineligible.status, 1);
+  assert.equal(JSON.parse(ineligible.stdout).status, 'REJECTED');
+
+  const unconfigured = spawnSync(process.execPath, [script, 'probe-live'], {
+    cwd: root, encoding: 'utf8', shell: false, env: { ...process.env, DEEPSTACK_HOST_ACCEPTANCE: '' },
+  });
+  assert.equal(unconfigured.status, 0);
+  assert.equal(JSON.parse(unconfigured.stdout).status, 'BLOCKED_NOT_CONFIGURED');
+});
+test('route-adjudicate cannot skip the preflight when the policy script is broken', (t) => {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-ha-mutate-'));
+  t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
+  for (const entry of ['scripts', 'lib', 'evals']) {
+    fs.cpSync(path.join(root, entry), path.join(copy, entry), { recursive: true });
+  }
+  fs.writeFileSync(path.join(copy, 'scripts', 'model-policy.mjs'), 'process.exit(1);\n');
+  const res = spawnSync(process.execPath, [path.join(copy, 'scripts', 'route-adjudicate.mjs'), 'case', '--id', 'behavior-preserving-cleanup', '--text',
+    '路由器状态：已路由\n路由：refactor\n模型策略：L0\n降级：无\n可用模型：未确认'], { encoding: 'utf8', shell: false });
+  assert.equal(res.status, 1);
+  const out = JSON.parse(res.stdout);
+  assert.equal(out.adjudication.status, 'FAIL');
+  assert.deepEqual(out.adjudication.reasons, ['preflight-unavailable']);
+});
+test('hosts.json binds every confirmed capability to a recorded observation', () => {
+  const hosts = JSON.parse(fs.readFileSync(path.join(root, 'evals/hosts.json'), 'utf8'));
+  const capabilitySet = new Set(hosts.capabilities);
+  assert.ok(capabilitySet.has('hooks'), 'hooks must be a registered capability');
+  for (const host of hosts.hosts) {
+    const covered = new Set((host.manualObservations || []).flatMap((obs) => obs.capabilities || []));
+    for (const capability of host.confirmed) {
+      assert.ok(covered.has(capability), `${host.id} confirms ${capability} without an observation`);
+    }
+    for (const observation of host.manualObservations || []) {
+      assert.ok(Array.isArray(observation.capabilities), `${host.id}/${observation.id} needs capabilities`);
+      for (const capability of observation.capabilities) assert.ok(capabilitySet.has(capability), `${host.id}/${observation.id}: ${capability}`);
+    }
+  }
+  // Claude Code, Codex CLI and Pi expose resumable native sessions, not a native Goal object.
+  for (const hostId of ['claude-code', 'codex-cli', 'pi-agent']) {
+    const host = hosts.hosts.find((entry) => entry.id === hostId);
+    assert.ok(host.unknown.includes('native-goal'), `${hostId} must not claim a native Goal object`);
+  }
+});

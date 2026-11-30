@@ -139,6 +139,42 @@ for (const { relativePath, maxBytes } of skillBudgets) {
   }
 }
 
+// AGENTS.md invariant 3: the router's 5-field block is a verbatim contract. Labels, order, and
+// enum vocabularies must match the route contract, otherwise host output silently stops parsing.
+const routerSkill = path.join(root, "skills/deepstack/SKILL.md");
+if (fs.existsSync(routerSkill)) {
+  const text = fs.readFileSync(routerSkill, "utf8");
+  const expected = [
+    ["路由器状态", ROUTER_STATUSES],
+    ["模型策略", MODEL_POLICIES],
+    ["降级", DOWNGRADES],
+  ];
+  const order = ["路由器状态", "路由", "模型策略", "降级", "可用模型"];
+  let cursor = -1;
+  for (const label of order) {
+    const matches = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))];
+    if (matches.length !== 1) {
+      errors.push(`skills/deepstack/SKILL.md: route output must contain exactly one ${label} field line`);
+      continue;
+    }
+    const index = text.indexOf(`${label}：`);
+    if (index < cursor) errors.push(`skills/deepstack/SKILL.md: route output field ${label} is out of order`);
+    cursor = index;
+  }
+  for (const [label, allowed] of expected) {
+    const match = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0];
+    const inner = match?.[1]?.match(/^<([^>]+)>$/)?.[1];
+    if (!inner) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} must keep the <option / option> template`);
+      continue;
+    }
+    const got = new Set(inner.split("/").map((value) => value.trim()).filter(Boolean));
+    if (got.size !== allowed.size || [...got].some((value) => !allowed.has(value))) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} options ${[...got].join("|")} must equal ${[...allowed].join("|")}`);
+    }
+  }
+}
+
 if (!fs.existsSync(skillsRoot)) errors.push("skills/: missing directory");
 if (!fs.existsSync(path.join(root, "scripts", "model-policy.mjs"))) {
   errors.push("scripts/model-policy.mjs: missing deterministic model policy preflight");
@@ -157,12 +193,35 @@ if (!routeCases || routeCases.version !== 1 || !Array.isArray(routeCases.cases))
 } else {
   const caseIds = new Set();
   const routes = new Set();
+  const EXPECT_KEYS = new Set(["routerStatusAnyOf", "modelPolicyMax", "modelPolicyMin", "modelPolicyMaxPreflight", "modelPolicyExact", "fallbackAnyOf", "fallbackExact", "availableModelsMustBe", "runModelPolicy"]);
+  const isDowngrade = (value) => DOWNGRADES.has(value);
   if (routeCases.cases.length < 7) errors.push("evals/router-cases.json: need at least one case per route");
   for (const item of routeCases.cases) {
     if (!item.id || caseIds.has(item.id)) errors.push("evals/router-cases.json: duplicate or missing case id");
     if (!item.prompt) errors.push(`evals/router-cases.json: ${item.id || "<unknown>"} missing prompt`);
     if (!allowedRoutes.has(item.expectedRoute)) {
       errors.push(`evals/router-cases.json: ${item.id || "<unknown>"} has invalid expectedRoute`);
+    }
+    // A misspelled expectation key silently disables the guard, so the schema is closed.
+    const label = item.id || "<unknown>";
+    for (const [key, value] of Object.entries(item.expect || {})) {
+      if (!EXPECT_KEYS.has(key)) errors.push(`evals/router-cases.json: ${label} has unknown expect key ${key}`);
+      const isTier = (tier) => MODEL_POLICIES.has(tier);
+      if ((key === "modelPolicyMax" || key === "modelPolicyMin" || key === "modelPolicyMaxPreflight" || key === "modelPolicyExact") && !isTier(value)) {
+        errors.push(`evals/router-cases.json: ${label} expect.${key} must be a model policy tier`);
+      }
+      if (key === "fallbackExact" && !isDowngrade(value)) errors.push(`evals/router-cases.json: ${label} expect.fallbackExact must be a downgrade value`);
+      if ((key === "fallbackAnyOf" || key === "routerStatusAnyOf") && (!Array.isArray(value) || value.length === 0)) {
+        errors.push(`evals/router-cases.json: ${label} expect.${key} must be a non-empty array`);
+      }
+      if (key === "fallbackAnyOf" && Array.isArray(value) && value.some((v) => !isDowngrade(v))) {
+        errors.push(`evals/router-cases.json: ${label} expect.fallbackAnyOf has an invalid downgrade value`);
+      }
+      if (key === "routerStatusAnyOf" && Array.isArray(value) && value.some((v) => !ROUTER_STATUSES.has(v))) {
+        errors.push(`evals/router-cases.json: ${label} expect.routerStatusAnyOf has an invalid status`);
+      }
+      if (key === "availableModelsMustBe" && value !== "未确认") errors.push(`evals/router-cases.json: ${label} expect.availableModelsMustBe must be 未确认`);
+      if (key === "runModelPolicy" && typeof value !== "boolean") errors.push(`evals/router-cases.json: ${label} expect.runModelPolicy must be a boolean`);
     }
     caseIds.add(item.id);
     routes.add(item.expectedRoute);
@@ -198,6 +257,7 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       errors.push(`evals/hosts.json: ${host.id} cannot confirm parallel-agents without isolated-workspace`);
     }
+    const observedCapabilities = new Set();
     for (const observation of host.manualObservations || []) {
       if (!observation.id || !observation.recordedAt || !observation.summary) {
         errors.push(`evals/hosts.json: ${host.id} manual observation needs id, recordedAt, summary`);
@@ -206,6 +266,17 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
         errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs scope historical|current`);
       }
       if (observation.ciAsserts) errors.push(`evals/hosts.json: ${host.id}/${observation.id} manual observation must not set ciAsserts`);
+      // A confirmed capability must name the observation that actually exercised it.
+      if (!Array.isArray(observation.capabilities) || observation.capabilities.some((c) => !capabilitySet.has(c))) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs a capabilities array of known capabilities`);
+      } else {
+        for (const capability of observation.capabilities) observedCapabilities.add(capability);
+      }
+    }
+    for (const capability of confirmed) {
+      if (!observedCapabilities.has(capability)) {
+        errors.push(`evals/hosts.json: ${host.id} confirms ${capability} without an observation that covers it`);
+      }
     }
     const boundary = host.evidenceBoundary;
     if (!boundary || !HOST_EVIDENCE_STATUSES.has(boundary.status) || typeof boundary.verifiedAtCurrentVersion !== "boolean") {

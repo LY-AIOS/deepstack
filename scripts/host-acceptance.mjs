@@ -100,31 +100,24 @@ function modelPolicyForPrompt(prompt) {
   }
 }
 
-function buildEvidenceBase(mode, hostMeta) {
+function buildFixtureEvidenceBase(hostMeta) {
   const routerCases = readJson("evals/router-cases.json");
   const contract = readJson("evals/route-acceptance.json");
   const plugin = readJson("plugin.json");
   return {
     schema: contract.evidenceSchema,
     kind: "host-acceptance-evidence",
-    source: mode,
-    verificationTier:
-      mode === "fixture-sim"
-        ? "fixture-sim"
-        : mode === "host-import"
-          ? "import-self-reported"
-          : mode === "host-live"
-            ? "host-live"
-            : "unknown",
-    countsAsLiveVerified: mode === "host-live",
-    selfReported: mode === "host-import",
+    source: "fixture-sim",
+    verificationTier: "fixture-sim",
+    countsAsLiveVerified: false,
+    selfReported: false,
     repoSha: gitHeadSha(),
     pluginVersion: plugin.version,
     caseSetDigest: caseSetDigest(routerCases),
     caseCount: routerCases.cases.length,
     host: hostMeta,
     execution: {
-      mode,
+      mode: "fixture-sim",
       nodeVersion: process.version,
     },
     independentReviewSource: "not-collected-in-harness",
@@ -210,17 +203,23 @@ function parseLiveConfig() {
 async function runLiveProbe() {
   const contract = readJson("evals/route-acceptance.json");
   const cfg = parseLiveConfig();
-  if (!cfg || cfg.error) {
+  if (!cfg) {
     return {
       ok: true,
       status: "BLOCKED_NOT_CONFIGURED",
       liveVerified: false,
-      reason: cfg?.error || "DEEPSTACK_HOST_ACCEPTANCE unset",
+      reason: "DEEPSTACK_HOST_ACCEPTANCE unset",
       primaryHost: contract.primaryHost,
     };
   }
+  if (cfg.error) {
+    // A malformed configuration is an operator error, never the same thing as "live probe not configured".
+    return { ok: false, status: "BLOCKED_INVALID_CONFIG", liveVerified: false, reason: cfg.error, primaryHost: contract.primaryHost };
+  }
   const hostEntry = contract.hosts[cfg.hostId];
-  if (!hostEntry || hostEntry.admission === "fixture") {
+  const registry = readJson("evals/hosts.json");
+  const registered = (registry.hosts || []).some((host) => host.id === cfg.hostId);
+  if (!hostEntry || !registered || hostEntry.admission === "fixture" || hostEntry.live !== true) {
     return { ok: false, status: "REJECTED", liveVerified: false, reason: `host ${cfg.hostId} not eligible for live` };
   }
   const started = new Date().toISOString();
@@ -287,6 +286,16 @@ function importEvidence(inputPath) {
     }
     seenIds.add(entry.id);
   }
+  const missingIds = routerCases.cases.map((item) => item.id).filter((id) => !seenIds.has(id));
+  if (missingIds.length) {
+    return {
+      ok: false,
+      status: "REJECTED",
+      reasons: [`incomplete-case-set: missing ${missingIds.join(", ")}`],
+      verificationTier: "import-self-reported",
+      countsAsLiveVerified: false,
+    };
+  }
 
   const caseResults = [];
   for (const entry of payload.cases || []) {
@@ -309,7 +318,12 @@ function importEvidence(inputPath) {
       continue;
     }
     const parsed = parseRouteOutput(entry.hostOutput);
-    const mp = entry.modelPolicy || modelPolicyForPrompt(caseDef.prompt);
+    // Never trust a snapshot carried inside the evidence: recompute it deterministically.
+    const mp = modelPolicyForPrompt(caseDef.prompt);
+    if (!mp) {
+      caseResults.push({ id: entry.id, status: "FAIL", ok: false, reasons: ["preflight-unavailable"] });
+      continue;
+    }
     const adj = adjudicateCase(caseDef, parsed, { modelPolicySnapshot: mp });
     const stamped = {
       ...adj,
@@ -387,7 +401,7 @@ async function main() {
     const outPath = outIdx >= 0 ? resolveSafePath(args[outIdx + 1]) : path.join(os.tmpdir(), `deepstack-host-evidence-${Date.now()}.json`);
     const routerCases = readJson("evals/router-cases.json");
     const contract = readJson("evals/route-acceptance.json");
-    const evidence = buildEvidenceBase("fixture-sim", {
+    const evidence = buildFixtureEvidenceBase({
       id: "fixture-sim",
       admission: "fixture",
       version: "sim-host.mjs",
