@@ -1,7 +1,18 @@
 {
-  "version": 1,
+  "version": 2,
+  "schema": 2,
   "file": ".deepstack/goal.md",
-  "required": ["schema", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "next_step", "updated_at"],
+  "required": ["schema", "revision", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "amendments", "next_step", "updated_at"],
   "statuses": ["active", "blocked", "complete"],
+  "invariants": {
+    "blocked": "blockers non-empty; every other status has no open blockers",
+    "complete": "at least one evidence item; means EXECUTED only, never VERIFIED, REVIEWED, or ACCEPTED",
+    "revision": "every save increments it; update requires --expect-revision"
+  },
+  "transitions": {
+    "into-complete": "active|blocked, evidence required, no open blockers",
+    "out-of-complete": "--status active|blocked --reopen <reason>",
+    "goal-scope-acceptance-change": "--amend <reason>, appended to amendments"
+  },
   "policy": "fallback-only-explicit"
 }

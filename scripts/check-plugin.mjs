@@ -318,10 +318,10 @@ if (!goalAdapters || goalAdapters.version !== 2 || !Array.isArray(goalAdapters.a
 }
 
 const goalState = readJsonFile("evals/goal-state.json");
-if (!goalState || goalState.version !== 1 || goalState.file !== ".deepstack/goal.md" || !Array.isArray(goalState.required) || !Array.isArray(goalState.statuses) || goalState.policy !== "fallback-only-explicit") {
-  errors.push("evals/goal-state.json: expected version 1, fallback file, required fields, statuses, and explicit fallback policy");
+if (!goalState || goalState.version !== 2 || goalState.schema !== 2 || goalState.file !== ".deepstack/goal.md" || !Array.isArray(goalState.required) || !Array.isArray(goalState.statuses) || goalState.policy !== "fallback-only-explicit") {
+  errors.push("evals/goal-state.json: expected version 2 schema 2, fallback file, required fields, statuses, and explicit fallback policy");
 } else {
-  for (const key of ["schema", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "next_step", "updated_at"]) {
+  for (const key of ["schema", "revision", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "amendments", "next_step", "updated_at"]) {
     if (!goalState.required.includes(key)) errors.push(`evals/goal-state.json: missing required field ${key}`);
   }
 }

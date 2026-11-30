@@ -29,10 +29,35 @@ node scripts/goal-state.mjs init <repo> \
   --acceptance "迁移可回滚" \
   --acceptance "测试通过"
 node scripts/goal-state.mjs validate <repo>
-node scripts/goal-state.mjs update <repo> --phase "2" --evidence "迁移脚本通过回滚检查" --next-step "运行受影响测试"
+node scripts/goal-state.mjs summary <repo>            # 读取 revision 与当前阶段
+node scripts/goal-state.mjs update <repo> --expect-revision 1 --phase "2" \
+  --evidence "迁移脚本通过回滚检查" --next-step "运行受影响测试"
 ```
 
-`validate` 是恢复前的硬门；`blocked` 必须有阻塞项，`complete` 必须有完成标准。脚本不启动后台进程、不安装依赖，也不执行任务文本中的任意命令。
+`validate` 是恢复前的硬门。脚本不启动后台进程、不安装依赖，也不执行任务文本中的任意命令。
+
+| 规则 | 行为 |
+|---|---|
+| 原子保存 | 临时文件写完后 `rename`；进程在保存中被强杀，磁盘上永远是最后一个完整检查点 |
+| 并发冲突 | `update` 必须携带 `summary` 给出的 `--expect-revision`；检查点已被别的会话推进时返回 `revision-conflict`，不覆盖 |
+| 重放安全 | 同一条证据、阻塞项重复追加是幂等的；丢失结果的更新可以直接重放 |
+| 状态 | `active` / `blocked` / `complete`；`blocked` 必须有未解决阻塞项，其他状态不得有 |
+| 完成 | `complete` 需要至少一条证据；离开 `complete` 需要 `--status active\|blocked --reopen "<原因>"` |
+| 范围变更 | 修改目标、范围、验收标准、约束或非目标需要 `--amend "<原因>"`，原因记入 `amendments`，续接时可见 |
+| 未知输入 | 未知的、缺值的或重复的 flag 一律报错，不会静默成功 |
+
+并发冲突是**检测**而非串行化：两个会话在同一微秒内提交仍可能漏检，因此同一仓库同时只应有一个 Writer（见[工程治理内核](ENGINEERING-GOVERNANCE.md)的 Writer 锁）。回退文件会让工作树变脏，用 `.git/info/exclude` 本地排除 `.deepstack/`，不要提交进度状态。项目已有 CURRENT/TODO 等 Authority 时不得创建回退检查点。
+
+#### 执行、验证、审查、验收是四件事
+
+| 概念 | 含义 | 记录在哪里 |
+|---|---|---|
+| EXECUTED | 执行者声称工作已完成 | 仅 Goal 的 `status: complete`；`summary` 会同时标注它只代表 EXECUTED |
+| VERIFIED | 确定性检查通过并绑定到具体提交 | `review-evidence`：本地检查绑定父提交与树、exact-SHA CI 通过 |
+| REVIEWED | 独立审查完成 | 审查者必须是与执行者不同的会话；以项目原生的审查记录为准，不以模型自述为准 |
+| ACCEPTED | 满足项目最终验收条件 | 项目 Authority（已合并的 PR、已关闭的 Issue、人工签署） |
+
+DeepStack 没有任何脚本会写入或推断 ACCEPTED：Goal 文件被设为 `complete`，不代表任务通过验证、审查或验收。
 
 每次运行只推进一个可验证阶段。阶段完成、遇到阻塞或需要外部授权时更新检查点并停止。下一次运行先读取检查点、工作区、分支和差异，再继续剩余阶段。
 

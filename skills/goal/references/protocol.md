@@ -16,6 +16,7 @@
 当前阶段：
 已完成与证据：
 阻塞项：
+变更记录：
 下一步：
 最后更新：
 ```
@@ -26,14 +27,23 @@
 
 - **初始化回退文件**：`node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" init <repo> --goal ... --acceptance ...`
 - **恢复前校验**：`node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" validate <repo-or-file>`
-- **阶段完成更新**：`node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" update <repo-or-file> ...`
-- **查看当前摘要**：`node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" summary <repo-or-file>`
+- **查看当前摘要**：`node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" summary <repo-or-file>`（给出 `revision`）
+- **阶段完成更新**：`node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" update <repo-or-file> --expect-revision <revision> ...`
 - **发现质量门入口**：`node "$DEEPSTACK_ROOT/scripts/quality-gate.mjs" plan <repo>`
 
+更新规则：
+
+- 每次先 `summary` 取 `revision`，再带 `--expect-revision` 更新；返回 `revision-conflict` 时重新 `summary`，确认改动仍然适用后再做。
+- 加阻塞项必须同时 `--status blocked`；解决最后一个阻塞项必须同时 `--status active|complete`。
+- `complete` 需要至少一条证据，只代表 EXECUTED；离开 `complete` 需要 `--reopen "<原因>"`。
+- 改目标、范围、验收标准、约束或非目标必须带 `--amend "<原因>"`。
+
 约束：
+
 - 脚本只写用户明确指定的回退文件，不启动后台进程，也不执行任务文本中的任意命令。
 - 没有授权和真实执行证据时，质量门结果必须保留为 `NOT_RUN`。
 - 若当前宿主或工作区不适合持久化，先在回复中输出同一份检查点，并说明跨会话恢复需要用户再次提供该检查点；不能假装已保存，也不能把回退文件描述成宿主原生 Goal。
+- 回退文件会让工作树变脏：用 `.git/info/exclude` 本地排除 `.deepstack/`，不要提交进度状态。
 
 ## 完成输出字段
 
@@ -47,3 +57,5 @@
 6. 阻塞项
 7. 下一步
 8. 是否需要授权
+
+`complete` 只表示执行者声称完成。验证以 `review-evidence` 为准，审查以独立会话的记录为准，验收以项目 Authority 为准；三者都不得由 Goal 状态推断。

@@ -1,12 +1,25 @@
+#!/usr/bin/env node
+/** Fallback goal checkpoint: atomic saves, revision-checked updates, explicit reopening. */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactGoalState } from "../lib/compact-output.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const GOAL_SCHEMA = 1;
-const REQUIRED = ["schema", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "next_step", "updated_at"];
+const GOAL_SCHEMA = 2;
+// `complete` is the executor's claim (EXECUTED). VERIFIED and REVIEWED are recorded by
+// review-evidence for a specific commit; ACCEPTED is a human decision in the project authority
+// and is never stored here.
 const STATUSES = new Set(["active", "blocked", "complete"]);
+const COMPLETE_MEANING = "EXECUTED only: the executor claims the work is done. Not VERIFIED (see review-evidence), not REVIEWED, not ACCEPTED (a human decision recorded in the project authority).";
+const REQUIRED = ["schema", "revision", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "amendments", "next_step", "updated_at"];
+const TEXT_KEYS = ["goal", "scope", "current_phase", "next_step", "updated_at"];
+const LIST_KEYS = ["non_goals", "constraints", "acceptance", "evidence", "blockers", "amendments"];
+const SCALAR_FLAGS = { status: "status", phase: "current_phase", "next-step": "next_step", goal: "goal", scope: "scope" };
+const LIST_FLAGS = { evidence: "evidence", blocker: "blockers", acceptance: "acceptance", constraint: "constraints", "non-goal": "non_goals" };
+const AMENDING_FLAGS = ["goal", "scope", "acceptance", "constraint", "non-goal"];
+const UPDATE_FLAGS = new Set([...Object.keys(SCALAR_FLAGS), ...Object.keys(LIST_FLAGS), "resolve-blocker", "expect-revision", "reopen", "amend"]);
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes("--compact");
@@ -21,25 +34,33 @@ function usage() {
   process.exitCode = 2;
 }
 
-function value(args, name, fallback = undefined) {
-  const index = args.indexOf(name);
-  return index >= 0 ? args[index + 1] : fallback;
-}
-
-function values(args, name) {
-  const result = [];
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === name && args[index + 1] !== undefined) result.push(args[index + 1]);
-  }
-  return result;
-}
-
-function has(args, name) {
-  return args.includes(name);
-}
-
 function readJson(relativePath) {
   return JSON.parse(fs.readFileSync(path.join(root, relativePath), "utf8"));
+}
+
+// Flags take exactly one value unless listed as switches; unknown, repeated, or valueless flags are
+// errors rather than silent no-ops.
+function parseFlags(list, allowed, switches = new Set()) {
+  const values = new Map();
+  for (let index = 0; index < list.length; index += 1) {
+    const name = list[index].replace(/^--/, "");
+    if (!list[index].startsWith("--") || !allowed.has(name)) throw new Error(`unknown flag: ${list[index]}`);
+    if (switches.has(name)) {
+      if (values.has(name)) throw new Error(`${list[index]} given more than once`);
+      values.set(name, [true]);
+      continue;
+    }
+    const value = list[index + 1];
+    if (value === undefined || value.startsWith("--")) throw new Error(`${list[index]} requires a value`);
+    if (values.has(name) && !(name in LIST_FLAGS) && name !== "resolve-blocker") throw new Error(`${list[index]} given more than once`);
+    values.set(name, [...(values.get(name) || []), value]);
+    index += 1;
+  }
+  return {
+    has: (name) => values.has(name),
+    multi: (name) => values.get(name) || [],
+    single: (name, fallback = undefined) => (values.has(name) ? values.get(name)[0] : fallback),
+  };
 }
 
 function checkpointPath(input) {
@@ -48,12 +69,12 @@ function checkpointPath(input) {
   return resolved;
 }
 
-function encode(valueToWrite) {
-  return JSON.stringify(valueToWrite);
+function readCheckpointText(file) {
+  try { return fs.readFileSync(file, "utf8"); }
+  catch (error) { throw new Error(error.code === "ENOENT" ? `checkpoint missing: ${file}; run init first` : `checkpoint unreadable: ${file}`); }
 }
 
-function parseCheckpoint(file) {
-  const text = fs.readFileSync(file, "utf8");
+function decode(text) {
   const lines = text.split(/\r?\n/);
   if (lines[0] !== "---") throw new Error("missing frontmatter");
   const end = lines.indexOf("---", 1);
@@ -62,41 +83,70 @@ function parseCheckpoint(file) {
   for (const line of lines.slice(1, end)) {
     const match = line.match(/^([a-z][a-z0-9_]*):\s*(.*)$/);
     if (!match) throw new Error(`invalid frontmatter line: ${line}`);
-    try {
-      data[match[1]] = JSON.parse(match[2]);
-    } catch {
-      throw new Error(`frontmatter value must be JSON: ${match[1]}`);
-    }
+    if (!REQUIRED.includes(match[1])) throw new Error(`unknown frontmatter field: ${match[1]}`);
+    if (match[1] in data) throw new Error(`duplicate frontmatter field: ${match[1]}`);
+    try { data[match[1]] = JSON.parse(match[2]); }
+    catch { throw new Error(`frontmatter value must be JSON: ${match[1]}`); }
   }
-  return { data, body: lines.slice(end + 1).join("\n") };
+  return data;
+}
+
+function parseCheckpoint(file) {
+  return decode(readCheckpointText(file));
 }
 
 function validateData(data) {
   const errors = [];
+  if (data.schema === 1) errors.push("schema 1 checkpoints (v0.3.6) are not readable; re-init with --force and carry the state over");
   for (const key of REQUIRED) if (!(key in data)) errors.push(`missing ${key}`);
   if (data.schema !== GOAL_SCHEMA) errors.push(`schema must be ${GOAL_SCHEMA}`);
+  if (!Number.isSafeInteger(data.revision) || data.revision < 1) errors.push("revision must be a positive integer");
   if (!STATUSES.has(data.status)) errors.push("status must be active, blocked, or complete");
-  for (const key of ["goal", "scope", "current_phase", "next_step", "updated_at"]) {
+  for (const key of TEXT_KEYS) {
     if (typeof data[key] !== "string" || !data[key].trim()) errors.push(`${key} must be a non-empty string`);
   }
-  for (const key of ["non_goals", "constraints", "acceptance", "evidence", "blockers"]) {
+  for (const key of LIST_KEYS) {
     if (!Array.isArray(data[key]) || data[key].some((item) => typeof item !== "string")) errors.push(`${key} must be an array of strings`);
   }
-  if (data.status === "blocked" && data.blockers.length === 0) errors.push("blocked status requires at least one blocker");
-  if (data.status === "complete" && data.acceptance.length === 0) errors.push("complete status requires acceptance criteria");
+  if (Array.isArray(data.acceptance) && data.acceptance.length === 0) errors.push("acceptance must have at least one criterion");
+  if (Array.isArray(data.blockers)) {
+    if (data.status === "blocked" && data.blockers.length === 0) errors.push("blocked status requires at least one blocker");
+    if (data.status !== "blocked" && data.blockers.length > 0) errors.push(`${data.status} status must have no open blockers`);
+  }
+  if (data.status === "complete" && Array.isArray(data.evidence) && data.evidence.length === 0) errors.push("complete requires at least one evidence item");
   return errors;
 }
 
 function render(data) {
-  const fields = REQUIRED.map((key) => `${key}: ${encode(data[key])}`).join("\n");
-  return `---\n${fields}\n---\n# DeepStack Goal Checkpoint\n\nThis file is a fallback checkpoint. Native host Goal/session state remains authoritative when available.\n`;
+  const fields = REQUIRED.map((key) => `${key}: ${JSON.stringify(data[key])}`).join("\n");
+  return `---\n${fields}\n---\n# DeepStack Goal Checkpoint\n\nFallback checkpoint only. Native host Goal/session state stays authoritative when available, and the project authority (CURRENT, issues, merged PRs) wins over this file on any conflict. \`status: complete\` is the executor's claim (EXECUTED), not verification, review, or acceptance.\n`;
 }
 
-function writeCheckpoint(file, data) {
+function conflict(expected, found) {
+  return new Error(`revision-conflict: expected ${expected} but the checkpoint is at revision ${found}; run summary and decide whether the change still applies`);
+}
+
+/** tmp + fsync + rename: the checkpoint on disk is always the last complete revision, never a torn write. */
+function save(file, data, expectedRevision) {
   const errors = validateData(data);
   if (errors.length) throw new Error(errors.join("; "));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, render(data));
+  const current = () => (fs.existsSync(file) ? parseCheckpoint(file).revision ?? 0 : 0);
+  if (current() !== expectedRevision) throw conflict(expectedRevision, current());
+  const directory = path.dirname(file);
+  fs.mkdirSync(directory, { recursive: true });
+  const temporary = path.join(directory, `.goal.${process.pid}.${crypto.randomUUID()}.tmp`);
+  const text = render(data);
+  try {
+    const fd = fs.openSync(temporary, "wx", 0o600);
+    try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    // Re-checked right before the rename so a writer that committed after this update was based on
+    // the checkpoint is detected instead of overwritten.
+    if (current() !== expectedRevision) throw conflict(expectedRevision, current());
+    fs.renameSync(temporary, file);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch { /* nothing to clean */ }
+    throw error;
+  }
 }
 
 function now() {
@@ -112,7 +162,7 @@ function adapter(host) {
   const confirmed = new Set(capability.confirmed || []);
   const nativeGoal = confirmed.has("native-goal");
   const recovery = goalAdapter.recovery === "verified" || confirmed.has("session-recovery");
-  const result = {
+  emit({
     schema: 1,
     host,
     nativeGoal,
@@ -122,60 +172,108 @@ function adapter(host) {
     unknown: capability.unknown,
     recommendation: nativeGoal ? goalAdapter.entry : "fallback checkpoint only when explicitly requested",
     status: nativeGoal ? "READY" : "ROUTER_UNVERIFIED",
-  };
-  emit(result);
+  });
 }
 
 function init(repo, initArgs) {
   const file = checkpointPath(repo);
-  if (fs.existsSync(file) && !has(initArgs, "--force")) throw new Error(`checkpoint exists: ${file}; use --force only for an explicit reset`);
-  const list = (flag, fallback = []) => values(initArgs, flag).length ? values(initArgs, flag) : fallback;
+  const flags = parseFlags(initArgs, new Set([...Object.keys(SCALAR_FLAGS), ...Object.keys(LIST_FLAGS), "force"]), new Set(["force"]));
+  let previous = null;
+  if (fs.existsSync(file)) {
+    try { previous = decode(readCheckpointText(file)); } catch { previous = null; }
+    if (!flags.has("force")) throw new Error(`checkpoint exists: ${file}; use --force only for an explicit reset`);
+    // --force resets a goal; it never overwrites an arbitrary file that merely sits at the checkpoint path.
+    const recognizable = previous && Number.isInteger(previous.schema) && typeof previous.goal === "string";
+    const canonical = path.basename(path.dirname(file)) === ".deepstack" && path.basename(file) === "goal.md";
+    if (!recognizable && !canonical) throw new Error(`refusing to overwrite ${file}: not a goal checkpoint`);
+  }
   const data = {
     schema: GOAL_SCHEMA,
-    status: value(initArgs, "--status", "active"),
-    goal: value(initArgs, "--goal"),
-    scope: value(initArgs, "--scope", "current repository"),
-    non_goals: list("--non-goal"),
-    constraints: list("--constraint"),
-    acceptance: list("--acceptance"),
-    current_phase: value(initArgs, "--phase", "1"),
-    evidence: list("--evidence"),
-    blockers: list("--blocker"),
-    next_step: value(initArgs, "--next-step", "define the next verifiable phase"),
+    revision: Number.isSafeInteger(previous?.revision) ? previous.revision + 1 : 1,
+    status: flags.single("status", "active"),
+    goal: flags.single("goal"),
+    scope: flags.single("scope", "current repository"),
+    non_goals: flags.multi("non-goal"),
+    constraints: flags.multi("constraint"),
+    acceptance: flags.multi("acceptance"),
+    current_phase: flags.single("phase", "1"),
+    evidence: flags.multi("evidence"),
+    blockers: flags.multi("blocker"),
+    amendments: [],
+    next_step: flags.single("next-step", "define the next verifiable phase"),
     updated_at: now(),
   };
   if (!data.goal || !data.acceptance.length) throw new Error("init requires --goal and at least one --acceptance");
-  writeCheckpoint(file, data);
-  emit({ ok: true, command: "init", file, data });
+  if (data.status === "complete") throw new Error("init cannot start complete; completion is claimed through update");
+  save(file, data, previous ? previous.revision ?? 0 : 0);
+  emit({ ok: true, command: "init", file, revision: data.revision, status: data.status, phase: data.current_phase, data });
 }
 
 function validate(fileInput) {
   const file = checkpointPath(fileInput);
-  const { data } = parseCheckpoint(file);
+  const data = parseCheckpoint(file);
   const errors = validateData(data);
   if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
-  emit({ ok: true, command: "validate", file, status: data.status, phase: data.current_phase });
+  emit({ ok: true, command: "validate", file, revision: data.revision, status: data.status, phase: data.current_phase });
 }
 
 function update(fileInput, updateArgs) {
   const file = checkpointPath(fileInput);
-  const parsed = parseCheckpoint(file);
-  const data = parsed.data;
-  const scalarFlags = [["--status", "status"], ["--phase", "current_phase"], ["--next-step", "next_step"], ["--goal", "goal"], ["--scope", "scope"]];
-  for (const [flag, key] of scalarFlags) if (value(updateArgs, flag) !== undefined) data[key] = value(updateArgs, flag);
-  for (const [flag, key] of [["--evidence", "evidence"], ["--blocker", "blockers"], ["--acceptance", "acceptance"], ["--constraint", "constraints"], ["--non-goal", "non_goals"]]) {
-    data[key] = [...data[key], ...values(updateArgs, flag)];
+  const flags = parseFlags(updateArgs, UPDATE_FLAGS);
+  const expected = flags.single("expect-revision");
+  if (expected === undefined || !/^\d+$/.test(expected)) throw new Error("update requires --expect-revision <revision shown by summary>");
+  const before = parseCheckpoint(file);
+  const errors = validateData(before);
+  if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
+  if (before.revision !== Number(expected)) throw conflict(expected, before.revision);
+  const data = structuredClone(before);
+  for (const [name, key] of Object.entries(SCALAR_FLAGS)) {
+    const value = flags.single(name);
+    if (value !== undefined) data[key] = value;
   }
+  for (const [name, key] of Object.entries(LIST_FLAGS)) {
+    // Appending is idempotent: replaying an update whose result was lost does not duplicate entries.
+    for (const item of flags.multi(name)) if (!data[key].includes(item)) data[key].push(item);
+  }
+  for (const blocker of flags.multi("resolve-blocker")) {
+    const index = data.blockers.indexOf(blocker);
+    if (index < 0) throw new Error(`--resolve-blocker: not an open blocker: ${blocker}`);
+    data.blockers.splice(index, 1);
+  }
+  const changing = [...Object.keys(SCALAR_FLAGS), ...Object.keys(LIST_FLAGS), "resolve-blocker"].some((name) => flags.has(name));
+  const reopen = flags.single("reopen");
+  if (before.status === "complete" && changing) {
+    if (data.status === "complete") throw new Error("a complete checkpoint only accepts reopening: pass --status active or blocked together with --reopen <reason>");
+    if (!reopen) throw new Error("leaving-complete-requires-reopen-reason");
+  }
+  if (AMENDING_FLAGS.some((name) => flags.has(name))) {
+    const reason = flags.single("amend");
+    if (!reason) throw new Error("changing goal, scope, or acceptance requires --amend <reason>");
+    data.amendments.push(`${now()} ${reason}`);
+  }
+  if (data.status === "blocked" && data.blockers.length === 0) {
+    throw new Error(before.status === "blocked" && flags.has("resolve-blocker")
+      ? "resolving the last blocker requires --status active or complete in the same update"
+      : "blocked status requires at least one blocker");
+  }
+  if (data.status !== "blocked" && data.blockers.length > 0) {
+    throw new Error(`${data.status} status must have no open blockers: add blockers together with --status blocked`);
+  }
+  if (data.status === "complete" && data.evidence.length === 0) throw new Error("complete requires at least one evidence item");
   data.updated_at = now();
-  writeCheckpoint(file, data);
-  emit({ ok: true, command: "update", file, status: data.status, phase: data.current_phase });
+  data.revision = before.revision + 1;
+  save(file, data, before.revision);
+  emit({ ok: true, command: "update", file, revision: data.revision, status: data.status, phase: data.current_phase,
+    ...(data.status === "complete" ? { meaning: COMPLETE_MEANING } : {}) });
 }
 
 function summary(fileInput) {
   const file = checkpointPath(fileInput);
-  const { data } = parseCheckpoint(file);
+  const data = parseCheckpoint(file);
   const errors = validateData(data);
-  emit({ ok: errors.length === 0, command: "summary", file, status: data.status, phase: data.current_phase, goal: data.goal, next_step: data.next_step, evidence_count: data.evidence.length, blockers: data.blockers, errors });
+  emit({ ok: errors.length === 0, command: "summary", file, revision: data.revision, status: data.status, phase: data.current_phase,
+    goal: data.goal, next_step: data.next_step, evidence_count: data.evidence?.length ?? 0, blockers: data.blockers ?? [],
+    amendments: data.amendments ?? [], ...(data.status === "complete" && !errors.length ? { meaning: COMPLETE_MEANING } : {}), errors });
   if (errors.length) process.exitCode = 1;
 }
 
@@ -183,9 +281,9 @@ try {
   if (!command) usage();
   else if (command === "adapter" && target) adapter(target);
   else if (command === "init" && target) init(target, args);
-  else if (command === "validate" && target) validate(target);
+  else if (command === "validate" && target) { parseFlags(args, new Set()); validate(target); }
   else if (command === "update" && target) update(target, args);
-  else if (command === "summary" && target) summary(target);
+  else if (command === "summary" && target) { parseFlags(args, new Set()); summary(target); }
   else usage();
 } catch (error) {
   if (compact) emit({ ok: false, command, error: error.message });
