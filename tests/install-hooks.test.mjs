@@ -182,7 +182,12 @@ test('install-hooks refuses symlinked .claude, home targets, global hooksPath, a
   // Symlinked .claude would redirect the write outside the repository.
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-install-outside-'));
   t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
-  fs.symlinkSync(elsewhere, path.join(repo, '.claude'), 'dir');
+  try {
+    fs.symlinkSync(elsewhere, path.join(repo, '.claude'), 'dir');
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOSYS'].includes(error.code)) return t.skip(`symlinks unavailable: ${error.code}`);
+    throw error;
+  }
   const symlinked = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
   assert.equal(symlinked.status, 1);
   assert.match(symlinked.stdout + symlinked.stderr, /symlinked \.claude/);
@@ -275,4 +280,26 @@ test('install-hooks replaces an older managed entry instead of appending a weake
   const entries = settings.hooks.PreToolUse;
   assert.equal(entries.length, 1, JSON.stringify(entries));
   assert.equal(entries[0].hooks[0].onFailure, 'block');
+});
+test('upgrading a managed entry keeps user hooks that share it', (t) => {
+  const repo = makeGitRepo(t);
+  fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({
+    hooks: {
+      PreToolUse: [{
+        matcher: 'Edit|Write|MultiEdit|NotebookEdit',
+        hooks: [
+          { type: 'command', command: `node "${root}/scripts/hook-runner.mjs" pre-tool-use --compact` },
+          { type: 'command', command: 'echo USER-HOOK' },
+        ],
+      }],
+    },
+  }));
+  const result = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(result.status, 0, result.stderr);
+  const settings = JSON.parse(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'));
+  const commands = JSON.stringify(settings.hooks.PreToolUse);
+  assert.ok(commands.includes('USER-HOOK'), commands);
+  assert.equal((commands.match(/hook-runner\.mjs/g) || []).length, 1, commands);
+  assert.ok(commands.includes('onFailure'), commands);
 });

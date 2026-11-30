@@ -228,21 +228,18 @@ function commitCheckpoint(file, data, expectedRevision) {
     const fd = fs.openSync(temporary, "wx", 0o600);
     try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     try {
-      fs.linkSync(temporary, claim);
+      // Exclusive copy: atomic claim (O_EXCL) with an independent inode, so editing goal.md in place
+      // cannot rewrite the immutable claim. A crash mid-copy leaves a partial claim that readers ignore.
+      fs.copyFileSync(temporary, claim, fs.constants.COPYFILE_EXCL);
     } catch (error) {
       if (error.code === "EEXIST") {
         if (!parseClaim(file, path.basename(claim))) {
           // Only an invalid (partial) claim may be reclaimed; a valid one is a concurrent commit.
-          try { fs.unlinkSync(claim); fs.linkSync(temporary, claim); }
+          try { fs.unlinkSync(claim); fs.copyFileSync(temporary, claim, fs.constants.COPYFILE_EXCL); }
           catch { throw conflictMessage(expectedRevision, headRevision(file)); }
         } else {
           throw conflictMessage(expectedRevision, headRevision(file));
         }
-      } else if (["EPERM", "ENOTSUP", "EXDEV", "EINVAL", "ENOSYS"].includes(error.code)) {
-        // Filesystems without hard links: O_EXCL create with the same content. The claim is fully
-        // written before it is used and validated on read, so a crash leaves an ignored partial.
-        const claimFd = fs.openSync(claim, "wx", 0o600);
-        try { fs.writeFileSync(claimFd, text); } finally { fs.closeSync(claimFd); }
       } else {
         throw error;
       }
@@ -256,6 +253,14 @@ function commitCheckpoint(file, data, expectedRevision) {
   for (const old of readClaims(file)) {
     if (old.revision < revision) { try { fs.unlinkSync(old.path); } catch { /* keep it */ } }
   }
+  // Best effort: drop temporary files left by a crash inside an interrupted commit (older than an hour).
+  try {
+    for (const name of fs.readdirSync(path.dirname(file))) {
+      if (!/^\.goal\.\d+\.[0-9a-f-]+\.tmp$/.test(name)) continue;
+      const stale = path.join(path.dirname(file), name);
+      try { if (Date.now() - fs.statSync(stale).mtimeMs > 3_600_000) fs.unlinkSync(stale); } catch { /* keep it */ }
+    }
+  } catch { /* directory unavailable */ }
 }
 
 function now() {

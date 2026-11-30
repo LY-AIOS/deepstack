@@ -580,7 +580,12 @@ test('a relative symlink + ".." cannot bypass protected paths', (t) => {
   fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }));
   fs.mkdirSync(path.join(repo, 'evals', 'sub'), { recursive: true });
   fs.writeFileSync(path.join(repo, 'evals', 'cases.json'), '{}\n');
-  fs.symlinkSync(path.join(repo, 'evals', 'sub'), path.join(repo, 'alias2'), 'dir');
+  try {
+    fs.symlinkSync(path.join(repo, 'evals', 'sub'), path.join(repo, 'alias2'), 'dir');
+  } catch (error) {
+    if (['EPERM', 'EACCES', 'ENOSYS'].includes(error.code)) return t.skip(`symlinks unavailable: ${error.code}`);
+    throw error;
+  }
   git(repo, 'add', '.');
   git(repo, 'commit', '-m', 'policy and alias');
   const result = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {

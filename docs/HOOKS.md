@@ -47,7 +47,8 @@ node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --claude 
   - **策略本身受保护**：`deepstack.config.json`、`deepstack-quality-gate.json`、`.github/workflows/`、`.git/` 与 `.gitattributes` 始终受保护，即使规则列表没有列出。Git 的 clean filter 是仓库配置的任意命令，`git hash-object --path`/`git status` 会执行它；因此策略校验会先检查路径是否带 `filter` 属性，带 filter 即 fail-closed 且不执行任何内容命令。策略文件还必须是 **HEAD 已提交且工作区无改动** 的字节，`skip-worktree`/`assume-unchanged` 隐藏改动会直接 fail-closed。
   - **符号链接与 `..`**：相对路径与绝对路径都按「逐段展开符号链接、再把 `..` 应用到已解析前缀」处理；`alias/../protected` 与 `alias -> evals/sub; alias/../cases.json` 都会被解析到真实受保护路径。
   - **嵌套仓库**：目标文件位于子仓库时，子仓库自己提交的 `hooks.protectedPaths` 同样生效（规则会重定位到会话根目录）。
-  - **覆盖边界**：matcher 只包含 `Edit|Write|MultiEdit|NotebookEdit`；`Bash` 命令与 MCP 写入工具**不在** PreToolUse 覆盖范围，需要时请结合宿主自身的只读模式或沙箱。Hook 条目同时设置 `onFailure: "block"` 与 `timeout`，崩溃、缺 node、脚本缺失或超时都会被宿主当作阻断而不是放行。
+  - **覆盖边界**：matcher 只包含 `Edit|Write|MultiEdit|NotebookEdit`；`Bash` 命令与 MCP 写入工具**不在** PreToolUse 覆盖范围，需要时请结合宿主自身的只读模式或沙箱。受保护规则包含 `.git/`、`.gitattributes` 与策略文件本身：合法的属性/策略修改应走代码审查通道（提交后由人审），而不是让受控 Agent 用 Write 工具直接改。
+  - **Windows 路径归一化**：比较受保护规则时按段去除尾部点与空格（`deepstack.config.json `、`.git./config` 等变体会归一到实际文件）。Hook 条目同时设置 `onFailure: "block"` 与 `timeout`，崩溃、缺 node、脚本缺失或超时都会被宿主当作阻断而不是放行。
 - `Stop`：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" stop-gate --compact`：
   - `stop_hook_active: true` 时**直接退出 `0`**，防止 Claude Code `Stop` 钩子陷入死循环。
   - 非 Git 目录、无暂存改动（包括仅存在未暂存工作区修改的暂停/失败会话）时**直接退出 `0`**，允许正常结束或任务暂停。

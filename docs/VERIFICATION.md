@@ -51,7 +51,7 @@ node scripts/quality-gate.mjs run <repo> --manifest <file> --mode <readonly|writ
 
 manifest 与 fixture 位于 `fixtures/quality-gate/`；行为期望在 `evals/verification-suite.json`。
 
-> 信任边界：Git 的 clean/textconv filter 可以执行仓库配置的任意命令，`git status`/`hash-object` 都会触发。DeepStack 的 PreToolUse 保护 `.git/` 与 `.gitattributes`、并在校验策略/清单路径前拒绝带 `filter` 属性的文件；但一个**本来就有恶意 filter 配置的仓库**不在 agent 威胁模型内——与"质量门执行项目已提交命令"同一信任前提。
+> 信任边界：Git 的 clean/textconv filter 可以执行仓库配置的任意命令，`git status`/`hash-object`/`write-tree` 都会触发。DeepStack 的 PreToolUse 保护 `.git/` 与 `.gitattributes`、并在校验策略/清单路径前拒绝带 `filter` 属性的文件；但一个**本来就有恶意 filter 配置的仓库**不在 agent 威胁模型内——与"质量门执行项目已提交命令"同一信任前提。
 
 ## 风险预检
 

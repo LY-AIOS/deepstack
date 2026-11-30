@@ -29,7 +29,7 @@ import fs from 'node:fs';
 const step = process.env.DEEPSTACK_TEST_KILL_STEP;
 const kill = () => process.kill(process.pid, 'SIGKILL');
 const isTemporary = (target) => String(target).includes('.goal.');
-const { openSync, writeFileSync, fsyncSync, renameSync, writeSync, linkSync } = fs;
+const { openSync, writeFileSync, fsyncSync, renameSync, writeSync, copyFileSync } = fs;
 let temporaryFd = null;
 fs.openSync = function (...args) {
   const fd = openSync.apply(fs, args);
@@ -56,8 +56,8 @@ fs.renameSync = function (...args) {
   if (step === 'post-rename' && temporary) kill();
   return out;
 };
-fs.linkSync = function (...args) {
-  const out = linkSync.apply(fs, args);
+fs.copyFileSync = function (...args) {
+  const out = copyFileSync.apply(fs, args);
   if (step === 'claim' && isTemporary(args[0])) kill();
   return out;
 };`;
@@ -237,10 +237,18 @@ test('a v0.3.6 schema 1 checkpoint is reported honestly and migrates through ini
   assert.match(goal(['update', repo, '--expect-revision', '1', '--phase', '2']).err, /schema 1/);
   assert.equal(goal(['init', repo, '--goal', 'carried over', '--acceptance', 'tests pass', '--force']).code, 0);
   assert.equal(fields(file).schema, 2);
+  // A corrupt edit is repaired from the immutable revision claim instead of surviving.
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   lines.splice(1, 0, 'bogus: 1');
   fs.writeFileSync(file, lines.join('\n'));
-  assert.match(goal(['validate', repo]).err, /unknown frontmatter field: bogus/);
+  assert.equal(goal(['validate', repo]).code, 0);
+  assert.equal(fs.readFileSync(file, 'utf8').includes('bogus'), false);
+  // Without any claim the corruption is reported and needs an explicit reset.
+  const corrupt = fixture(t);
+  const corruptFile = path.join(corrupt, '.deepstack', 'goal.md');
+  fs.mkdirSync(path.dirname(corruptFile), { recursive: true });
+  fs.writeFileSync(corruptFile, '---\nbogus: 1\n---\n');
+  assert.match(goal(['validate', corrupt]).err, /unknown frontmatter field: bogus/);
 });
 test('writers that commit late detect the newer revision instead of overwriting it', async (t) => {
   const repo = fixture(t);

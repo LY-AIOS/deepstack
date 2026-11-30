@@ -30,6 +30,9 @@ test('acceptance-defining artifacts are protected wherever they live', () => {
     'package.json',
     'packages/foo/package.json',
     '.npmrc',
+    'nested/.npmrc',
+    '.gitattributes',
+    '.gitmodules',
     'AGENTS.md',
   ];
   for (const file of protectedFiles) {

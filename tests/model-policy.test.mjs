@@ -184,6 +184,15 @@ test('modifiers such as "no downtime" or 区别/特别 do not negate the action'
     assert.equal(out.riskTier, 'L2', prompt);
     for (const trigger of triggers) assert.ok(out.triggers.includes(trigger), `${prompt} -> ${trigger}`);
   }
+  for (const prompt of ['甄别生产环境中的异常配置', '鉴别生产数据和测试数据', '派别生产策略']) {
+    const out = JSON.parse(runPolicy([prompt]).stdout);
+    assert.equal(out.riskTier, 'L2', prompt);
+    assert.ok(out.triggers.includes('production'), prompt);
+  }
+  // Bare English `no`/`without` are treated as risk words (conservative over-rating), documented in MODEL-POLICY.md.
+  for (const prompt of ['No production changes', 'No deploy to production', 'without production access']) {
+    assert.equal(JSON.parse(runPolicy([prompt]).stdout).riskTier, 'L2', prompt);
+  }
   // Real imperatives with 别 still negate.
   assert.equal(JSON.parse(runPolicy(['别部署到生产环境']).stdout).riskTier, 'L0');
   assert.equal(JSON.parse(runPolicy(['先别合并，也先别发布']).stdout).riskTier, 'L0');

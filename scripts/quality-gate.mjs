@@ -197,6 +197,7 @@ function committedBytesMatch(repo, full) {
   const relative = path.relative(root, realFull).split(path.sep).join("/");
   // `git hash-object --path` would execute a repository-controlled clean filter.
   if (pathUsesFilter(root, relative)) return { ok: false, reason: "path-uses-git-filter" };
+
   // An index entry (even `git add -N`) does not establish authorization.
   // Only the exact committed policy bytes may authorize a spawned command.
   const committed = spawnSync("git", ["show", `HEAD:${relative}`], {
@@ -264,7 +265,8 @@ function runComponent(repo, manifest, options) {
   }
   const manifestBytes = trackedManifest(repo, path.resolve(options.manifest));
   if (!manifestBytes.ok) {
-    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "manifest-not-identical-to-committed-HEAD" });
+    const reason = manifestBytes.reason === "path-uses-git-filter" ? "path-uses-git-filter" : "manifest-not-identical-to-committed-HEAD";
+    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason });
   }
   try { Object.assign(manifest, JSON.parse(manifestBytes.buffer.toString("utf8"))); } catch {
     return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "manifest-json-invalid" });
@@ -321,7 +323,8 @@ function runCategory(repoInput, options) {
   if (!["readonly", "write-authorized"].includes(mode)) throw new Error(`invalid mode: ${mode}`);
   const manifestBytes = trackedManifest(repo, path.resolve(options.manifest));
   if (!manifestBytes.ok) {
-    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: "manifest-not-identical-to-committed-HEAD" });
+    const reason = manifestBytes.reason === "path-uses-git-filter" ? "path-uses-git-filter" : "manifest-not-identical-to-committed-HEAD";
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason });
   }
   try {
     Object.assign(manifest, JSON.parse(manifestBytes.buffer.toString("utf8")));

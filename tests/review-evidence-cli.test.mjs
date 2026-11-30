@@ -20,6 +20,8 @@ function git(cwd, ...args) {
 function fixture(t, { localChecks = [{ component: 'backend', category: 'test' }] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-review-cli-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const remote = path.join(dir, 'remote.git');
+  spawnSync('git', ['init', '--bare', '-q', '-b', 'main', remote], { encoding: 'utf8' });
   const repo = path.join(dir, 'repo');
   fs.mkdirSync(repo);
   git(repo, 'init', '-q', '-b', 'main');
@@ -36,6 +38,8 @@ function fixture(t, { localChecks = [{ component: 'backend', category: 'test' }]
   write('README.md', 'seed\n');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'c1: baseline with local checks');
+  git(repo, 'remote', 'add', 'origin', remote);
+  git(repo, 'push', '-q', '-u', 'origin', 'main');
   // Feature branch: main stays at c1, so the merge-base is the real review baseline.
   git(repo, 'switch', '-q', '-c', 'feature/review');
   const bin = path.join(dir, 'bin');
@@ -59,7 +63,7 @@ function run(repo, bin, sha, ...args) {
     env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, SHA: sha },
   });
   let out = null;
-  try { out = JSON.parse(result.stdout); } catch { /* keep null */ }
+  try { out = JSON.parse(result.stdout); } catch { out = { __unparsed: `${result.stdout.slice(0, 300)} | STDERR: ${result.stderr.slice(0, 300)}` }; }
   return { code: result.status, out, stderr: result.stderr };
 }
 
@@ -80,7 +84,7 @@ test('the baseline is the merge-base with the base branch, so a weakened gate ca
   const head = git(repo, 'rev-parse', 'HEAD');
 
   const laundering = run(repo, bin, head);
-  assert.equal(laundering.code, 1, JSON.stringify(laundering.out));
+  assert.equal(laundering.code, 1, `${JSON.stringify(laundering.out)} STDERR=${laundering.stderr}`);
   assert.equal(laundering.out.status, 'BLOCKED');
   assert.ok(laundering.out.reasons.includes('verification-policy-weakened'), JSON.stringify(laundering.out));
   assert.ok(laundering.out.reasons.includes('acceptance-criteria-modified'));
@@ -136,7 +140,8 @@ test('a commit cannot pick its own baseline by rewriting git.baseBranch', { skip
   assert.equal(result.out.status, 'BLOCKED');
   assert.ok(result.out.reasons.includes('verification-policy-weakened'), JSON.stringify(result.out));
   assert.ok(result.out.warnings.some((w) => w.startsWith('committed-base-branch-ignored')), JSON.stringify(result.out.warnings));
-  assert.equal(result.out.baselineSource, 'merge-base(main)');
+  assert.equal(result.out.baselineSource, 'merge-base(main@remote)');
+  assert.equal(result.out.baseBranch, 'main');
 });
 test('a shallow clone without ---base is blocked instead of guessing a parent', { skip: posixOnly }, (t) => {
   const { dir, repo, bin, write } = fixture(t);
@@ -149,5 +154,50 @@ test('a shallow clone without ---base is blocked instead of guessing a parent', 
   assert.equal(clone.status, 0, clone.stderr);
   const result = run(shallow, bin, head);
   assert.equal(result.code, 1, JSON.stringify(result.out));
-  assert.equal(result.out.reason, 'baseline-unavailable-provide---base');
+  // A shallow clone cannot prove the baseline: it either lacks the remote-tracking ref or the
+  // merge-base, and both paths are fail-closed with a fetch/--base instruction.
+  assert.ok(
+    ['default-branch-ref-out-of-sync', 'baseline-unavailable-provide---base'].includes(result.out.reason),
+    JSON.stringify(result.out),
+  );
+});
+
+test('moving the local default-branch ref cannot launder policy weakening', { skip: posixOnly }, (t) => {
+  const { repo, bin, write } = fixture(t);
+  write('deepstack.config.json', JSON.stringify({
+    git: { workflow: 'branch-pr', baseBranch: 'main', remote: 'origin', writerPolicy: 'none' },
+    verification: { requiredWorkflows: ['validate'], requiredLocalChecks: [] },
+  }));
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c2: weaken');
+  const weak = git(repo, 'rev-parse', 'HEAD');
+  write('docs/note.md', 'unrelated\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c3: unrelated');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  // The baseline comes from the remote default branch, so a moved local ref is irrelevant.
+  git(repo, 'branch', '-f', 'main', weak);
+  const result = run(repo, bin, head);
+  assert.equal(result.code, 1, JSON.stringify(result.out));
+  assert.ok(result.out.reasons.includes('verification-policy-weakened'), JSON.stringify(result.out));
+  assert.equal(result.out.baselineRef, git(repo, 'rev-parse', 'origin/main'));
+});
+test('a stale remote-tracking default ref is blocked instead of silently used', { skip: posixOnly }, (t) => {
+  const { repo, bin, write, dir } = fixture(t);
+  write('src/app.mjs', 'export const value = 1;\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c2: feature');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  // Remote advances, but the local remote-tracking ref is not fetched.
+  const other = path.join(dir, 'other');
+  spawnSync('git', ['clone', '-q', path.join(dir, 'remote.git'), other], { encoding: 'utf8' });
+  spawnSync('git', ['-C', other, 'config', 'user.email', 'fixture@example.test'], { encoding: 'utf8' });
+  spawnSync('git', ['-C', other, 'config', 'user.name', 'fixture'], { encoding: 'utf8' });
+  fs.writeFileSync(path.join(other, 'README.md'), 'remote advanced\n');
+  spawnSync('git', ['-C', other, 'add', '-A'], { encoding: 'utf8' });
+  spawnSync('git', ['-C', other, 'commit', '-q', '-m', 'remote advance'], { encoding: 'utf8' });
+  spawnSync('git', ['-C', other, 'push', 'origin', 'main'], { encoding: 'utf8' });
+  const result = run(repo, bin, head);
+  assert.equal(result.code, 1, JSON.stringify(result.out));
+  assert.equal(result.out.reason, 'default-branch-ref-out-of-sync');
 });
