@@ -231,6 +231,10 @@ function commitCheckpoint(file, data, expectedRevision) {
       // Exclusive copy: atomic claim (O_EXCL) with an independent inode, so editing goal.md in place
       // cannot rewrite the immutable claim. A crash mid-copy leaves a partial claim that readers ignore.
       fs.copyFileSync(temporary, claim, fs.constants.COPYFILE_EXCL);
+      try {
+        const claimFd = fs.openSync(claim, "r+");
+        try { fs.fsyncSync(claimFd); } finally { fs.closeSync(claimFd); }
+      } catch { /* durability best effort */ }
     } catch (error) {
       if (error.code === "EEXIST") {
         if (!parseClaim(file, path.basename(claim))) {
@@ -258,7 +262,8 @@ function commitCheckpoint(file, data, expectedRevision) {
     for (const name of fs.readdirSync(path.dirname(file))) {
       if (!/^\.goal\.\d+\.[0-9a-f-]+\.tmp$/.test(name)) continue;
       const stale = path.join(path.dirname(file), name);
-      try { if (Date.now() - fs.statSync(stale).mtimeMs > 3_600_000) fs.unlinkSync(stale); } catch { /* keep it */ }
+      // A live commit's temporary file is milliseconds old; five minutes can only be a crash leftover.
+      try { if (Date.now() - fs.statSync(stale).mtimeMs > 300_000) fs.unlinkSync(stale); } catch { /* keep it */ }
     }
   } catch { /* directory unavailable */ }
 }

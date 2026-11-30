@@ -225,7 +225,9 @@ function schemaOneBindingError(repo) {
   for (const name of ["package.json", ".npmrc"]) {
     const file = path.join(repo, name);
     if (!fs.existsSync(file)) continue;
-    if (!committedBytesMatch(repo, file).ok) return `${name}-not-identical-to-committed-HEAD`;
+    const match = committedBytesMatch(repo, file);
+    if (match.ok) continue;
+    return match.reason === "path-uses-git-filter" ? "path-uses-git-filter" : `${name}-not-identical-to-committed-HEAD`;
   }
   return null;
 }

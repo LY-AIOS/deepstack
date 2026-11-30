@@ -98,19 +98,30 @@ if (baseRef) {
   baseBranchUsed = defaultBranch;
   if (slugForBase.status !== 0 || !slugForBase.stdout.trim()) warnings.push('default-branch-unresolved');
   // A locally moved default-branch ref must not become the baseline: bind to the remote SHA.
-  const remoteDefault = run('git', ['ls-remote', '--heads', 'origin', `refs/heads/${defaultBranch}`], repo);
-  const remoteDefaultSha = remoteDefault.status === 0 ? remoteDefault.stdout.trim().split(/\s+/)[0] : '';
-  let baselineCommit = defaultBranch;
-  if (remoteDefaultSha) {
-    const localDefault = run('git', ['rev-parse', `refs/remotes/origin/${defaultBranch}`], repo);
-    const localDefaultSha = localDefault.status === 0 ? localDefault.stdout.trim() : '';
-    if (localDefaultSha !== remoteDefaultSha) {
-      result({ status: 'BLOCKED', reason: 'default-branch-ref-out-of-sync', commitSha, warnings, remoteDefaultSha }, 1);
-    }
-    baselineCommit = remoteDefaultSha;
-  } else {
-    warnings.push('remote-default-branch-unresolved');
+  // The refname is matched exactly (ls-remote patterns also match longer refs that end with it).
+  const remoteName =
+    typeof committedConfig?.git?.remote === 'string' && committedConfig.git.remote.trim()
+      ? committedConfig.git.remote.trim()
+      : 'origin';
+  const remoteDefault = run('git', ['ls-remote', '--heads', remoteName, `refs/heads/${defaultBranch}`], repo);
+  const remoteRef = `refs/heads/${defaultBranch}`;
+  const remoteMatches = remoteDefault.status === 0
+    ? remoteDefault.stdout.split('\n').map((line) => line.trim().split(/\s+/)).filter((parts) => parts.length === 2 && parts[1] === remoteRef)
+    : [];
+  if (remoteMatches.length > 1) {
+    result({ status: 'BLOCKED', reason: 'remote-ref-ambiguous', commitSha, warnings, remoteDefaultSha: null }, 1);
   }
+  const remoteDefaultSha = remoteMatches.length === 1 ? remoteMatches[0][0].toLowerCase() : '';
+  if (!remoteDefaultSha) {
+    // Without a trustworthy remote baseline, only an explicit --base can authorize the comparison.
+    result({ status: 'BLOCKED', reason: 'remote-default-branch-unresolved', commitSha, warnings }, 1);
+  }
+  const localDefault = run('git', ['rev-parse', `refs/remotes/${remoteName}/${defaultBranch}`], repo);
+  const localDefaultSha = localDefault.status === 0 ? localDefault.stdout.trim() : '';
+  if (localDefaultSha !== remoteDefaultSha) {
+    result({ status: 'BLOCKED', reason: 'default-branch-ref-out-of-sync', commitSha, warnings, remoteDefaultSha }, 1);
+  }
+  const baselineCommit = remoteDefaultSha;
   const mergeBase = run('git', ['merge-base', commitSha, baselineCommit], repo);
   const mergeBaseSha = mergeBase.status === 0 ? mergeBase.stdout.trim() : '';
   if (!mergeBaseSha) {
@@ -119,7 +130,7 @@ if (baseRef) {
   }
   if (mergeBaseSha !== commitSha) {
     baselineRef = mergeBaseSha;
-    baselineSource = `merge-base(${defaultBranch}@${remoteDefaultSha ? 'remote' : 'local'})`;
+    baselineSource = `merge-base(${defaultBranch}@remote)`;
   } else {
     // The commit is already on the default branch: its parent is the only available baseline.
     baselineRef = parentList[0] || null;
@@ -205,7 +216,8 @@ const assessment = judgeReviewEvidence({
   checks: reports,
 });
 printPayload({
-  ...assessment, repository, ci, changedFiles, baselineRef, baselineSource, baseBranch: baseBranchUsed,
+  ...assessment, repository, ci, changedFiles, baselineRef, baselineSource,
+  baseBranch: baseBranchUsed ?? committedBaseBranch ?? 'main',
   warnings: [...warnings, ...(assessment.warnings || [])],
   source: 'git-commit+committed-config+live-github-actions',
   worktreeIndependent: true,
