@@ -34,7 +34,7 @@ test('install-hooks --dry-run previews without creating files', (t) => {
     encoding: 'utf8',
     shell: false,
   });
-  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.status, 0, `${res.stderr}${res.stdout}`);
   const out = JSON.parse(res.stdout);
   assert.equal(out.ok, true);
   assert.equal(out.dryRun, true);

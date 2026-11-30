@@ -93,7 +93,8 @@ function internalFiles() {
     add(dir, prefix, "info/exclude");
     const hooksDir = path.join(dir, "hooks");
     if (fs.existsSync(hooksDir)) {
-      for (const name of fs.readdirSync(hooksDir).sort()) add(dir, prefix, path.join("hooks", name));
+      // Keys are diagnostic identifiers, not filesystem paths: keep them POSIX-style on every OS.
+      for (const name of fs.readdirSync(hooksDir).sort()) add(dir, prefix, `hooks/${name}`);
     }
   };
   collect(worktreeDir, ".git");

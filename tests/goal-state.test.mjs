@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Crash and delay injection uses `--import` preload modules only; goal-state itself has no test hooks.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,13 +73,13 @@ function preload(root, name, source) {
   return file;
 }
 function goal(args, options = {}) {
-  const result = spawnSync(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', p]), SCRIPT, ...args], {
+  const result = spawnSync(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', pathToFileURL(p).href]), SCRIPT, ...args], {
     cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...options.env },
   });
   return { code: result.status, out: (result.stdout || '').trim(), err: (result.stderr || '').trim() };
 }
 function startGoal(args, options = {}) {
-  const child = spawn(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', p]), SCRIPT, ...args], {
+  const child = spawn(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', pathToFileURL(p).href]), SCRIPT, ...args], {
     cwd: ROOT, env: { ...process.env, ...options.env }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
@@ -106,6 +106,13 @@ function seeded(t, extra = []) {
   return { repo, file: path.join(repo, '.deepstack', 'goal.md') };
 }
 const summaryOf = (repo, options) => json(goal(['summary', repo], options));
+async function waitForFile(file, ms = 15_000) {
+  const until = Date.now() + ms;
+  while (!fs.existsSync(file)) {
+    if (Date.now() > until) throw new Error(`timed out waiting for ${file}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
 
 test('init, validate and summary agree on a schema 2 checkpoint with revision 1', (t) => {
   const { repo, file } = seeded(t, ['--acceptance', 'rollback works', '--non-goal', 'schema redesign', '--constraint', 'no downtime']);
@@ -259,7 +266,7 @@ test('writers that commit late detect the newer revision instead of overwriting 
   const slow = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'from writer-1'], {
     import: [hold], env: { DEEPSTACK_TEST_HOLD_MS: 900, DEEPSTACK_TEST_HOLD_READY: marker },
   });
-  while (!fs.existsSync(marker)) await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForFile(marker);
   const fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from writer-2']);
   assert.equal(fast.code, 0, fast.err);
   const late = await slow.done;
@@ -347,7 +354,7 @@ fs.renameSync = function (from, to) {
   const slow = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'from-A'], {
     import: [hold], env: { DEEPSTACK_TEST_HOLD_MS: 1500, DEEPSTACK_TEST_HOLD_READY: marker },
   });
-  while (!fs.existsSync(marker)) await new Promise((resolve) => setTimeout(resolve, 10));
+  await waitForFile(marker);
   // While the first writer is paused after its atomic claim, the second cannot claim the same revision.
   const fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from-B']);
   assert.equal(fast.code, 1, fast.err);

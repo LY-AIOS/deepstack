@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
 
 // Every race here is exercised by real OS processes. Fault injection (holding or killing inside a
@@ -104,13 +104,13 @@ function members(dir) {
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
 }
 function cli(repo, args, options = {}) {
-  const result = spawnSync(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', p]), CLI, ...args], {
+  const result = spawnSync(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', pathToFileURL(p).href]), CLI, ...args], {
     encoding: 'utf8', env: { ...process.env, ...options.env },
   });
   return { code: result.status, out: (result.stdout || '').trim(), err: (result.stderr || '').trim() };
 }
 function startCli(repo, args, options = {}) {
-  const child = spawn(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', p]), CLI, ...args], {
+  const child = spawn(process.execPath, [...(options.import ?? []).flatMap((p) => ['--import', pathToFileURL(p).href]), CLI, ...args], {
     env: { ...process.env, ...options.env }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
