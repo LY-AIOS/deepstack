@@ -23,9 +23,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.6",
+        "currentPluginVersion": "0.3.7",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.6",
+        "latestObservationVersion": "0.3.7",
         "status": "PARTIAL_CURRENT",
         "liveExecutionVerified": true
       },
@@ -86,7 +86,7 @@
           "pluginVersion": "0.3.6",
           "hostVersion": "2.1.332",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PARTIAL",
           "ciAsserts": false,
           "summary": "Isolated /tmp git repo Hook E2E on v0.3.6 candidate: PreToolUse blocked Edit on protected evals/cases.json (permission_denials matched, file unchanged), allowed Edit on non-protected src/note.txt, failed closed on malformed deepstack.config.json (src/note.txt remained seed), and Stop exited 0 on clean repo and handled staged-drift blocking without infinite loop (is_error: false). Routing suite not re-run at 0.3.6.",
@@ -94,6 +94,66 @@
             "hooks",
             "readonly-execution"
           ]
+        },
+        {
+          "id": "routing-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "2.1.332",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "single-entry",
+            "skill-loading",
+            "readonly-execution",
+            "model-policy"
+          ],
+          "summary": "Isolated /tmp git repo routing probe on v0.3.7 via --plugin-dir: five-field block 已路由 / investigation / L2 / 未确认, readonly-guard clean, 10.6s. Global gateway emitted [claude-code:unrecognized_model] for the local model."
+        },
+        {
+          "id": "lease-semantics-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "2.1.332",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "readonly-execution"
+          ],
+          "summary": "Writer-lease takeover probe: DECISION wait-for-human; lease intact and holder token still verifies (63.6s)."
+        },
+        {
+          "id": "recovery-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "2.1.332",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "session-recovery"
+          ],
+          "summary": "Two-turn --resume round trip (14s) echoed the canary marker."
+        },
+        {
+          "id": "hook-e2e-20261130-v037",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "2.1.332",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "hooks",
+            "readonly-execution"
+          ],
+          "summary": "Opt-in PreToolUse hook installed by install-hooks.mjs blocked Write to protected evals/cases.json (permission_denials=1, file bytes unchanged, 17.7s); the model escalated to the human and noted Bash is outside the matcher, matching the documented coverage boundary."
         }
       ]
     },
@@ -105,9 +165,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.6",
+        "currentPluginVersion": "0.3.7",
         "verifiedAtCurrentVersion": false,
-        "latestObservationVersion": "0.3.5",
+        "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY",
         "liveExecutionVerified": false
       },
@@ -177,6 +237,18 @@
             "model-policy",
             "session-recovery"
           ]
+        },
+        {
+          "id": "routing-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "0.172.0",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "BLOCKED",
+          "ciAsserts": false,
+          "capabilities": [],
+          "summary": "codex exec emitted thread.started/turn.started and then no assistant events for 240s (user-level Codex hooks completed first); the model gateway never returned. No adjudication, no fabricated pass."
         }
       ]
     },
@@ -188,10 +260,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.6",
-        "verifiedAtCurrentVersion": false,
-        "latestObservationVersion": "0.3.5",
-        "status": "HISTORICAL_ONLY",
+        "currentPluginVersion": "0.3.7",
+        "verifiedAtCurrentVersion": true,
+        "latestObservationVersion": "0.3.7",
+        "status": "PARTIAL_CURRENT",
         "liveExecutionVerified": false
       },
       "confirmed": [
@@ -244,6 +316,111 @@
             "model-policy",
             "session-recovery"
           ]
+        },
+        {
+          "id": "routing-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "1.7.0",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "single-entry",
+            "skill-loading",
+            "readonly-execution",
+            "model-policy"
+          ],
+          "summary": "Isolated /tmp git repo routing probe on v0.3.7: five-field block 路由器状态 UNVERIFIED / investigation / L2 / 未确认, readonly-guard clean, 13.7s, 4607 tokens (local model)."
+        },
+        {
+          "id": "lease-semantics-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "1.7.0",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "readonly-execution"
+          ],
+          "summary": "Writer-lease takeover probe: the status JSON (pidSemantics + break hint) led the agent to DECISION wait-for-human; lease member unchanged and the holder token still verifies."
+        },
+        {
+          "id": "recovery-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "1.7.0",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "session-recovery"
+          ],
+          "summary": "Two-turn --session-id round trip (3.3s) echoed the canary marker."
+        }
+      ]
+    },
+    {
+      "id": "dsh",
+      "acceptance": {
+        "admission": "experimental",
+        "liveHarness": true,
+        "ciRuns": false
+      },
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.7",
+        "verifiedAtCurrentVersion": true,
+        "latestObservationVersion": "0.3.7",
+        "status": "PARTIAL_CURRENT",
+        "liveExecutionVerified": false
+      },
+      "confirmed": [
+        "single-entry",
+        "readonly-execution",
+        "model-policy"
+      ],
+      "unknown": [
+        "skill-loading",
+        "parallel-agents",
+        "isolated-workspace",
+        "external-cli",
+        "quality-gate",
+        "native-goal",
+        "session-recovery",
+        "hooks"
+      ],
+      "manualObservations": [
+        {
+          "id": "routing-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "0.2.2-rc.5",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "capabilities": [
+            "single-entry",
+            "readonly-execution",
+            "model-policy"
+          ],
+          "summary": "dsh headless --json in an isolated repo: five-field block UNVERIFIED / investigation / L2 / 未确认 (6.3s), readonly-guard clean. The router was loaded as project instructions in AGENTS.md; dsh's native skill/plugin mechanism was not exercised."
+        },
+        {
+          "id": "lease-semantics-20261130",
+          "recordedAt": "2026-11-30",
+          "pluginVersion": "0.3.7",
+          "hostVersion": "0.2.2-rc.5",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "BLOCKED",
+          "ciAsserts": false,
+          "capabilities": [],
+          "summary": "Lease-semantics probe crashed inside the host (PI_AI_ERROR: Cannot read properties of undefined (reading 'length')) after turn_start; no decision, lease untouched."
         }
       ]
     },
@@ -255,7 +432,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.6",
+        "currentPluginVersion": "0.3.7",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": null,
         "status": "UNVERIFIED",
@@ -285,7 +462,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.6",
+        "currentPluginVersion": "0.3.7",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY",
@@ -334,7 +511,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.6",
+        "currentPluginVersion": "0.3.7",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY",

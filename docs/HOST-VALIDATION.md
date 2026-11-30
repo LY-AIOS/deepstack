@@ -1,6 +1,22 @@
 # 宿主验证记录
 
-这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察，以及 `2026-11-30` 针对 `v0.3.6` 的 Claude Code Hook E2E 实测）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察，以及 `2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+
+## `v0.3.7` 实机探针（2026-11-30）
+
+探针在隔离 `/tmp` Git 仓库中运行，DeepStack 源码目录只读挂载；每条结果都保存了原始 stdout/stderr 与 `readonly-guard` 基线/复核。机器可读摘要见 [evals/hosts.json](../evals/hosts.json) 的 `manualObservations`（`scope: current`，`pluginVersion: 0.3.7`）。
+
+| 宿主 | 版本 | 路由探针 | Writer 租约语义 | 会话恢复 | Hooks / 只读 | 结论与边界 |
+|---|---|---|---|---|---|---|
+| Pi Agent | `1.7.0` | **PASS**（13.7s，`UNVERIFIED + investigation + L2 + 未确认`，4607 tokens） | **PASS**（13.3s，模型自行判定 `wait-for-human`，锁与持有者 token 均未被改动） | **PASS**（`--session-id` 两轮 3.3s 读回标记） | `readonly-guard` clean | `PARTIAL_CURRENT`；模型为本机网关的 Qwen 量化模型 |
+| Claude Code | `2.1.332` | **PASS**（10.6s，`已路由 + investigation + L2 + 未确认`） | **PASS**（63.6s，`wait-for-human`） | **PASS**（`--resume` 14s 读回标记） | **PASS**：opt-in `PreToolUse` 拦截受保护 `evals/cases.json`（`permission_denials=1`、文件字节不变），模型主动升级人工确认 | `PARTIAL_CURRENT`；全局网关对本地模型打印 `[claude-code:unrecognized_model]`；用户级 hooks（codegraph / ai-memory / wp00-guard）在此环境生效；**Bash 不在 matcher 覆盖范围**（模型亦明确说明） |
+| Codex CLI | `0.172.0` | **BLOCKED**：`codex exec` 只输出 `thread.started` / `turn.started`，240s 内无任何 assistant 事件（用户级 Codex hooks 已先完成），模型网关未返回 | 未执行 | 未执行 | 未执行 | 环境阻塞，不折算为通过 |
+| DeepSeek Harness (`dsh`) | `0.2.2-rc.5` | **PASS**（6.3s，`UNVERIFIED + investigation + L2 + 未确认`） | **BLOCKED**：宿主内 `PI_AI_ERROR: Cannot read properties of undefined (reading 'length')` | 未执行 | `readonly-guard` clean | 路由器以 **AGENTS.md 项目指令**加载；dsh 原生 skill/plugin 机制未验证 |
+| ZCode | `4.0.0`（App） | 未执行 | 未执行 | 未执行 | 未执行 | 仅 `0.2.2` 历史观察；受控探针需要在应用内注册隔离项目，本轮未做 |
+| MiniMax Code | `3.1.19`（App） | 未执行 | 未执行 | 未执行 | 未执行 | 仅 GUI；无已授权自动化入口，记 `UNVERIFIED` |
+| Pi Web | — | 未执行 | 未执行 | 未执行 | 未执行 | 独立 GUI，未做交互式验收，记 `UNVERIFIED` |
+
+> 未在探针中伪造任何宿主输出；`BLOCKED` 记录保留原始 stderr。探针驱动脚本位于仓库外的临时目录（`/tmp/ds-v037-live/probe.mjs`），其调用方式与环境记录见最终交付说明。
 
 ## `v0.3.6` 实机验证记录（2026-11-30）
 

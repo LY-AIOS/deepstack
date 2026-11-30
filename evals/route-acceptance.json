@@ -46,6 +46,11 @@
       "admission": "unknown",
       "live": false,
       "description": "Cloud agent sandbox has no DeepStack host CLI in this milestone"
+    },
+    "dsh": {
+      "admission": "experimental",
+      "live": true,
+      "description": "DeepSeek Harness headless; router loaded as project instructions"
     }
   }
 }
