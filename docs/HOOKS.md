@@ -30,11 +30,11 @@ node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --claude 
 
 - 目标必须是**仓库根目录**（子目录、`$HOME`、非 Git 目录一律拒绝）。
 - `.claude` 目录或 `settings.json` 是符号链接时拒绝写入——否则会把配置写到仓库之外。
-- `core.hooksPath` 指向仓库 `.git` 之外时拒绝安装，避免把 hook 写进所有仓库的全局目录。
+- 只要配置了 `core.hooksPath`（仓库/全局/系统任一作用域）就拒绝安装：该值可把 hook 写到仓库之外或所有仓库，而 Windows 短路径（`RUNNER~1`）与 junction 会让词法包含判断失真。自定义 hooks 目录请自行接入，勿交给安装器。
 - 覆盖已有 hook 前先写 `<hook>.deepstack-backup-<时间戳>` 备份；标记按整行精确匹配，不做子串匹配。
 - 生成的命令使用安装时的 `process.execPath` 绝对路径，避免 PATH 中缺少 `node` 时静默失效。
 - 重复安装按「托管脚本 + 子命令」识别条目：旧版本用裸 `node`、缺少 `onFailure` 的条目会被**替换**而不是追加，升级后不会留下一份更弱的旧 hook。
-- linked worktree 的默认 hooks 目录属于 common `.git`，安装器允许该目录；只有 `core.hooksPath` 指向 `.git` 之外时才拒绝。
+- linked worktree 的默认 hooks 目录属于 common `.git`，安装器允许该目录。
 
 ## 3. Claude Code 模板接入（含 `PreToolUse` 硬拦截）
 

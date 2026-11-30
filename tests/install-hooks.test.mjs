@@ -204,7 +204,9 @@ test('install-hooks refuses symlinked .claude, home targets, global hooksPath, a
   const configFile = path.join(t.constructor.name ? fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-gitcfg-')) : os.tmpdir(), 'gitconfig');
   t.after(() => fs.rmSync(path.dirname(configFile), { recursive: true, force: true }));
   const globalHooks = path.join(path.dirname(configFile), 'global-hooks');
-  fs.writeFileSync(configFile, `[core]\n\thooksPath = ${globalHooks}\n`);
+  // Write through git: a raw Windows path contains backslashes, which git config treats as escapes.
+  const configWrite = spawnSync('git', ['config', '--file', configFile, 'core.hooksPath', globalHooks], { encoding: 'utf8', shell: false });
+  assert.equal(configWrite.status, 0, configWrite.stderr);
   const escaped = spawnSync(process.execPath, [installer, repo, '--git', '--compact'], {
     cwd: root, encoding: 'utf8', shell: false, env: { ...process.env, GIT_CONFIG_GLOBAL: configFile },
   });
