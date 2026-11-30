@@ -1,6 +1,6 @@
 ---
 name: refactor
-description: Behavior-preserving refactoring workflow. Use when improving structure without changing behavior. Enforces characterization tests first, subtract-before-add, migrate-callers-then-delete, and a cognitive-cost audit.
+description: Behavior-preserving refactoring workflow. Use when improving structure without changing behavior. Enforces characterization tests first, subtract-before-you-add, migrate-callers-then-delete, and a cognitive-cost audit.
 user-invocable: false
 ---
 

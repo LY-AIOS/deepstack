@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   evaluatePreToolUse,
   evaluateStopGate,
+  extractCandidatePaths,
   loadProtectedPathsConfig,
   parseHookStdin,
 } from '../lib/hook-runner.mjs';
@@ -58,8 +59,37 @@ function gitRoot(cwd) {
   const r = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
     encoding: 'utf8',
     shell: false,
+    timeout: 15_000,
   });
   return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : null;
+}
+
+function nearestExistingDir(target) {
+  let cur = target;
+  for (let hops = 0; hops < 64; hops += 1) {
+    if (fs.existsSync(cur)) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) return cur;
+    cur = parent;
+  }
+  return cur;
+}
+
+// Every repository between the target and the session root contributes its committed policy.
+function repoRootsForTarget(absTarget, stopRoot) {
+  const roots = new Set();
+  let cur = nearestExistingDir(path.dirname(absTarget));
+  for (let hops = 0; hops < 64; hops += 1) {
+    const root = gitRoot(cur);
+    if (root) {
+      roots.add(path.resolve(root));
+      if (path.resolve(root) === path.resolve(stopRoot)) break;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return roots;
 }
 
 function runSubScript(scriptRel, scriptArgs, { input } = {}) {
@@ -72,6 +102,7 @@ function runSubScript(scriptRel, scriptArgs, { input } = {}) {
     cwd: deepstackRoot,
     encoding: 'utf8',
     shell: false,
+    timeout: 120_000,
     ...(input !== undefined ? { input } : {}),
   });
   if (child.stdout) process.stdout.write(child.stdout);
@@ -97,37 +128,28 @@ if (event === 'stop-gate') {
       process.exit(decision.exitCode);
     }
 
-    if (stdinPayload?.stop_hook_active === true) {
-      process.exit(0);
-    }
-
     const repoRoot = gitRoot(effectiveCwd);
-    if (!repoRoot) process.exit(0);
-
-    const diffCached = spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], {
-      encoding: 'utf8',
-      shell: false,
-    });
-    if (diffCached.status === 0) process.exit(0);
-    if (diffCached.status !== 1) {
+    const diffCached = repoRoot
+      ? spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], { encoding: 'utf8', shell: false, timeout: 15_000 })
+      : null;
+    const hasStagedChanges = diffCached?.status === 1;
+    if (!hasStagedChanges) {
+      // One decision path: loop guard, non-repo and no-staged cases all live in evaluateStopGate.
       const decision = evaluateStopGate({
         payloadState: jsonHook.kind,
         payload: stdinPayload,
-        isGitRepo: true,
-        hasStagedChanges: true,
-        scriptError: 'git-diff-cached-failed',
+        isGitRepo: Boolean(repoRoot),
+        hasStagedChanges: false,
+        ...(diffCached && diffCached.status !== 0 ? { scriptError: 'git-diff-cached-failed' } : {}),
       });
-      console.error(JSON.stringify(decision));
+      if (decision.exitCode !== 0) console.error(JSON.stringify(decision));
       process.exit(decision.exitCode);
     }
 
     const stagedScript = path.join(deepstackRoot, 'scripts/staged-check.mjs');
     if (!fs.existsSync(stagedScript)) {
       const decision = evaluateStopGate({
-        payloadState: jsonHook.kind,
-        payload: stdinPayload,
-        isGitRepo: true,
-        hasStagedChanges: true,
+        payloadState: jsonHook.kind, payload: stdinPayload, isGitRepo: true, hasStagedChanges: true,
         scriptError: 'missing-staged-check-script',
       });
       console.error(JSON.stringify(decision));
@@ -137,7 +159,7 @@ if (event === 'stop-gate') {
     const child = spawnSync(
       process.execPath,
       [stagedScript, 'inspect', repoRoot, ...(compact ? ['--compact'] : [])],
-      { cwd: deepstackRoot, encoding: 'utf8', shell: false },
+      { cwd: deepstackRoot, encoding: 'utf8', shell: false, timeout: 120_000 },
     );
 
     let stagedCheck = null;
@@ -148,12 +170,8 @@ if (event === 'stop-gate') {
     }
 
     const decision = evaluateStopGate({
-      payloadState: jsonHook.kind,
-      payload: stdinPayload,
-      isGitRepo: true,
-      hasStagedChanges: true,
-      stagedCheck,
-      scriptError: stagedCheck ? null : 'invalid-staged-check-output',
+      payloadState: jsonHook.kind, payload: stdinPayload, isGitRepo: true, hasStagedChanges: true,
+      stagedCheck, scriptError: stagedCheck ? null : 'invalid-staged-check-output',
     });
 
     if (decision.exitCode === 0) {
@@ -165,13 +183,8 @@ if (event === 'stop-gate') {
   } catch (error) {
     console.error(
       JSON.stringify({
-        exitCode: 1,
-        allow: true,
-        blocking: false,
-        status: 'ERROR',
-        hook: 'stop-gate',
-        reason: 'hook-internal-error',
-        error: error.message,
+        exitCode: 1, allow: true, blocking: false, status: 'ERROR', hook: 'stop-gate',
+        reason: 'hook-internal-error', error: error.message,
       }),
     );
     process.exit(1);
@@ -182,8 +195,34 @@ if (event === 'stop-gate') {
     console.error(`deepstack pre-commit: not a git repository (${effectiveCwd})`);
     process.exit(1);
   }
-  const args = ['inspect', repoRoot, ...(compact ? ['--compact'] : [])];
-  runSubScript('scripts/staged-check.mjs', args);
+  // `git commit -o/-i/-a` runs the hook against a temporary index: worktree changes outside the
+  // committed paths are not part of the claim and must not block the commit.
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.GIT_INDEX_FILE;
+  const indexProbe = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--git-path', 'index'], {
+    encoding: 'utf8', shell: false, env: cleanEnv, timeout: 15_000,
+  });
+  const canonical = (target) => { try { return fs.realpathSync(target); } catch { return target; } };
+  const defaultIndex = indexProbe.status === 0 ? canonical(path.resolve(repoRoot, indexProbe.stdout.trim())) : null;
+  const envIndex = process.env.GIT_INDEX_FILE ? canonical(path.resolve(effectiveCwd, process.env.GIT_INDEX_FILE)) : null;
+  const pathspecLimited = Boolean(envIndex && defaultIndex && envIndex !== defaultIndex);
+  const args = ['inspect', repoRoot, ...(pathspecLimited ? ['--pathspec-limited'] : []), ...(compact ? ['--compact'] : [])];
+  const scriptPath = path.join(deepstackRoot, 'scripts/staged-check.mjs');
+  if (!fs.existsSync(scriptPath)) {
+    console.error(`deepstack ${event}: missing scripts/staged-check.mjs under ${deepstackRoot}`);
+    process.exit(1);
+  }
+  const child = spawnSync(process.execPath, [scriptPath, ...args], {
+    cwd: deepstackRoot, encoding: 'utf8', shell: false, timeout: 120_000,
+  });
+  if (child.stdout) process.stdout.write(child.stdout);
+  if (child.stderr) process.stderr.write(child.stderr);
+  if (child.status === 0) process.exit(0);
+  let payload = null;
+  try { payload = JSON.parse(child.stdout); } catch { /* not JSON */ }
+  // Nothing staged means a message-only amend or an explicit empty commit: there is nothing to verify.
+  if (Array.isArray(payload?.reasons) && payload.reasons.includes('no-staged-changes')) process.exit(0);
+  process.exit(child.status ?? 1);
 } else if (event === 'pre-push') {
   const repoRoot = gitRoot(effectiveCwd);
   if (!repoRoot) {
@@ -209,15 +248,34 @@ if (event === 'stop-gate') {
       cliPaths: protectFlags,
       envValue: process.env.DEEPSTACK_PROTECTED_PATHS || '',
     });
-    const readonlyLock = process.env.DEEPSTACK_READONLY_LOCK === '1';
+    // A target inside a nested repository is governed by that repository's committed policy as well.
+    const mergedPaths = new Set(protectedPaths);
+    let mergedError = configError;
+    const extraRoots = new Set();
+    for (const target of extractCandidatePaths(stdinPayload?.tool_input)) {
+      const abs = path.isAbsolute(target) ? target : path.resolve(effectiveCwd, target);
+      for (const root of repoRootsForTarget(abs, repoRoot)) {
+        if (root !== path.resolve(repoRoot)) extraRoots.add(root);
+      }
+    }
+    for (const targetRoot of extraRoots) {
+      const extra = loadProtectedPathsConfig({ repoRoot: targetRoot });
+      // Rules are written relative to their own repository root; rebase them onto the session root.
+      const prefix = path.relative(repoRoot, targetRoot).replaceAll('\\', '/');
+      if (!prefix || prefix.startsWith('..')) continue;
+      for (const rule of extra.protectedPaths) mergedPaths.add(`${prefix}/${rule.replace(/^\.\//, '')}`);
+      mergedError ??= extra.configError;
+    }
+    const lockValue = String(process.env.DEEPSTACK_READONLY_LOCK || '').trim().toLowerCase();
+    const readonlyLock = ['1', 'true', 'yes', 'on'].includes(lockValue);
     const decision = evaluatePreToolUse({
       payload: stdinPayload,
       payloadState: jsonHook.kind,
       repoRoot,
       cwd: effectiveCwd,
-      protectedPaths,
+      protectedPaths: [...mergedPaths],
       readonlyLock,
-      configError,
+      configError: mergedError,
     });
     if (!decision.allow) {
       console.error(JSON.stringify(decision));

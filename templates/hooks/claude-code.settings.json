@@ -5,7 +5,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${DEEPSTACK_ROOT}/scripts/agent-preflight.mjs\""
+            "command": "node \"${DEEPSTACK_ROOT}/scripts/agent-preflight.mjs\"",
+            "timeout": 120
           }
         ]
       }
@@ -16,7 +17,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${DEEPSTACK_ROOT}/scripts/hook-runner.mjs\" pre-tool-use --compact"
+            "command": "node \"${DEEPSTACK_ROOT}/scripts/hook-runner.mjs\" pre-tool-use --compact",
+            "timeout": 120,
+            "onFailure": "block"
           }
         ]
       }
@@ -26,7 +29,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${DEEPSTACK_ROOT}/scripts/hook-runner.mjs\" stop-gate --compact"
+            "command": "node \"${DEEPSTACK_ROOT}/scripts/hook-runner.mjs\" stop-gate --compact",
+            "timeout": 120,
+            "onFailure": "block"
           }
         ]
       }

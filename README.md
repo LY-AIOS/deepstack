@@ -24,14 +24,14 @@ Mac 宿主的实际验证范围、版本和未验证项见 [宿主验证记录](
 
 模型策略先经过仓库内的确定性风险预检，再由宿主判断可用模型和审查方式，自动选择 `L0`、`L1` 或 `L2`。只有一种模型时，DeepStack 会采用顺序化的方案、实现和自检；关键任务会标记 `SAME_MODEL_REVIEW`，不会把同一模型伪装成独立审查。详见 [模型能力分级与升级策略](docs/MODEL-POLICY.md)。
 
-每次开始时输出：
+每次调用的最终答复开头逐字输出五字段（唯一权威副本是 `skills/deepstack/SKILL.md`，`check-plugin.mjs` 会核对标签名与枚举）：
 
 ```text
-路由：bug-fix
-理由：已有可观察的错误行为，需要先复现并固定回归行为。
-内部步骤：架构判断 → TDD → 质量门
-写入范围：当前工作区；外部系统需授权
-完成证据：原始失败、修复后通过和相邻测试结果
+路由器状态：<已路由 / UNVERIFIED>
+路由：<主流程>
+模型策略：<L0 / L1 / L2>
+降级：<无 / 未确认 / SAME_MODEL_REVIEW / ROUTER_UNVERIFIED>
+可用模型：<当前注册表中的名称 / 未确认>
 ```
 
 ## 设计骨架
@@ -85,7 +85,7 @@ node scripts/readonly-guard.mjs verify "$(git rev-parse --show-toplevel)" /tmp/d
 - **跨平台纯 Node.js Hook 执行器**：[`scripts/hook-runner.mjs`](scripts/hook-runner.mjs) 统一承接 `stop-gate`、`pre-commit`、`pre-push` 与 opt-in `pre-tool-use`（按 `hooks.protectedPaths` / `DEEPSTACK_PROTECTED_PATHS` 硬拦截受保护路径写入，返回退出码 `2`），摆脱对复杂 Bash 逻辑的依赖，兼容 POSIX 与 Windows；[`templates/hooks/`](templates/hooks) 提供 [`claude-code.settings.json`](templates/hooks/claude-code.settings.json) 与极简转发脚本（详见 [原生 Hooks 指南](docs/HOOKS.md)）。
 - **一键 Opt-in 安装器**：通过 `node scripts/install-hooks.mjs <repo> --claude --git --dry-run` 预览并安全合并项目级 `.claude/settings.json` 与 Git hooks（绝不自动写入或修改宿主全局配置）。
 - **弱模型友好底座**：[`scripts/agent-preflight.mjs`](scripts/agent-preflight.mjs) 在会话前注入只读 Onboarding Card（顶层目录、可用命令、受保护路径），[`scripts/model-policy.mjs`](scripts/model-policy.mjs) 支持 `--preset budget-sandwich` 推理三明治策略（`plan`/`verify` 升至至少 `L1`，非 `L2` 的 `implement` 降为 `L0`，`L2` 永不降级），配合 playbook 正反范例与 `pickup` 4 行交接单降低弱模型探索和返工成本。
-- **开放标准兼容**：仓库根目录提供 [AGENTS.md](AGENTS.md)，`skills/` 下所有 `SKILL.md` 遵循 Agent Skills（`agentskills.io`）YAML Frontmatter 与渐进式披露结构，支持映射到 `.agents/skills/` 供 Claude Code、Codex、OpenCode、Gemini CLI、Pi、ZCode 与 MiniMax Code 等宿主加载。
+- **开放标准兼容**：仓库根目录提供 [AGENTS.md](AGENTS.md)，`skills/` 下所有 `SKILL.md` 遵循 Agent Skills（`agentskills.io`）YAML Frontmatter 与渐进式披露结构，支持映射到 `.agents/skills/`。本仓库只对 [evals/hosts.json](evals/hosts.json) 中记录的宿主做过实机验收；其他宿主（如 OpenCode、Gemini CLI）未验证，不得据此宣称已支持。`user-invocable` / `disable-model-invocation` 是宿主扩展字段，不属于规范本身。
 
 ## 工程治理核心：原生 Node.js（增量迁移）
 
@@ -118,7 +118,7 @@ codex plugin add deepstack@deepstack
 $deepstack 修复导出丢失最后一行的问题，先复现并给出测试证据
 ```
 
-当前 Codex CLI 已确认能加载 `$deepstack`，单模型生产迁移探针返回 `L2 + SAME_MODEL_REVIEW`；一次探针观察到确定性预检脚本被调用，但脚本调用本身不作为宿主保证，可用模型仍写 `未确认`。插件未安装或没有确认技能加载和 `model-policy` 时，必须标记 `ROUTER_UNVERIFIED`。
+Codex CLI 的历史探针记录（`0.3.5` 及更早）显示可加载 `$deepstack` 并返回 `L2 + SAME_MODEL_REVIEW`；当前版本的实机状态以 [evals/hosts.json](evals/hosts.json) 的 `evidenceBoundary` 为准（历史证据不会自动等于当前版本通过）。插件未安装或没有确认技能加载和 `model-policy` 时，必须标记 `ROUTER_UNVERIFIED`。
 
 ### ZCode
 
@@ -128,13 +128,13 @@ $deepstack 修复导出丢失最后一行的问题，先复现并给出测试证
 https://github.com/pwl1987/deepstack.git
 ```
 
-安装成功后应在插件卡片或会话中看到 `deepstack`。当前清单版本是 `0.3.6`。如果插件卡片仍显示旧版本，停用并重新安装，不能用旧缓存的探针结果证明当前路由器已生效。首次在 ZCode 中验证时应使用临时或可恢复工作区；只读探针一旦出现文件变更，立即停止并恢复变更。
+安装成功后应在插件卡片或会话中看到 `deepstack`。当前清单版本是 `0.3.7`。如果插件卡片仍显示旧版本，停用并重新安装，不能用旧缓存的探针结果证明当前路由器已生效。首次在 ZCode 中验证时应使用临时或可恢复工作区；只读探针一旦出现文件变更，立即停止并恢复变更。
 
-2026-11-23 本机验证结论：ZCode `3.19.1` 已加载 `0.2.2`，在临时本地 Git 仓库中可正常执行 `$deepstack` 路由；高风险只读探针返回 `investigation + L2 + SAME_MODEL_REVIEW`，工作区保持 clean。`0.3.5` 在此基础上完成了 Windows 跨平台 CI 对齐、`PreToolUse` fail-closed 安全加固、纯 Node.js Hook 执行器、Onboarding Card 与 `budget-sandwich` 策略及离线确定性基准；当前 `0.3.6` 进一步完成 Hook 退出码与循环守卫（`Stop` exit `2` / `stop_hook_active`、悬空与循环符号链接拦截）、Git `pre-push` 原生参数与目标引用校验、风险与推理预算分离及失败升级、CI Workflow/Job 身份及抗基线削弱门禁，以及统一宿主证据边界与 `pi-web` 隔离；ZCode 宿主原生探针需要重新加载后再确认 `0.3.6`。
+2026-11-23 本机验证结论：ZCode `3.19.1` 已加载 `0.2.2`，在临时本地 Git 仓库中可正常执行 `$deepstack` 路由；高风险只读探针返回 `investigation + L2 + SAME_MODEL_REVIEW`，工作区保持 clean。`0.3.5` 在此基础上完成了 Windows 跨平台 CI 对齐、`PreToolUse` fail-closed 安全加固、纯 Node.js Hook 执行器、Onboarding Card 与 `budget-sandwich` 策略及离线确定性基准；`0.3.6` 完成了 Hook 退出码与循环守卫（`Stop` exit `2` / `stop_hook_active`、悬空与循环符号链接拦截）、Git `pre-push` 原生参数与目标引用校验、风险与推理预算分离及失败升级、CI Workflow/Job 身份及抗基线削弱门禁，以及统一宿主证据边界与 `pi-web` 隔离；ZCode 宿主原生探针需要重新加载后再确认 `0.3.7`。
 
 ### MiniMax Code
 
-在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址；MiniMax Code 支持指定 GitHub 分支或子目录。导入预览应显示 `deepstack`、当前版本 `0.3.6` 和技能数量，安装后在管理页启用插件，再用自然语言任务验证路由。若仍显示旧版本或加载的 `SKILL.md` 没有“模型策略”字段，先删除旧插件并重新导入；旧缓存的结果只能记为 `ROUTER_UNVERIFIED`。多项目工作区应先切换到目标项目，避免把父目录当成单一仓库扫描。
+在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址；MiniMax Code 支持指定 GitHub 分支或子目录。导入预览应显示 `deepstack`、当前版本 `0.3.7` 和技能数量，安装后在管理页启用插件，再用自然语言任务验证路由。若仍显示旧版本或加载的 `SKILL.md` 没有“模型策略”字段，先删除旧插件并重新导入；旧缓存的结果只能记为 `ROUTER_UNVERIFIED`。多项目工作区应先切换到目标项目，避免把父目录当成单一仓库扫描。
 
 ### 其他支持 Agent Skills 的宿主
 
@@ -144,9 +144,12 @@ https://github.com/pwl1987/deepstack.git
 
 ```bash
 node scripts/verify.mjs
+node --test tests/*.test.mjs
+node scripts/check-plugin.mjs
+node scripts/offline-bench.mjs --markdown
 ```
 
-`verify` 串联结构检查、风险预检可执行回归、宿主注册表约束、**宿主 fixture 路由判定**、质量门 fixture、只读守卫与 Goal 检查点。真实宿主捕获见 [HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md)（opt-in，自报证据不能升格为 live verified）。
+`verify` 串联内建测试套件、结构检查、风险预检可执行回归、宿主注册表约束、**宿主 fixture 路由判定**、质量门 fixture、只读守卫与 Goal 检查点；`node --test` 单独运行全部反例测试（并发、强杀、伪造证据）。真实宿主捕获见 [HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md)（opt-in，自报证据不能升格为 live verified）。
 
 ```bash
 node scripts/host-acceptance.mjs suite          # fixture 端到端

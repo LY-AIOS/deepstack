@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { judgeCiEvidence } from '../lib/ci-evidence.mjs';
 const a = 'a'.repeat(40);
 const b = 'b'.repeat(40);
-const success = (workflowName, headSha = a) => ({ workflowName, headSha, status: 'completed', conclusion: 'success' });
+const jobs = [{ name: 'test', status: 'completed', conclusion: 'success' }];
+const success = (workflowName, headSha = a) => ({ workflowName, headSha, status: 'completed', conclusion: 'success', jobs });
 test('only exact SHA of every required workflow passes', () => {
   assert.equal(judgeCiEvidence(a, ['web', 'api'], [success('web'), success('api')]).status, 'PASS');
   assert.equal(judgeCiEvidence(a, ['web', 'api'], [success('web'), success('api', b)]).status, 'UNKNOWN');
@@ -109,9 +110,9 @@ test('workflow identity collision, path matching, zero-job, all-skipped, missing
   assert.ok(missingReqJob.reasons.includes('validate:missing-required-job:validate-windows'));
 
   // Required job present in runs without jobs array -> UNKNOWN (unverified)
-  const unverifiedJobs = judgeCiEvidence(a, [{ name: 'validate', requiredJobs: ['validate-windows'] }], [
-    { ...success('validate'), databaseId: 106 },
-  ]);
+  const noJobsRun = { ...success('validate'), databaseId: 106 };
+  delete noJobsRun.jobs;
+  const unverifiedJobs = judgeCiEvidence(a, [{ name: 'validate', requiredJobs: ['validate-windows'] }], [noJobsRun]);
   assert.equal(unverifiedJobs.status, 'UNKNOWN');
   assert.ok(unverifiedJobs.reasons.includes('validate:jobs-unverified'));
 
@@ -122,4 +123,14 @@ test('workflow identity collision, path matching, zero-job, all-skipped, missing
   ]);
   assert.equal(rerun.status, 'PASS');
   assert.ok(rerun.warnings.some((w) => w.includes('rerun-attempt(2)')), JSON.stringify(rerun));
+});
+
+test('a successful run whose jobs could not be read is UNKNOWN, never PASS', () => {
+  const unhydrated = { workflowName: 'web', headSha: a, status: 'completed', conclusion: 'success' };
+  const res = judgeCiEvidence(a, ['web'], [unhydrated]);
+  assert.equal(res.status, 'UNKNOWN');
+  assert.ok(res.reasons.includes('web:jobs-unverified'), JSON.stringify(res));
+  // Explicit required jobs must not change the outcome either.
+  const withRequired = judgeCiEvidence(a, [{ name: 'web', requiredJobs: ['test'] }], [unhydrated]);
+  assert.equal(withRequired.status, 'UNKNOWN');
 });

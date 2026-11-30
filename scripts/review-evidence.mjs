@@ -47,9 +47,19 @@ for (let i = 0; i < args.length; i++) {
 const rawConfig = run('git', ['show', `${commitSha}:deepstack.config.json`], repo);
 if (rawConfig.status !== 0) result({ status: 'INCOMPLETE', reason: 'committed-verification-policy-missing', commitSha });
 let policy;
-try { policy = JSON.parse(rawConfig.stdout).verification; } catch {
+let committedConfig = null;
+try {
+  committedConfig = JSON.parse(rawConfig.stdout);
+  policy = committedConfig.verification;
+} catch {
   result({ status: 'INCOMPLETE', reason: 'invalid-committed-verification-policy', commitSha });
 }
+// The reviewed commit must not choose its own baseline: a commit could set git.baseBranch to the
+// branch under review and hide its own policy weakening.
+const committedBaseBranch =
+  typeof committedConfig?.git?.baseBranch === 'string' && committedConfig.git.baseBranch.trim()
+    ? committedConfig.git.baseBranch.trim()
+    : null;
 if (!Array.isArray(policy?.requiredWorkflows) || !policy.requiredWorkflows.length ||
     !Array.isArray(policy?.requiredLocalChecks)) {
   result({ status: 'INCOMPLETE', reason: 'required-verification-policy-missing', commitSha });
@@ -61,10 +71,76 @@ if (parents.status !== 0 || tree.status !== 0 || parentList.some(p => !fullSha.t
   result({ status: 'INCOMPLETE', reason: 'commit-parent-tree-unavailable', commitSha });
 }
 
+// The baseline for policy-weakening detection is the merge-base with the project base branch, not just the
+// first parent: otherwise a weakened policy commit followed by an unrelated commit hides the weakening.
+const warnings = [];
+if (committedBaseBranch && committedBaseBranch !== 'main') {
+  warnings.push(`committed-base-branch-ignored(${committedBaseBranch})`);
+}
+let baselineRef = null;
+let baselineSource = null;
+let baseBranchUsed = null;
+if (baseRef) {
+  const verified = run('git', ['rev-parse', '--verify', '--end-of-options', `${baseRef}^{commit}`], repo);
+  if (verified.status !== 0 || !fullSha.test(verified.stdout.trim())) {
+    result({ status: 'BLOCKED', reason: 'invalid-base-ref', commitSha }, 2);
+  }
+  baselineRef = verified.stdout.trim();
+  baselineSource = 'explicit---base';
+  // A base equal to the reviewed commit makes the comparison vacuous.
+  if (baselineRef === commitSha) result({ status: 'BLOCKED', reason: 'base-ref-must-precede-commit', commitSha }, 2);
+  const ancestor = run('git', ['merge-base', '--is-ancestor', baselineRef, commitSha], repo);
+  if (ancestor.status !== 0) result({ status: 'BLOCKED', reason: 'base-ref-not-ancestor', commitSha }, 2);
+} else {
+  // Trust the remote repository's default branch, not the commit under review.
+  const slugForBase = run('gh', ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], repo);
+  const defaultBranch = slugForBase.status === 0 && slugForBase.stdout.trim() ? slugForBase.stdout.trim() : 'main';
+  baseBranchUsed = defaultBranch;
+  if (slugForBase.status !== 0 || !slugForBase.stdout.trim()) warnings.push('default-branch-unresolved');
+  // A locally moved default-branch ref must not become the baseline: bind to the remote SHA.
+  // The refname is matched exactly (ls-remote patterns also match longer refs that end with it).
+  const remoteName =
+    typeof committedConfig?.git?.remote === 'string' && committedConfig.git.remote.trim()
+      ? committedConfig.git.remote.trim()
+      : 'origin';
+  const remoteDefault = run('git', ['ls-remote', '--heads', remoteName, `refs/heads/${defaultBranch}`], repo);
+  const remoteRef = `refs/heads/${defaultBranch}`;
+  const remoteMatches = remoteDefault.status === 0
+    ? remoteDefault.stdout.split('\n').map((line) => line.trim().split(/\s+/)).filter((parts) => parts.length === 2 && parts[1] === remoteRef)
+    : [];
+  if (remoteMatches.length > 1) {
+    result({ status: 'BLOCKED', reason: 'remote-ref-ambiguous', commitSha, warnings, remoteDefaultSha: null }, 1);
+  }
+  const remoteDefaultSha = remoteMatches.length === 1 ? remoteMatches[0][0].toLowerCase() : '';
+  if (!remoteDefaultSha) {
+    // Without a trustworthy remote baseline, only an explicit --base can authorize the comparison.
+    result({ status: 'BLOCKED', reason: 'remote-default-branch-unresolved', commitSha, warnings }, 1);
+  }
+  const localDefault = run('git', ['rev-parse', `refs/remotes/${remoteName}/${defaultBranch}`], repo);
+  const localDefaultSha = localDefault.status === 0 ? localDefault.stdout.trim() : '';
+  if (localDefaultSha !== remoteDefaultSha) {
+    result({ status: 'BLOCKED', reason: 'default-branch-ref-out-of-sync', commitSha, warnings, remoteDefaultSha }, 1);
+  }
+  const baselineCommit = remoteDefaultSha;
+  const mergeBase = run('git', ['merge-base', commitSha, baselineCommit], repo);
+  const mergeBaseSha = mergeBase.status === 0 ? mergeBase.stdout.trim() : '';
+  if (!mergeBaseSha) {
+    // A shallow clone cannot prove where the branch forked; refuse instead of guessing a parent.
+    result({ status: 'BLOCKED', reason: 'baseline-unavailable-provide---base', commitSha, warnings }, 1);
+  }
+  if (mergeBaseSha !== commitSha) {
+    baselineRef = mergeBaseSha;
+    baselineSource = `merge-base(${defaultBranch}@remote)`;
+  } else {
+    // The commit is already on the default branch: its parent is the only available baseline.
+    baselineRef = parentList[0] || null;
+    baselineSource = 'parent-on-default-branch';
+    if (!baselineRef) warnings.push('baseline-parent-unavailable');
+  }
+}
 let baselinePolicy = null;
-const effectiveBase = baseRef || parentList[0] || null;
-if (effectiveBase) {
-  const baseConfig = run('git', ['show', `${effectiveBase}:deepstack.config.json`], repo);
+if (baselineRef) {
+  const baseConfig = run('git', ['show', `${baselineRef}:deepstack.config.json`], repo);
   if (baseConfig.status === 0) {
     try {
       baselinePolicy = JSON.parse(baseConfig.stdout).verification || null;
@@ -123,7 +199,9 @@ try {
   ci = judgeCiEvidence(commitSha, requiredWorkflows, parsedRuns);
 } catch { result({ status: 'INCOMPLETE', reason: 'github-ci-unparseable', commitSha }); }
 
-const diff = run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', commitSha], repo);
+const diff = baselineRef
+  ? run('git', ['diff', '--name-only', '--no-renames', `${baselineRef}..${commitSha}`], repo)
+  : run('git', ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', commitSha], repo);
 const changedFiles = diff.status === 0 ? diff.stdout.trim().split('\n').filter(Boolean) : null;
 const assessment = judgeReviewEvidence({
   commitSha,
@@ -138,7 +216,9 @@ const assessment = judgeReviewEvidence({
   checks: reports,
 });
 printPayload({
-  ...assessment, repository, ci, changedFiles,
+  ...assessment, repository, ci, changedFiles, baselineRef, baselineSource,
+  baseBranch: baseBranchUsed ?? committedBaseBranch ?? 'main',
+  warnings: [...warnings, ...(assessment.warnings || [])],
   source: 'git-commit+committed-config+live-github-actions',
   worktreeIndependent: true,
 });

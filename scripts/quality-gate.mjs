@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactQualityGatePlan, compactQualityGateRun } from "../lib/compact-output.mjs";
 import { canonicalPath } from "../lib/path-utils.mjs";
+import { cleanGitEnv } from "../lib/git-env.mjs";
+import { pathUsesFilter } from "../lib/git-filters.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATEGORIES = ["format", "lint", "type", "test", "security"];
@@ -86,6 +88,15 @@ function resolveSpawnTarget(executable, args) {
   return { executable, args };
 }
 
+function killProcessGroup(child) {
+  // Grandchildren (npm -> pre/post hooks -> test runner) survive a plain timeout kill.
+  try {
+    if (process.platform !== "win32" && Number.isInteger(child.pid)) process.kill(-child.pid, "SIGKILL");
+  } catch {
+    // Already gone.
+  }
+}
+
 function execute(repo, command, timeoutMs) {
   const started = Date.now();
   const target = resolveSpawnTarget("npm", ["run", command.match(/^npm run ([a-zA-Z0-9:_-]+)$/)[1]]);
@@ -93,10 +104,14 @@ function execute(repo, command, timeoutMs) {
     cwd: repo,
     encoding: "utf8",
     timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    detached: process.platform !== "win32",
     shell: false,
+    env: cleanGitEnv(),
   });
   const elapsedMs = Date.now() - started;
   if (child.error?.code === "ETIMEDOUT") {
+    killProcessGroup(child);
     return { status: "TIMEOUT", exitCode: null, elapsedMs, stdout: child.stdout || "", stderr: child.stderr || "" };
   }
   const status = child.status === 0 ? "PASS" : "FAIL";
@@ -156,44 +171,65 @@ function validateReport(reportInput) {
 
 // Schema 2: explicitly configured, trusted, argv-based commands for mixed stacks.
 // This is a command runner, NOT a sandbox. The repository's tracked manifest is trusted code.
-const UNSAFE_EXECUTABLES = new Set(["sh", "bash", "dash", "zsh", "fish", "pwsh", "powershell", "cmd", "cmd.exe"]);
+// Shells and indirection wrappers: `env sh -c '…'` would otherwise bypass the shell ban.
+const UNSAFE_EXECUTABLES = new Set(["sh", "bash", "dash", "zsh", "fish", "pwsh", "powershell", "cmd", "cmd.exe", "env", "xargs", "nohup", "timeout", "sudo", "doas", "su", "caffeinate"]);
+
 function within(base, file) {
   const relative = path.relative(base, file);
   return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
-function trackedManifest(repo, manifestFile) {
+function committedBytesMatch(repo, full) {
   const gitRoot = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-    cwd: repo, encoding: "utf8", shell: false,
+    cwd: repo, encoding: "utf8", shell: false, env: cleanGitEnv(), timeout: 15_000,
   });
-  if (gitRoot.status !== 0) return false;
+  if (gitRoot.status !== 0) return { ok: false };
   let root;
   let repoReal;
-  let full;
+  let realFull;
   try {
     root = canonicalPath(gitRoot.stdout.trim());
     repoReal = canonicalPath(repo);
-    full = canonicalPath(manifestFile);
+    realFull = canonicalPath(full);
   } catch {
-    return false;
+    return { ok: false };
   }
-  if (!within(root, full) || !within(repoReal, full)) return false;
-  const relative = path.relative(root, full).split(path.sep).join("/");
+  if (!within(root, realFull) || !within(repoReal, realFull)) return { ok: false };
+  const relative = path.relative(root, realFull).split(path.sep).join("/");
+  // `git hash-object --path` would execute a repository-controlled clean filter.
+  if (pathUsesFilter(root, relative)) return { ok: false, reason: "path-uses-git-filter" };
+
   // An index entry (even `git add -N`) does not establish authorization.
   // Only the exact committed policy bytes may authorize a spawned command.
   const committed = spawnSync("git", ["show", `HEAD:${relative}`], {
     cwd: root, encoding: null, shell: false, timeout: 15_000,
-    maxBuffer: 1024 * 1024,
+    maxBuffer: 1024 * 1024, env: cleanGitEnv(),
   });
-  if (committed.status !== 0) return false;
+  if (committed.status !== 0 || !Buffer.isBuffer(committed.stdout)) return { ok: false };
   try {
-    const live = fs.readFileSync(full);
-    if (live.length > 1024 * 1024 || !Buffer.isBuffer(committed.stdout)) return false;
-    if (live.equals(committed.stdout)) return true;
-    // Normalize CRLF -> LF for Windows core.autocrlf=true checkouts of UTF-8 JSON manifests.
+    const live = fs.readFileSync(realFull);
+    if (live.length > 1024 * 1024) return { ok: false };
+    if (live.equals(committed.stdout)) return { ok: true, buffer: live };
+    // Normalize CRLF -> LF for Windows core.autocrlf=true checkouts of UTF-8 JSON files.
     const liveLf = Buffer.from(live.toString("utf8").replaceAll("\r\n", "\n"), "utf8");
     const committedLf = Buffer.from(committed.stdout.toString("utf8").replaceAll("\r\n", "\n"), "utf8");
-    return liveLf.equals(committedLf);
-  } catch { return false; }
+    return liveLf.equals(committedLf) ? { ok: true, buffer: live } : { ok: false };
+  } catch { return { ok: false }; }
+}
+
+function trackedManifest(repo, manifestFile) {
+  return committedBytesMatch(repo, manifestFile);
+}
+
+/** Schema 1 resolves npm script names through package.json: that file must be the committed bytes too. */
+function schemaOneBindingError(repo) {
+  for (const name of ["package.json", ".npmrc"]) {
+    const file = path.join(repo, name);
+    if (!fs.existsSync(file)) continue;
+    const match = committedBytesMatch(repo, file);
+    if (match.ok) continue;
+    return match.reason === "path-uses-git-filter" ? "path-uses-git-filter" : `${name}-not-identical-to-committed-HEAD`;
+  }
+  return null;
 }
 function componentCommand(repo, manifest, options) {
   if (options.allowCommand) return { status: "REJECTED", reason: "dynamic-command-override-forbidden" };
@@ -229,8 +265,13 @@ function runComponent(repo, manifest, options) {
   if (!CATEGORIES.includes(category) || !["readonly", "write-authorized"].includes(mode)) {
     return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "invalid-mode-or-category" });
   }
-  if (!trackedManifest(repo, path.resolve(options.manifest))) {
-    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "manifest-not-identical-to-committed-HEAD" });
+  const manifestBytes = trackedManifest(repo, path.resolve(options.manifest));
+  if (!manifestBytes.ok) {
+    const reason = manifestBytes.reason === "path-uses-git-filter" ? "path-uses-git-filter" : "manifest-not-identical-to-committed-HEAD";
+    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason });
+  }
+  try { Object.assign(manifest, JSON.parse(manifestBytes.buffer.toString("utf8"))); } catch {
+    return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "manifest-json-invalid" });
   }
   if (mode === "readonly" && (manifest.readonlySkipCategories || ["format"]).includes(category)) {
     return formatRun({ schema: 2, command: "run", category, status: "SKIPPED", reason: "readonly-skip" });
@@ -245,8 +286,10 @@ function runComponent(repo, manifest, options) {
   const target = resolveSpawnTarget(spec.executable, spec.args);
   const child = spawnSync(target.executable, target.args, {
     cwd: spec.cwd, encoding: "utf8", shell: false, timeout: timeoutMs,
+    killSignal: "SIGKILL", detached: process.platform !== "win32",
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
   });
+  if (child.error?.code === "ETIMEDOUT") killProcessGroup(child);
   const status = child.error?.code === "ETIMEDOUT" ? "TIMEOUT"
     : child.error?.code === "ENOENT" ? "NOT_CONFIGURED"
     : child.status === 0 ? "PASS" : "FAIL";
@@ -280,8 +323,19 @@ function runCategory(repoInput, options) {
   const category = options.category || "test";
   const timeoutMs = Number(options.timeoutMs || 30_000);
   if (!["readonly", "write-authorized"].includes(mode)) throw new Error(`invalid mode: ${mode}`);
-  if (!trackedManifest(repo, path.resolve(options.manifest))) {
-    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: "manifest-not-identical-to-committed-HEAD" });
+  const manifestBytes = trackedManifest(repo, path.resolve(options.manifest));
+  if (!manifestBytes.ok) {
+    const reason = manifestBytes.reason === "path-uses-git-filter" ? "path-uses-git-filter" : "manifest-not-identical-to-committed-HEAD";
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason });
+  }
+  try {
+    Object.assign(manifest, JSON.parse(manifestBytes.buffer.toString("utf8")));
+  } catch {
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: "manifest-json-invalid" });
+  }
+  const bindingError = schemaOneBindingError(repo);
+  if (bindingError) {
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: bindingError });
   }
   if (mode === "readonly" && (manifest.readonlySkipCategories || []).includes(category)) {
     return emit({ schema: 1, action: "run", repo, mode, category, status: "SKIPPED", reason: "readonly-skip", command: null });

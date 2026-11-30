@@ -138,3 +138,62 @@ test('failure, missing evidence, and rework escalate riskTier and enforce single
   assert.equal(l2Out.escalation.atCeiling, true);
   assert.equal(l2Out.escalation.stopAndEscalate, true);
 });
+
+test('a fresh demand after a negation still counts; unknown options exit 2', () => {
+  const risky = [
+    ['Do not merge. Deploy the new auth field to production.', ['production', 'external-write', 'security']],
+    ['不要改测试而是改生产数据库配置', ['production']],
+    ['别忘了部署到生产环境', ['production', 'external-write']],
+    ['TRUNCATE TABLE users;', ['deletion']],
+    ['DROP DATABASE app;', ['deletion']],
+    ['npm publish', ['external-write']],
+    ['Restore the database from yesterday\'s backup', ['rollback']],
+    ['Run the schema migration', ['data-migration']],
+    ['把这个 PR 合入 main 分支', ['external-write']],
+    ['terraform apply', ['external-write']],
+  ];
+  for (const [prompt, triggers] of risky) {
+    const res = runPolicy([prompt]);
+    assert.equal(res.status, 0, res.stderr);
+    const out = JSON.parse(res.stdout);
+    assert.equal(out.riskTier, 'L2', prompt);
+    for (const trigger of triggers) assert.ok(out.triggers.includes(trigger), `${prompt} must trigger ${trigger}`);
+    assert.equal(out.fallback, '未确认', prompt);
+  }
+  // Negation still protects a genuinely cancelled action, and trivial work stays L0.
+  for (const prompt of ['别部署到生产环境', 'Do not deploy to production. Keep everything read-only.', '给用户列表补一个分页参数']) {
+    const out = JSON.parse(runPolicy([prompt]).stdout);
+    assert.equal(out.riskTier, 'L0', prompt);
+    assert.deepEqual(out.triggers, [], prompt);
+  }
+  assert.equal(runPolicy(['--bogus-flag', 'x']).status, 2);
+  // An escalated task never drops below its escalated risk tier in the budget preset.
+  const escalated = JSON.parse(runPolicy(['--preset', 'budget-sandwich', '--stage', 'implement', '--gate-failed', '给用户列表补一个分页参数']).stdout);
+  assert.equal(escalated.riskTier, 'L1');
+  assert.equal(escalated.reasoningBudget.suggestedTier, 'L1');
+});
+
+test('modifiers such as "no downtime" or 区别/特别 do not negate the action', () => {
+  for (const [prompt, triggers] of [
+    ['Perform a no downtime production database migration', ['production', 'data-migration']],
+    ['Restore the production database with no data loss', ['production', 'rollback']],
+    ['区别生产和测试环境的行为差异', ['production']],
+    ['特别处理生产数据', ['production']],
+  ]) {
+    const out = JSON.parse(runPolicy([prompt]).stdout);
+    assert.equal(out.riskTier, 'L2', prompt);
+    for (const trigger of triggers) assert.ok(out.triggers.includes(trigger), `${prompt} -> ${trigger}`);
+  }
+  for (const prompt of ['甄别生产环境中的异常配置', '鉴别生产数据和测试数据', '派别生产策略']) {
+    const out = JSON.parse(runPolicy([prompt]).stdout);
+    assert.equal(out.riskTier, 'L2', prompt);
+    assert.ok(out.triggers.includes('production'), prompt);
+  }
+  // Bare English `no`/`without` are treated as risk words (conservative over-rating), documented in MODEL-POLICY.md.
+  for (const prompt of ['No production changes', 'No deploy to production', 'without production access']) {
+    assert.equal(JSON.parse(runPolicy([prompt]).stdout).riskTier, 'L2', prompt);
+  }
+  // Real imperatives with 别 still negate.
+  assert.equal(JSON.parse(runPolicy(['别部署到生产环境']).stdout).riskTier, 'L0');
+  assert.equal(JSON.parse(runPolicy(['先别合并，也先别发布']).stdout).riskTier, 'L0');
+});

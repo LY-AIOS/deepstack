@@ -74,3 +74,60 @@ test('readonly-guard chunked hashing handles >128KiB files and detects mutations
   assert.equal(dirty.status, 2);
   assert.ok(JSON.parse(dirty.stderr).changed.includes('big.bin'));
 });
+
+test('readonly-guard sees .git/config, hook and exclude mutations that git status hides', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-rg-internal-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const repo = path.join(tmp, 'repo');
+  const baseline = path.join(tmp, 'baseline.json');
+  fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, 'README.md'), 'seed\n');
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'fixture@example.test');
+  git(repo, 'config', 'user.name', 'fixture');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'seed');
+  assert.equal(runGuard(['snapshot', repo, baseline]).status, 0);
+  assert.equal(runGuard(['verify', repo, baseline]).status, 0);
+
+  fs.writeFileSync(path.join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const hookChanged = runGuard(['verify', repo, baseline]);
+  assert.equal(hookChanged.status, 2);
+  assert.ok(JSON.parse(hookChanged.stderr).changed.some((entry) => entry.startsWith('.git/hooks/')), hookChanged.stderr);
+
+  // Re-snapshot, then change an alias and the exclude file: git status stays clean.
+  assert.equal(runGuard(['snapshot', repo, baseline]).status, 0);
+  git(repo, 'config', 'alias.st', 'status');
+  fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), 'ignored.tmp\n');
+  const hidden = runGuard(['verify', repo, baseline]);
+  assert.equal(hidden.status, 2);
+  const changed = JSON.parse(hidden.stderr).changed;
+  assert.ok(changed.includes('.git/config'), hidden.stderr);
+  assert.ok(changed.includes('.git/info/exclude'), hidden.stderr);
+});
+
+test('readonly-guard sees common-dir hook changes from a linked worktree', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-rg-wt-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const repo = path.join(tmp, 'repo');
+  const worktree = path.join(tmp, 'wt');
+  const baseline = path.join(tmp, 'baseline.json');
+  fs.mkdirSync(repo);
+  fs.writeFileSync(path.join(repo, 'README.md'), 'seed\n');
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'fixture@example.test');
+  git(repo, 'config', 'user.name', 'fixture');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'seed');
+  git(repo, 'worktree', 'add', '-q', '-b', 'probe', worktree);
+  assert.equal(runGuard(['snapshot', worktree, baseline]).status, 0);
+  assert.equal(runGuard(['verify', worktree, baseline]).status, 0);
+  // The common dir owns hooks and config; a worktree git dir alone cannot see them.
+  fs.writeFileSync(path.join(repo, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  git(repo, 'config', 'alias.st', 'status');
+  const dirty = runGuard(['verify', worktree, baseline]);
+  assert.equal(dirty.status, 2);
+  const changed = JSON.parse(dirty.stderr).changed;
+  assert.ok(changed.some((entry) => entry.startsWith('.git-common/hooks/')), dirty.stderr);
+  assert.ok(changed.includes('.git-common/config'), dirty.stderr);
+});

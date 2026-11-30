@@ -8,7 +8,7 @@ user-invocable: false
 
 ## 前置:依赖分析(必做,防假并行)
 
-画出子任务依赖图。**只有真独立的子任务才并行**;共享文件/共享状态的任务先拆边界或串行(separate-before-serializing)。假并行省下的时间 < 合并冲突还债的时间。
+画出子任务依赖图。**只有真独立的子任务才并行**;共享文件/共享状态的任务先拆边界或串行(separate-before-serializing-shared-state)。假并行省下的时间 < 合并冲突还债的时间。
 
 ## 流程
 

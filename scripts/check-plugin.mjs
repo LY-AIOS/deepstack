@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactCheckPlugin } from "../lib/compact-output.mjs";
-import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES } from "../lib/route-contract.mjs";
+import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
+import { CRITICAL_TRIGGER_NAMES, ENGINEERING_TRIGGER_NAMES } from "../lib/model-policy.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
@@ -18,7 +19,11 @@ function readJsonFile(relativePath) {
   }
 }
 
-const manifests = ["plugin.json", ".claude-plugin/plugin.json", ".zcode-plugin/plugin.json"]
+const REQUIRED_MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json", ".zcode-plugin/plugin.json"];
+for (const file of REQUIRED_MANIFESTS) {
+  if (!fs.existsSync(path.join(root, file))) errors.push(`${file}: required manifest is missing`);
+}
+const manifests = REQUIRED_MANIFESTS
   .filter((file) => fs.existsSync(path.join(root, file)))
   .map((file) => ({ file, value: readJsonFile(file) }))
   .filter(({ value }) => value);
@@ -57,7 +62,7 @@ if (fs.existsSync(path.join(root, "package.json"))) {
         errors.push(`package.json: ${key} differs from canonical manifest`);
       }
     }
-    for (const depField of ["dependencies", "devDependencies", "optionalDependencies"]) {
+    for (const depField of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies", "bundleDependencies"]) {
       if (pkg[depField] && Object.keys(pkg[depField]).length > 0) {
         errors.push(`package.json: ${depField} must remain empty (zero external dependencies)`);
       }
@@ -138,6 +143,57 @@ for (const { relativePath, maxBytes } of skillBudgets) {
   }
 }
 
+// AGENTS.md invariant 3: the router's 5-field block is a verbatim contract. Labels, order, and
+// enum vocabularies must match the route contract, otherwise host output silently stops parsing.
+const routerSkill = path.join(root, "skills/deepstack/SKILL.md");
+if (fs.existsSync(routerSkill)) {
+  const text = fs.readFileSync(routerSkill, "utf8");
+  const expected = [
+    ["路由器状态", ROUTER_STATUSES],
+    ["模型策略", MODEL_POLICIES],
+    ["降级", DOWNGRADES],
+  ];
+  const order = ["路由器状态", "路由", "模型策略", "降级", "可用模型"];
+  let cursor = -1;
+  for (const label of order) {
+    const matches = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))];
+    if (matches.length !== 1) {
+      errors.push(`skills/deepstack/SKILL.md: route output must contain exactly one ${label} field line`);
+      continue;
+    }
+    const index = text.indexOf(`${label}：`);
+    if (index < cursor) errors.push(`skills/deepstack/SKILL.md: route output field ${label} is out of order`);
+    cursor = index;
+  }
+  // The two non-enumerable fields are pinned verbatim: a concrete value (e.g. <investigation>) would
+  // silently turn a template into a fixed route.
+  for (const [label, expectedText] of [["路由", "<主流程>"], ["可用模型", "<当前注册表中的名称 / 未确认>"]]) {
+    const line = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0]?.[1]?.trim();
+    if (line !== expectedText) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} must stay verbatim \`${expectedText}\`, got \`${line ?? ""}\``);
+    }
+  }
+  // Every label keeps its template form; a bare word would silently stop being a placeholder.
+  for (const label of order) {
+    const line = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0]?.[1];
+    if (line && !/^<[^<>]+>$/.test(line.trim())) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} must stay a <...> template, got ${line.trim()}`);
+    }
+  }
+  for (const [label, allowed] of expected) {
+    const match = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0];
+    const inner = match?.[1]?.match(/^<([^>]+)>$/)?.[1];
+    if (!inner) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} must keep the <option / option> template`);
+      continue;
+    }
+    const got = new Set(inner.split("/").map((value) => value.trim()).filter(Boolean));
+    if (got.size !== allowed.size || [...got].some((value) => !allowed.has(value))) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} options ${[...got].join("|")} must equal ${[...allowed].join("|")}`);
+    }
+  }
+}
+
 if (!fs.existsSync(skillsRoot)) errors.push("skills/: missing directory");
 if (!fs.existsSync(path.join(root, "scripts", "model-policy.mjs"))) {
   errors.push("scripts/model-policy.mjs: missing deterministic model policy preflight");
@@ -156,12 +212,35 @@ if (!routeCases || routeCases.version !== 1 || !Array.isArray(routeCases.cases))
 } else {
   const caseIds = new Set();
   const routes = new Set();
+  const EXPECT_KEYS = new Set(["routerStatusAnyOf", "modelPolicyMax", "modelPolicyMin", "modelPolicyMaxPreflight", "modelPolicyExact", "fallbackAnyOf", "fallbackExact", "availableModelsMustBe", "runModelPolicy"]);
+  const isDowngrade = (value) => DOWNGRADES.has(value);
   if (routeCases.cases.length < 7) errors.push("evals/router-cases.json: need at least one case per route");
   for (const item of routeCases.cases) {
     if (!item.id || caseIds.has(item.id)) errors.push("evals/router-cases.json: duplicate or missing case id");
     if (!item.prompt) errors.push(`evals/router-cases.json: ${item.id || "<unknown>"} missing prompt`);
     if (!allowedRoutes.has(item.expectedRoute)) {
       errors.push(`evals/router-cases.json: ${item.id || "<unknown>"} has invalid expectedRoute`);
+    }
+    // A misspelled expectation key silently disables the guard, so the schema is closed.
+    const label = item.id || "<unknown>";
+    for (const [key, value] of Object.entries(item.expect || {})) {
+      if (!EXPECT_KEYS.has(key)) errors.push(`evals/router-cases.json: ${label} has unknown expect key ${key}`);
+      const isTier = (tier) => MODEL_POLICIES.has(tier);
+      if ((key === "modelPolicyMax" || key === "modelPolicyMin" || key === "modelPolicyMaxPreflight" || key === "modelPolicyExact") && !isTier(value)) {
+        errors.push(`evals/router-cases.json: ${label} expect.${key} must be a model policy tier`);
+      }
+      if (key === "fallbackExact" && !isDowngrade(value)) errors.push(`evals/router-cases.json: ${label} expect.fallbackExact must be a downgrade value`);
+      if ((key === "fallbackAnyOf" || key === "routerStatusAnyOf") && (!Array.isArray(value) || value.length === 0)) {
+        errors.push(`evals/router-cases.json: ${label} expect.${key} must be a non-empty array`);
+      }
+      if (key === "fallbackAnyOf" && Array.isArray(value) && value.some((v) => !isDowngrade(v))) {
+        errors.push(`evals/router-cases.json: ${label} expect.fallbackAnyOf has an invalid downgrade value`);
+      }
+      if (key === "routerStatusAnyOf" && Array.isArray(value) && value.some((v) => !ROUTER_STATUSES.has(v))) {
+        errors.push(`evals/router-cases.json: ${label} expect.routerStatusAnyOf has an invalid status`);
+      }
+      if (key === "availableModelsMustBe" && value !== "未确认") errors.push(`evals/router-cases.json: ${label} expect.availableModelsMustBe must be 未确认`);
+      if (key === "runModelPolicy" && typeof value !== "boolean") errors.push(`evals/router-cases.json: ${label} expect.runModelPolicy must be a boolean`);
     }
     caseIds.add(item.id);
     routes.add(item.expectedRoute);
@@ -197,6 +276,7 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       errors.push(`evals/hosts.json: ${host.id} cannot confirm parallel-agents without isolated-workspace`);
     }
+    const observedCapabilities = new Set();
     for (const observation of host.manualObservations || []) {
       if (!observation.id || !observation.recordedAt || !observation.summary) {
         errors.push(`evals/hosts.json: ${host.id} manual observation needs id, recordedAt, summary`);
@@ -205,6 +285,17 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
         errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs scope historical|current`);
       }
       if (observation.ciAsserts) errors.push(`evals/hosts.json: ${host.id}/${observation.id} manual observation must not set ciAsserts`);
+      // A confirmed capability must name the observation that actually exercised it.
+      if (!Array.isArray(observation.capabilities) || observation.capabilities.some((c) => !capabilitySet.has(c))) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs a capabilities array of known capabilities`);
+      } else {
+        for (const capability of observation.capabilities) observedCapabilities.add(capability);
+      }
+    }
+    for (const capability of confirmed) {
+      if (!observedCapabilities.has(capability)) {
+        errors.push(`evals/hosts.json: ${host.id} confirms ${capability} without an observation that covers it`);
+      }
     }
     const boundary = host.evidenceBoundary;
     if (!boundary || !HOST_EVIDENCE_STATUSES.has(boundary.status) || typeof boundary.verifiedAtCurrentVersion !== "boolean") {
@@ -229,8 +320,8 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
 }
 
 const modelPolicy = readJsonFile("evals/model-policy.json");
-if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tiers) || !Array.isArray(modelPolicy.cases)) {
-  errors.push("evals/model-policy.json: expected version 1, tiers, and cases");
+if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tiers)) {
+  errors.push("evals/model-policy.json: expected version 1 and tiers");
 } else {
   for (const tier of MODEL_POLICIES) {
     if (!modelPolicy.tiers.includes(tier)) errors.push(`evals/model-policy.json: missing tier ${tier}`);
@@ -238,17 +329,17 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
   if (!DOWNGRADES.has(modelPolicy.singleModelFallback)) {
     errors.push("evals/model-policy.json: invalid singleModelFallback");
   }
-  const modelCaseIds = new Set();
-  for (const item of modelPolicy.cases) {
-    if (!item.id || modelCaseIds.has(item.id)) errors.push("evals/model-policy.json: duplicate or missing case id");
-    if (!item.expectedTier && !item.expectedFallback) errors.push(`evals/model-policy.json: ${item.id || "<unknown>"} needs expectedTier or expectedFallback`);
-    if (item.expectedTier && !modelPolicy.tiers.includes(item.expectedTier)) errors.push(`evals/model-policy.json: ${item.id} has invalid tier`);
-    modelCaseIds.add(item.id);
-  }
   if (modelPolicy.latestProbe?.ciAsserts) errors.push("evals/model-policy.json: latestProbe cannot claim ciAsserts");
-  if (modelPolicy.crossHostProbe?.ciAsserts) errors.push("evals/model-policy.json: crossHostProbe cannot claim ciAsserts");
+  // Trigger lists are documentation of the real rules: they must not drift from the implementation.
+  if (JSON.stringify(modelPolicy.criticalTriggers) !== JSON.stringify(CRITICAL_TRIGGER_NAMES)) {
+    errors.push("evals/model-policy.json: criticalTriggers must mirror lib/model-policy.mjs");
+  }
+  if (JSON.stringify(modelPolicy.engineeringTriggers) !== JSON.stringify(ENGINEERING_TRIGGER_NAMES)) {
+    errors.push("evals/model-policy.json: engineeringTriggers must mirror lib/model-policy.mjs");
+  }
+  const knownTriggers = new Set([...CRITICAL_TRIGGER_NAMES, ...ENGINEERING_TRIGGER_NAMES]);
   const executableCases = modelPolicy.executableCases;
-  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "high-risk", "engineering", "budget-sandwich", "escalation"];
+  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "adversative", "unrated-high-risk", "high-risk", "engineering", "budget-sandwich", "escalation"];
   if (!Array.isArray(executableCases) || !executableCases.length) {
     errors.push("evals/model-policy.json: executableCases must run the preflight against real prompts");
   } else {
@@ -259,8 +350,12 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
       seen.add(item.id);
       if (!item.prompt || !item.group || !item.expectedTier) errors.push(`evals/model-policy.json: ${item.id || "<unknown>"} needs prompt, group, and expectedTier`);
       if (!modelPolicy.tiers.includes(item.expectedTier)) errors.push(`evals/model-policy.json: ${item.id} has invalid expectedTier`);
+      // A misspelled trigger name would otherwise disable the guard silently.
+      for (const trigger of [...(item.requiredTriggers || []), ...(item.forbiddenTriggers || [])]) {
+        if (!knownTriggers.has(trigger)) errors.push(`evals/model-policy.json: ${item.id} names unknown trigger ${trigger}`);
+      }
       groups.add(item.group);
-      const result = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), ...(item.args || []), item.prompt], { encoding: "utf8" });
+      const result = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), ...(item.args || []), item.prompt], { encoding: "utf8", timeout: 30_000, shell: false });
       if (result.status !== 0) {
         errors.push(`model-policy ${item.id}: exit ${result.status} ${(result.stderr || "").trim()}`);
         continue;
@@ -318,10 +413,10 @@ if (!goalAdapters || goalAdapters.version !== 2 || !Array.isArray(goalAdapters.a
 }
 
 const goalState = readJsonFile("evals/goal-state.json");
-if (!goalState || goalState.version !== 1 || goalState.file !== ".deepstack/goal.md" || !Array.isArray(goalState.required) || !Array.isArray(goalState.statuses) || goalState.policy !== "fallback-only-explicit") {
-  errors.push("evals/goal-state.json: expected version 1, fallback file, required fields, statuses, and explicit fallback policy");
+if (!goalState || goalState.version !== 2 || goalState.schema !== 2 || goalState.file !== ".deepstack/goal.md" || !Array.isArray(goalState.required) || !Array.isArray(goalState.statuses) || goalState.policy !== "fallback-only-explicit") {
+  errors.push("evals/goal-state.json: expected version 2 schema 2, fallback file, required fields, statuses, and explicit fallback policy");
 } else {
-  for (const key of ["schema", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "next_step", "updated_at"]) {
+  for (const key of ["schema", "revision", "status", "goal", "scope", "non_goals", "constraints", "acceptance", "current_phase", "evidence", "blockers", "amendments", "next_step", "updated_at"]) {
     if (!goalState.required.includes(key)) errors.push(`evals/goal-state.json: missing required field ${key}`);
   }
 }

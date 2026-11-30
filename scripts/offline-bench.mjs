@@ -25,6 +25,8 @@ function measureFileBudget(relativePath, limit) {
 
 function runCli(scriptRel, args) {
   return spawnSync(process.execPath, [path.join(root, scriptRel), ...args], {
+    timeout: 120_000,
+    shell: false,
     cwd: root,
     encoding: "utf8",
     shell: false,

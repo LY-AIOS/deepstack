@@ -14,7 +14,12 @@ async function readPayload() {
     return input && typeof input === 'object' && !Array.isArray(input) ? input : {};
   } catch { return {}; }
 }
-function line(value) { return String(value ?? 'UNKNOWN').replace(/[\r\n\x00-\x1f]/g, ' ').slice(0, 240); }
+function line(value) {
+  // C0/C1 controls, line separators and bidi overrides could forge terminal output.
+  return String(value ?? 'UNKNOWN')
+    .replace(/[\r\n\x00-\x1f\x7f-\x9f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/g, ' ')
+    .slice(0, 240);
+}
 try {
   const input = await readPayload();
   const candidate = process.env.DEEPSTACK_PROJECT_ROOT ||

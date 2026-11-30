@@ -33,7 +33,7 @@ function readInput(flag) {
 }
 
 function modelPolicyForPrompt(prompt) {
-  const child = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), prompt], { encoding: "utf8" });
+  const child = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), prompt], { encoding: "utf8", shell: false, timeout: 30_000 });
   if (child.status !== 0) return null;
   try {
     return JSON.parse(child.stdout);
@@ -64,6 +64,11 @@ if (command === "case") {
   if (!text) usage();
   const parsed = parseRouteOutput(text);
   const mp = caseDef.expect?.runModelPolicy !== false ? modelPolicyForPrompt(caseDef.prompt) : null;
+  if (caseDef.expect?.runModelPolicy !== false && !mp) {
+    console.log(JSON.stringify({ schema: 1, command: "case", caseId, parse: parsed, modelPolicy: null,
+      adjudication: { status: "FAIL", ok: false, reasons: ["preflight-unavailable"] } }, null, 2));
+    process.exit(1);
+  }
   const result = adjudicateCase(caseDef, parsed, { modelPolicySnapshot: mp });
   const out = {
     schema: 1,

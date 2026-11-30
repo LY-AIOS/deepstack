@@ -28,7 +28,7 @@ user-invocable: true
 
 ## 模型策略与降级
 
-`$DEEPSTACK_ROOT` 按 `${CLAUDE_PLUGIN_ROOT}` → `${DEEPSTACK_ROOT}` → 本 `SKILL.md` 上两级根目录解析（不默认目标仓库含脚本）。若 `"$DEEPSTACK_ROOT/scripts/model-policy.mjs"` 可访问，先传入原始任务预检（只覆盖风险，不改主流程；不得降级脚本输出）。默认 `independentReview: unknown` 时 `L2` 降级写 `未确认`，仅证实单模型或无独立上下文时写 `SAME_MODEL_REVIEW`。
+`$DEEPSTACK_ROOT` 按 `${CLAUDE_PLUGIN_ROOT}` → `${DEEPSTACK_ROOT}` → 本 `SKILL.md` 上两级根目录解析（不默认目标仓库含脚本）。若 `"$DEEPSTACK_ROOT/scripts/model-policy.mjs"` 可访问，先传入原始任务预检（只覆盖风险，不改主流程；不得降级脚本输出；`triggers` 为空只是未命中，不证明 `L0`）。默认 `independentReview: unknown` 时 `L2` 降级写 `未确认`，仅证实单模型或无独立上下文时写 `SAME_MODEL_REVIEW`。
 
 按最高风险分级（只读调查也可达 `L1`/`L2`）：
 - `L2`：生产/线上、数据迁移、高危删库/删数据、认证/权限变更、外部写入/部署或高代价回滚；缺独立审查时 `降级` 写 `SAME_MODEL_REVIEW` 并暂停外部写入，主模型不得自称独立审查。
@@ -75,4 +75,6 @@ user-invocable: true
 - **执行清单**：实际执行时读 `./playbooks/<主流程>.md`；完成后只报事实、证据、未验证项与剩余风险。
 - **治理与守卫**：涉及 `project-doctor.mjs` / `deepstack.config.json` / Writer 租约 / 质量门 / 暂存区 / CI 证据或 `readonly-guard.mjs` 时读 `./references/governance.md`。
 - **宿主与模型**：涉及并行代理、隔离工作区、原生 Goal 或宿主降级时读 `../../docs/HOST-CAPABILITIES.md` 与 `../../docs/MODEL-POLICY.md`；不猜能力。
+- **并行/对抗**：仅当宿主确认 `parallel-agents` + `isolated-workspace` 时读 `../arena/SKILL.md` / `../swarm/SKILL.md` 并行；否则顺序降级。独立审查读 `../interrogate/SKILL.md`。
+- **复盘**：沉淀经验读 `../reflect/SKILL.md`。
 - **工程原则**：写入、架构或复杂审查按需读 `../principles/SKILL.md`；简单只读免读，原则不代证据。

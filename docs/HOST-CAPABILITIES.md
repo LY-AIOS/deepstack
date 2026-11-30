@@ -20,7 +20,7 @@ DeepStack 的内部步骤不能凭宿主名称或配置文件猜测能力。每�
 ## 决策规则
 
 1. `arena` 需要 `parallel-agents`、`isolated-workspace` 和独立评审证据；缺一项就顺序降级。
-2. `swarm` 需要 `parallel-agents` 和隔离或明确的文件边界；缺失时按依赖顺序执行。
+2. `swarm` 需要 `parallel-agents` 和 `isolated-workspace`（与 `hosts.json` 的 `skillGates` 一致）；缺失时按依赖顺序执行，不得把"明确的文件边界"当成隔离工作区的替代。
 3. `interrogate` 需要独立上下文或独立模型证据；不可用时使用单模型多视角，并标记降级。
 4. `quality-gate` 只在 `quality-gate` 已确认且项目入口实际存在时运行；否则标记 `NOT_CONFIGURED`。
 5. 任何只读承诺都需要 `readonly-execution` 证据；仅有宿主名称、模式名称或配置文件不能算确认。

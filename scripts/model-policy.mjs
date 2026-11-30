@@ -65,6 +65,11 @@ for (let index = 0; index < rawArgs.length; index += 1) {
     index += 1;
     continue;
   }
+  // An unknown option is a typo, never a silent no-op.
+  if (arg.startsWith("--")) {
+    console.error(`model-policy: unknown option ${arg}`);
+    process.exit(2);
+  }
   textParts.push(arg);
 }
 

@@ -8,4 +8,4 @@
 6. 下一轮先读取原生状态或回退检查点、工作区、分支和差异，再将剩余阶段交回对应主流程。
 7. 目标完成后运行交付检查，外部发布或部署仍按授权边界处理。
 
-回退状态必须通过 `node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" validate <repo-or-file>`（`$DEEPSTACK_ROOT` 为插件目录；脚本不可用时输出检查点并标记 `UNVERIFIED`）。阶段切换使用 `update`，每次只追加当前阶段的证据或阻塞项；不能用模型记忆代替检查点。质量门先运行 `node "$DEEPSTACK_ROOT/scripts/quality-gate.mjs" plan <repo>`，未执行项保留为 `NOT_RUN`。
+回退状态必须通过 `node "$DEEPSTACK_ROOT/scripts/goal-state.mjs" validate <repo-or-file>`（`$DEEPSTACK_ROOT` 为插件目录；脚本不可用时输出检查点并标记 `UNVERIFIED`）。阶段切换使用 `update`：先 `summary` 取 `revision`，再带 `--expect-revision` 每次只追加当前阶段的证据或阻塞项；遇到 `revision-conflict` 先重新 `summary`。不能用模型记忆代替检查点。`complete` 只是执行者的完成声明，不是验证、审查或验收。质量门先运行 `node "$DEEPSTACK_ROOT/scripts/quality-gate.mjs" plan <repo>`，未执行项保留为 `NOT_RUN`。

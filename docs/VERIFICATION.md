@@ -10,12 +10,16 @@ node scripts/verify.mjs
 
 `verify` 会依次执行：
 
-1. `scripts/check-plugin.mjs` — 清单、技能 frontmatter、eval 结构与交叉约束
-2. `evals/hosts.json` 负例扫描 — 手工宿主记录不得写入 `ciAsserts`
-3. `evals/verification-suite.json` — 质量门安全执行 fixture
-4. `scripts/readonly-guard.mjs` — 一次性 git 仓库快照/复核
-5. `scripts/goal-state.mjs` — 回退检查点 init/validate 与 blocked 拒绝
-6. `scripts/host-acceptance.mjs` — fixture 宿主路由判定 + live 探针（未配置为 BLOCKED，非失败）
+1. `quality-gate.mjs plan` — 本仓库 manifest 发现
+2. `tests/*.test.mjs`（动态枚举）— 全部反例测试：并发/强杀/伪造证据/门禁
+3. Windows CI 测试清单漂移检查
+4. `scripts/check-plugin.mjs` — 清单、技能 frontmatter、五字段块与枚举、eval 结构、触发器等交叉约束
+5. `evals/hosts.json` 负例扫描 — 手工记录不得写入 `ciAsserts`，已确认能力必须有观测覆盖
+6. `evals/verification-suite.json` — 宿主 fixture 判定
+7. `scripts/host-acceptance.mjs probe-live` — 未配置为 `BLOCKED_NOT_CONFIGURED`（非失败），配置损坏为失败
+8. `evals/verification-suite.json` 质量门安全执行 fixture
+9. `scripts/readonly-guard.mjs` — 一次性 git 仓库快照/复核（含 worktree git dir 与 common git dir 的 `config`、`info/exclude`、`hooks/*`）
+10. `scripts/goal-state.mjs` — 回退检查点 init/validate/update 与具体拒绝原因
 
 输出为 JSON 摘要：`ran` / `passed` / `failed` / `limitations` / 每项 `results`。
 
@@ -42,10 +46,12 @@ node scripts/quality-gate.mjs run <repo> --manifest <file> --mode <readonly|writ
 
 - **plan**：只发现命令，不执行。
 - **run**：schema 1 仅当 manifest 白名单与 `package.json` scripts 一致、命令形状为 `npm run <script>` 才执行；schema 2 要求 manifest 位于目标仓库并与 Git HEAD 中已提交的同一路径**字节完全一致**，再执行被授权的 `executable`/`args`/`cwd` 命令。
-- **readonly** 模式跳过 `readonlySkipCategories`（默认含 `format`）。
+- **readonly** 模式跳过 `readonlySkipCategories`：schema 1 默认不跳过任何类别（manifest 必须显式声明），schema 2 默认跳过 `format`。readonly 不是沙箱；写类别一旦被授权执行仍会写文件。schema 1 的 `package.json` 与 `.npmrc` 也必须是 HEAD 已提交且未改动的字节，否则拒绝执行。
 - 状态：`PASS` / `FAIL` / `NOT_CONFIGURED` / `SKIPPED` / `TIMEOUT` / `REJECTED`。
 
 manifest 与 fixture 位于 `fixtures/quality-gate/`；行为期望在 `evals/verification-suite.json`。
+
+> 信任边界：Git 的 clean/textconv filter 可以执行仓库配置的任意命令，`git status`/`hash-object`/`write-tree` 都会触发。DeepStack 的 PreToolUse 保护 `.git/` 与 `.gitattributes`、并在校验策略/清单路径前拒绝带 `filter` 属性的文件；但一个**本来就有恶意 filter 配置的仓库**不在 agent 威胁模型内——与"质量门执行项目已提交命令"同一信任前提。
 
 ## 风险预检
 
@@ -60,7 +66,7 @@ node scripts/model-policy.mjs --independent-review absent "<L2 任务>"
 
 `evals/hosts.json` 是能力 **confirmed/unknown** 与 **manualObservations** 的唯一机器可读来源。`docs/HOST-VALIDATION.md` 为人类摘要；若与 `hosts.json` 冲突，以 `hosts.json` 为准，并应通过 PR 修正文档。
 
-`arena` / `swarm` 在 `hosts.json` 的 `skillGates` 中声明所需能力；未知能力不得在执行层伪装为已支持。
+`arena` / `swarm` 的并行门槛（`parallel-agents` + `isolated-workspace`）以 `hosts.json` 的 `confirmed` 为准；未知能力不得在执行层伪装为已支持。当前没有任何宿主确认这两项，因此并行必须顺序降级。
 
 ## 与 RSI 的边界
 

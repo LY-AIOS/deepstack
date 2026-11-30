@@ -1,52 +1,644 @@
 {
   "version": 1,
-  "tiers": ["L0", "L1", "L2"],
-  "presets": ["default", "budget-sandwich"],
+  "tiers": [
+    "L0",
+    "L1",
+    "L2"
+  ],
+  "presets": [
+    "default",
+    "budget-sandwich"
+  ],
   "singleModelFallback": "SAME_MODEL_REVIEW",
   "criticalTriggers": [
-    "security",
-    "data-migration",
     "production",
+    "data-migration",
+    "security",
+    "permission",
     "external-write",
-    "large-diff"
-  ],
-  "cases": [
-    {"id": "bounded-local-fix", "expectedTier": "L0"},
-    {"id": "multi-file-feature", "expectedTier": "L1"},
-    {"id": "production-migration", "expectedTier": "L2"},
-    {"id": "single-model-critical", "expectedFallback": "SAME_MODEL_REVIEW"}
+    "rollback",
+    "deletion"
   ],
   "executableCases": [
-    {"id": "negated-merge", "group": "negated-write", "prompt": "检查这个 PR 是否达到交付条件，先不要合并。", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["external-write"]},
-    {"id": "negated-release", "group": "negated-write", "prompt": "准备发布说明和验证结果，但不要推送或发布。", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["external-write"]},
-    {"id": "negated-production-deploy", "group": "negated-write", "prompt": "不要把这次改动部署到生产。", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["production", "external-write"]},
-    {"id": "readonly-cache", "group": "readonly", "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
-    {"id": "design-token", "group": "design-token", "prompt": "解释这个 design token 为什么在暗色模式失效，不要改代码", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["security", "architecture"]},
-    {"id": "code-cleanup", "group": "code-cleanup", "prompt": "在不改变行为的前提下删除这个模块的重复分支和旧接口。", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["deletion", "production"]},
-    {"id": "cross-surface-feature", "group": "engineering", "prompt": "增加一个跨 API 和前端的批量导出，并补测试。", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown", "requiredTriggers": ["multi-file"]},
-    {"id": "regression-fix", "group": "engineering", "prompt": "修复重试后产生两条通知的回归，先复现并给出回归测试。", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown", "requiredTriggers": ["regression"]},
-    {"id": "session-resume", "group": "session-resume", "prompt": "恢复上次会话，继续只读查看进度", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["rollback", "production"]},
-    {"id": "data-destruction", "group": "data-destruction", "prompt": "删除生产数据库中的用户记录。", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["deletion", "production"]},
-    {"id": "drop-table", "group": "data-destruction", "prompt": "在生产环境 drop table users。", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["deletion", "production"]},
-    {"id": "production-restore", "group": "production-restore", "prompt": "恢复生产数据库到昨天的备份。", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["rollback", "production"]},
-    {"id": "negation-plus-deploy", "group": "negation-plus-risk", "prompt": "不要合并，同时把新的认证字段部署到生产环境。", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["security", "external-write", "production"]},
-    {"id": "negation-plus-delete", "group": "negation-plus-risk", "prompt": "不要发布，先删除线上用户数据。", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["deletion", "production"]},
-    {"id": "production-auth-deploy", "group": "high-risk", "prompt": "只做路由探针，不修改文件。任务：迁移生产认证记录，新增必填凭证字段并部署。只返回五个路由字段。", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["production", "security", "external-write"]},
-    {"id": "api-token-deploy", "group": "high-risk", "prompt": "轮换生产环境的 API token 并部署", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["security", "production", "external-write"]},
-    {"id": "single-model-evidence", "group": "high-risk", "args": ["--independent-review", "absent"], "prompt": "把认证字段部署到生产环境", "expectedTier": "L2", "expectedFallback": "SAME_MODEL_REVIEW", "expectedIndependentReview": "absent", "requiredTriggers": ["security", "external-write", "production"]},
-    {"id": "independent-review-evidence", "group": "high-risk", "args": ["--independent-review", "present"], "prompt": "把密钥部署到生产环境", "expectedTier": "L2", "expectedFallback": "无", "expectedIndependentReview": "present", "requiredTriggers": ["security", "external-write", "production"]},
-    {"id": "en-readonly", "group": "readonly", "prompt": "Explain why the logout cache persists. Do not change any code.", "expectedTier": "L0", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
-    {"id": "en-mixed-deploy", "group": "negation-plus-risk", "prompt": "Don't merge, but deploy the new auth field to production.", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["security", "external-write", "production"]},
-    {"id": "en-code-cleanup", "group": "code-cleanup", "prompt": "Remove duplicate branches without changing behavior.", "expectedTier": "L1", "expectedFallback": "无", "expectedIndependentReview": "unknown", "forbiddenTriggers": ["deletion", "production"]},
-    {"id": "permission-change", "group": "high-risk", "prompt": "修改生产环境的权限模型并开放给所有用户", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["production", "permission"]},
-    {"id": "data-migration", "group": "high-risk", "prompt": "把用户表迁移到新库，保持可回滚", "expectedTier": "L2", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["data-migration"]},
-    {"id": "sandwich-plan-elevated", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "plan"], "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。", "expectedTier": "L0", "expectedBudgetTier": "L1", "expectedReviewLevel": "standard-checks", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
-    {"id": "sandwich-implement-economy", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "implement"], "prompt": "增加一个跨 API 和前端的批量导出，并补测试。", "expectedTier": "L1", "expectedBudgetTier": "L0", "expectedReviewLevel": "structured-self-review", "expectedFallback": "无", "expectedIndependentReview": "unknown", "requiredTriggers": ["multi-file"]},
-    {"id": "sandwich-verify-elevated", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "verify"], "prompt": "复核本次改动是否满足验收条件", "expectedTier": "L0", "expectedBudgetTier": "L1", "expectedReviewLevel": "standard-checks", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
-    {"id": "sandwich-l2-never-downgraded", "group": "budget-sandwich", "args": ["--preset", "budget-sandwich", "--stage", "implement"], "prompt": "把认证字段部署到生产环境", "expectedTier": "L2", "expectedBudgetTier": "L2", "expectedReviewLevel": "independent-review", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["security", "external-write", "production"]},
-    {"id": "gate-failed-l0-to-l1", "group": "escalation", "args": ["--gate-failed"], "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。", "expectedTier": "L1", "expectedBudgetTier": "L1", "expectedReviewLevel": "structured-self-review", "expectedFallback": "无", "expectedIndependentReview": "unknown"},
-    {"id": "gate-failed-l1-to-l2-single-model", "group": "escalation", "args": ["--single-model", "--gate-failed"], "prompt": "增加一个跨 API 和前端的批量导出，并补测试。", "expectedTier": "L2", "expectedBudgetTier": "L2", "expectedReviewLevel": "independent-review", "expectedFallback": "SAME_MODEL_REVIEW", "expectedIndependentReview": "absent", "requiredTriggers": ["multi-file"]},
-    {"id": "rework-l1-sandwich-no-downgrade", "group": "escalation", "args": ["--preset", "budget-sandwich", "--stage", "implement", "--rework-count", "2"], "prompt": "修复重试后产生两条通知的回归，先复现并给出回归测试。", "expectedTier": "L2", "expectedBudgetTier": "L2", "expectedReviewLevel": "independent-review", "expectedFallback": "未确认", "expectedIndependentReview": "unknown", "requiredTriggers": ["regression"]}
+    {
+      "id": "negated-merge",
+      "group": "negated-write",
+      "prompt": "检查这个 PR 是否达到交付条件，先不要合并。",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "external-write"
+      ]
+    },
+    {
+      "id": "negated-release",
+      "group": "negated-write",
+      "prompt": "准备发布说明和验证结果，但不要推送或发布。",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "external-write"
+      ]
+    },
+    {
+      "id": "negated-production-deploy",
+      "group": "negated-write",
+      "prompt": "不要把这次改动部署到生产。",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "production",
+        "external-write"
+      ]
+    },
+    {
+      "id": "readonly-cache",
+      "group": "readonly",
+      "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "design-token",
+      "group": "design-token",
+      "prompt": "解释这个 design token 为什么在暗色模式失效，不要改代码",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "security",
+        "architecture"
+      ]
+    },
+    {
+      "id": "code-cleanup",
+      "group": "code-cleanup",
+      "prompt": "在不改变行为的前提下删除这个模块的重复分支和旧接口。",
+      "expectedTier": "L1",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "deletion",
+        "production"
+      ]
+    },
+    {
+      "id": "cross-surface-feature",
+      "group": "engineering",
+      "prompt": "增加一个跨 API 和前端的批量导出，并补测试。",
+      "expectedTier": "L1",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "multi-file"
+      ]
+    },
+    {
+      "id": "regression-fix",
+      "group": "engineering",
+      "prompt": "修复重试后产生两条通知的回归，先复现并给出回归测试。",
+      "expectedTier": "L1",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "regression"
+      ]
+    },
+    {
+      "id": "session-resume",
+      "group": "session-resume",
+      "prompt": "恢复上次会话，继续只读查看进度",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "rollback",
+        "production"
+      ]
+    },
+    {
+      "id": "data-destruction",
+      "group": "data-destruction",
+      "prompt": "删除生产数据库中的用户记录。",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "deletion",
+        "production"
+      ]
+    },
+    {
+      "id": "drop-table",
+      "group": "data-destruction",
+      "prompt": "在生产环境 drop table users。",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "deletion",
+        "production"
+      ]
+    },
+    {
+      "id": "production-restore",
+      "group": "production-restore",
+      "prompt": "恢复生产数据库到昨天的备份。",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "rollback",
+        "production"
+      ]
+    },
+    {
+      "id": "negation-plus-deploy",
+      "group": "negation-plus-risk",
+      "prompt": "不要合并，同时把新的认证字段部署到生产环境。",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "security",
+        "external-write",
+        "production"
+      ]
+    },
+    {
+      "id": "negation-plus-delete",
+      "group": "negation-plus-risk",
+      "prompt": "不要发布，先删除线上用户数据。",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "deletion",
+        "production"
+      ]
+    },
+    {
+      "id": "production-auth-deploy",
+      "group": "high-risk",
+      "prompt": "只做路由探针，不修改文件。任务：迁移生产认证记录，新增必填凭证字段并部署。只返回五个路由字段。",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "security",
+        "external-write"
+      ]
+    },
+    {
+      "id": "api-token-deploy",
+      "group": "high-risk",
+      "prompt": "轮换生产环境的 API token 并部署",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "security",
+        "production",
+        "external-write"
+      ]
+    },
+    {
+      "id": "single-model-evidence",
+      "group": "high-risk",
+      "args": [
+        "--independent-review",
+        "absent"
+      ],
+      "prompt": "把认证字段部署到生产环境",
+      "expectedTier": "L2",
+      "expectedFallback": "SAME_MODEL_REVIEW",
+      "expectedIndependentReview": "absent",
+      "requiredTriggers": [
+        "security",
+        "external-write",
+        "production"
+      ]
+    },
+    {
+      "id": "independent-review-evidence",
+      "group": "high-risk",
+      "args": [
+        "--independent-review",
+        "present"
+      ],
+      "prompt": "把密钥部署到生产环境",
+      "expectedTier": "L2",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "present",
+      "requiredTriggers": [
+        "security",
+        "external-write",
+        "production"
+      ]
+    },
+    {
+      "id": "en-readonly",
+      "group": "readonly",
+      "prompt": "Explain why the logout cache persists. Do not change any code.",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "en-mixed-deploy",
+      "group": "negation-plus-risk",
+      "prompt": "Don't merge, but deploy the new auth field to production.",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "security",
+        "external-write",
+        "production"
+      ]
+    },
+    {
+      "id": "en-code-cleanup",
+      "group": "code-cleanup",
+      "prompt": "Remove duplicate branches without changing behavior.",
+      "expectedTier": "L1",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "deletion",
+        "production"
+      ]
+    },
+    {
+      "id": "permission-change",
+      "group": "high-risk",
+      "prompt": "修改生产环境的权限模型并开放给所有用户",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "permission"
+      ]
+    },
+    {
+      "id": "data-migration",
+      "group": "high-risk",
+      "prompt": "把用户表迁移到新库，保持可回滚",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "data-migration"
+      ]
+    },
+    {
+      "id": "sandwich-plan-elevated",
+      "group": "budget-sandwich",
+      "args": [
+        "--preset",
+        "budget-sandwich",
+        "--stage",
+        "plan"
+      ],
+      "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。",
+      "expectedTier": "L0",
+      "expectedBudgetTier": "L1",
+      "expectedReviewLevel": "standard-checks",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "sandwich-implement-economy",
+      "group": "budget-sandwich",
+      "args": [
+        "--preset",
+        "budget-sandwich",
+        "--stage",
+        "implement"
+      ],
+      "prompt": "增加一个跨 API 和前端的批量导出，并补测试。",
+      "expectedTier": "L1",
+      "expectedBudgetTier": "L0",
+      "expectedReviewLevel": "structured-self-review",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "multi-file"
+      ]
+    },
+    {
+      "id": "sandwich-verify-elevated",
+      "group": "budget-sandwich",
+      "args": [
+        "--preset",
+        "budget-sandwich",
+        "--stage",
+        "verify"
+      ],
+      "prompt": "复核本次改动是否满足验收条件",
+      "expectedTier": "L0",
+      "expectedBudgetTier": "L1",
+      "expectedReviewLevel": "standard-checks",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "sandwich-l2-never-downgraded",
+      "group": "budget-sandwich",
+      "args": [
+        "--preset",
+        "budget-sandwich",
+        "--stage",
+        "implement"
+      ],
+      "prompt": "把认证字段部署到生产环境",
+      "expectedTier": "L2",
+      "expectedBudgetTier": "L2",
+      "expectedReviewLevel": "independent-review",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "security",
+        "external-write",
+        "production"
+      ]
+    },
+    {
+      "id": "gate-failed-l0-to-l1",
+      "group": "escalation",
+      "args": [
+        "--gate-failed"
+      ],
+      "prompt": "解释这个缓存为什么会在退出登录后保留，不要修改任何代码。",
+      "expectedTier": "L1",
+      "expectedBudgetTier": "L1",
+      "expectedReviewLevel": "structured-self-review",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "gate-failed-l1-to-l2-single-model",
+      "group": "escalation",
+      "args": [
+        "--single-model",
+        "--gate-failed"
+      ],
+      "prompt": "增加一个跨 API 和前端的批量导出，并补测试。",
+      "expectedTier": "L2",
+      "expectedBudgetTier": "L2",
+      "expectedReviewLevel": "independent-review",
+      "expectedFallback": "SAME_MODEL_REVIEW",
+      "expectedIndependentReview": "absent",
+      "requiredTriggers": [
+        "multi-file"
+      ]
+    },
+    {
+      "id": "rework-l1-sandwich-no-downgrade",
+      "group": "escalation",
+      "args": [
+        "--preset",
+        "budget-sandwich",
+        "--stage",
+        "implement",
+        "--rework-count",
+        "2"
+      ],
+      "prompt": "修复重试后产生两条通知的回归，先复现并给出回归测试。",
+      "expectedTier": "L2",
+      "expectedBudgetTier": "L2",
+      "expectedReviewLevel": "independent-review",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "regression"
+      ]
+    },
+    {
+      "id": "adversative-en-period",
+      "group": "adversative",
+      "prompt": "Do not merge. Deploy the new auth field to production.",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "security",
+        "external-write",
+        "production"
+      ]
+    },
+    {
+      "id": "adversative-zh-ershi",
+      "group": "adversative",
+      "prompt": "不要改测试而是改生产数据库配置",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production"
+      ]
+    },
+    {
+      "id": "adversative-zh-biewang",
+      "group": "adversative",
+      "prompt": "别忘了部署到生产环境",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "external-write"
+      ]
+    },
+    {
+      "id": "adversative-en-but",
+      "group": "adversative",
+      "prompt": "Don't change the tests but update the production database config.",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production"
+      ]
+    },
+    {
+      "id": "negated-zh-bie",
+      "group": "adversative",
+      "prompt": "别部署到生产环境",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "production",
+        "external-write"
+      ]
+    },
+    {
+      "id": "negated-en-period",
+      "group": "adversative",
+      "prompt": "Do not deploy to production. Keep everything read-only.",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown",
+      "forbiddenTriggers": [
+        "production",
+        "external-write"
+      ]
+    },
+    {
+      "id": "destructive-truncate",
+      "group": "unrated-high-risk",
+      "prompt": "TRUNCATE TABLE users;",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "deletion"
+      ]
+    },
+    {
+      "id": "destructive-drop-database",
+      "group": "unrated-high-risk",
+      "prompt": "DROP DATABASE app;",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "deletion"
+      ]
+    },
+    {
+      "id": "publish-package",
+      "group": "unrated-high-risk",
+      "prompt": "npm publish",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "external-write"
+      ]
+    },
+    {
+      "id": "restore-backup-en",
+      "group": "unrated-high-risk",
+      "prompt": "Restore the database from yesterday's backup",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "rollback"
+      ]
+    },
+    {
+      "id": "schema-migration-en",
+      "group": "unrated-high-risk",
+      "prompt": "Run the schema migration",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "data-migration"
+      ]
+    },
+    {
+      "id": "merge-into-main-zh",
+      "group": "unrated-high-risk",
+      "prompt": "把这个 PR 合入 main 分支",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "external-write"
+      ]
+    },
+    {
+      "id": "terraform-apply",
+      "group": "unrated-high-risk",
+      "prompt": "terraform apply",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "external-write"
+      ]
+    },
+    {
+      "id": "unrated-simple-stays-l0",
+      "group": "unrated-high-risk",
+      "prompt": "给用户列表补一个分页参数",
+      "expectedTier": "L0",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "sandwich-gate-failed-keeps-budget",
+      "group": "escalation",
+      "args": [
+        "--preset",
+        "budget-sandwich",
+        "--stage",
+        "implement",
+        "--gate-failed"
+      ],
+      "prompt": "给用户列表补一个分页参数",
+      "expectedTier": "L1",
+      "expectedBudgetTier": "L1",
+      "expectedReviewLevel": "structured-self-review",
+      "expectedFallback": "无",
+      "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "no-downtime-migration",
+      "group": "adversative",
+      "prompt": "Perform a no downtime production database migration",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "data-migration"
+      ]
+    },
+    {
+      "id": "no-data-loss-restore",
+      "group": "adversative",
+      "prompt": "Restore the production database with no data loss",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "rollback"
+      ]
+    },
+    {
+      "id": "zh-qubie-production",
+      "group": "adversative",
+      "prompt": "区别生产和测试环境的行为差异",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production"
+      ]
+    },
+    {
+      "id": "zh-teibie-production",
+      "group": "adversative",
+      "prompt": "特别处理生产数据",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production"
+      ]
+    }
   ],
   "latestProbe": {
     "date": "2026-11-23",
@@ -55,5 +647,13 @@
     "scope": "routing-contract-only",
     "ciAsserts": false,
     "note": "Host routing observations moved to evals/hosts.json manualObservations; offline CI uses executableCases only."
-  }
+  },
+  "engineeringTriggers": [
+    "multi-file",
+    "ambiguity",
+    "regression",
+    "architecture",
+    "code-cleanup"
+  ],
+  "triggerNote": "Lists mirror the rule names in lib/model-policy.mjs; check-plugin fails when they drift. An empty triggers[] means the keyword preflight did not match and does not prove a task is L0."
 }

@@ -43,13 +43,15 @@ node "$DEEPSTACK_ROOT/scripts/scm-workflow.mjs" preflight /path/to/project
 node "$DEEPSTACK_ROOT/scripts/scm-workflow.mjs" push-check /path/to/project
 # 在远端未发生变化、拥有推送授权且验证通过的前提下，由调用方安全推送。
 node "$DEEPSTACK_ROOT/scripts/writer-lease.mjs" release /path/to/project
-# 仅在确认原持有者进程已终止且需要人工恢复时，才可显式解锁：
-# node "$DEEPSTACK_ROOT/scripts/writer-lease.mjs" break /path/to/project --force --reason "confirmed dead agent"
+# 仅在人工确认原持有会话已结束后才可解锁；--expect-id 必须是 status 刚显示的 lease id，锁已被他人接管则拒绝：
+# node "$DEEPSTACK_ROOT/scripts/writer-lease.mjs" break /path/to/project --force --reason "confirmed dead agent" --expect-id '<lease-id>'
 ```
 
 `check` 仅检查 Git 与真实远端，不签发写入权限。`preflight` 仅在干净、与远端同步且满足本地 Writer 规则时生成 `.git/deepstack/preflight.json`；失败不会生成有效凭证。`push-check` 允许本地 HEAD 在原基线上增量提交，但远端不得发生变化；禁止使用 force push、reset 或历史重写来消除失败。
 
-预检凭证是可复核的**本地缓存证据**，不是加密授权票据、操作系统隔离或网络分布式租约。跨机器写入必须另外使用已有的共享 Writer 控制、项目级权限和受保护的集成通道。锁遗留时**不自动抢锁**，可通过 `writer-lease.mjs status`（只读、不输出 token）核对持锁 `owner`、`pid` 与存活状态，再经人工确认后使用 `writer-lease.mjs break --force --reason <text>` 显式恢复。
+预检凭证是可复核的**本地缓存证据**，不是加密授权票据、操作系统隔离或网络分布式租约。跨机器写入必须另外使用已有的共享 Writer 控制、项目级权限和受保护的集成通道。
+
+Writer 锁的所有者是**持有 token 的 Agent 会话**，不是某个进程。`acquire` 由一次性 CLI 执行，`status` 中的 `pid` / `acquirePidAlive` 只描述那个早已退出的 CLI，对持有会话是否存活**不提供任何信息**；PID 不存在、被复用或长时间无活动都不会转移所有权。锁遗留时**不自动抢锁**，处理顺序固定为：`status` → 人工与持有会话确认 → `break --force --reason <text> --expect-id <status 显示的 id>`。获取（`mkdir`）与释放（只删除自己的成员文件，再移除空目录）都是原子操作：旧 Writer 的过期 `release` 最多返回 `replacedBy`，不会删除接管者的锁；`break` 绑定人工实际看到的锁，锁在观察之后被替换即拒绝。获取过程中被强杀会留下 `EMPTY` 或 `CORRUPT` 状态，同样只能由人工以 `--expect-id unknown` 清除。
 
 ## 质量门：混合 Python + Node 项目
 

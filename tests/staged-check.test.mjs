@@ -100,3 +100,32 @@ test('passing test which modifies source cannot be used as PASS evidence', (t) =
   assert.equal(data.checkStatus, 'PASS');
   assert.ok(data.reasons.includes('postcheck-incomplete'));
 });
+
+test('hidden index flags and pathspec-limited commits are handled explicitly', (t) => {
+  const repo = fixture(t);
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true }); fs.writeFileSync(path.join(repo, rel), text); };
+  write('src/a.mjs', 'export const a = 1;\n');
+  write('src/b.mjs', 'export const b = 1;\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'base');
+  write('src/a.mjs', 'export const a = 2;\n');
+  git(repo, 'add', 'src/a.mjs');
+  write('src/b.mjs', 'export const b = 2;\n');
+  assert.equal(inspectStagedSnapshot(repo).status, 'FAIL');
+  assert.ok(inspectStagedSnapshot(repo).reasons.includes('unstaged-changes'));
+  // A pathspec-limited commit only claims the staged paths.
+  const limited = inspectStagedSnapshot(repo, { pathspecLimited: true });
+  assert.equal(limited.status, 'PASS', JSON.stringify(limited));
+  assert.ok(limited.warnings.includes('unstaged-changes-outside-commit'));
+  // skip-worktree hides worktree edits from every diff: refuse instead of certifying the wrong bytes.
+  git(repo, 'update-index', '--skip-worktree', 'src/a.mjs');
+  write('src/a.mjs', 'export const a = 3;\n');
+  const hidden = inspectStagedSnapshot(repo, { pathspecLimited: true });
+  assert.equal(hidden.status, 'FAIL', JSON.stringify(hidden));
+  assert.ok(hidden.reasons.includes('index-flags-present'));
+  // assume-unchanged is refused for the same reason.
+  git(repo, 'update-index', '--no-skip-worktree', 'src/a.mjs');
+  git(repo, 'update-index', '--assume-unchanged', 'src/a.mjs');
+  const assumed = inspectStagedSnapshot(repo, { pathspecLimited: true });
+  assert.ok(assumed.reasons.includes('index-flags-present'), JSON.stringify(assumed));
+});

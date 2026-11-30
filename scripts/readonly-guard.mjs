@@ -30,7 +30,7 @@ if (baselineRelative === "" || (!baselineRelative.startsWith("..") && !path.isAb
 }
 
 function git(args) {
-  const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", shell: false, timeout: 20_000 });
   if (result.error) fail(`git unavailable: ${result.error.message}`);
   if (result.status !== 0) fail((result.stderr || "git command failed").trim());
   return result.stdout;
@@ -45,8 +45,7 @@ function trackedFiles() {
     .filter(Boolean);
 }
 
-function hashFile(relativePath) {
-  const absolutePath = path.join(root, relativePath);
+function hashFile(absolutePath) {
   let stat;
   try {
     stat = fs.lstatSync(absolutePath);
@@ -76,15 +75,50 @@ function hashFile(relativePath) {
   return { kind: "file", sha256: hash.digest("hex"), size: stat.size, mode: stat.mode & 0o777 };
 }
 
+// `git status` ignores .git/config, hook bodies and the exclude file, so a guard limited to tracked
+// files cannot see a hook swapped mid-probe. Ignored project paths stay explicitly out of scope.
+function internalFiles() {
+  const worktreeDir = canonicalPath(git(["rev-parse", "--absolute-git-dir"]).trim());
+  const commonDir = canonicalPath(git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+  const files = {};
+  const add = (dir, prefix, relativePath) => {
+    try {
+      files[`${prefix}/${relativePath}`] = hashFile(path.join(dir, relativePath));
+    } catch (error) {
+      files[`${prefix}/${relativePath}`] = { kind: "unreadable", error: error.code || error.message };
+    }
+  };
+  const collect = (dir, prefix) => {
+    add(dir, prefix, "config");
+    add(dir, prefix, "info/exclude");
+    const hooksDir = path.join(dir, "hooks");
+    if (fs.existsSync(hooksDir)) {
+      // Keys are diagnostic identifiers, not filesystem paths: keep them POSIX-style on every OS.
+      for (const name of fs.readdirSync(hooksDir).sort()) add(dir, prefix, `hooks/${name}`);
+    }
+  };
+  collect(worktreeDir, ".git");
+  // Linked worktrees keep hooks/config in the common dir: a guard limited to the worktree git dir
+  // cannot see a hook swapped mid-probe.
+  if (commonDir !== worktreeDir) collect(commonDir, ".git-common");
+  return files;
+}
+
 function capture() {
   const files = {};
-  for (const relativePath of trackedFiles()) files[relativePath] = hashFile(relativePath);
+  for (const relativePath of trackedFiles()) files[relativePath] = hashFile(path.join(root, relativePath));
   return {
-    version: 1,
+    version: 2,
     repo: root,
     head: git(["rev-parse", "HEAD"]).trim(),
     status: git(["status", "--porcelain=v1", "-z"]),
     files,
+    internal: internalFiles(),
+    scope: {
+      tracked: "ls-files -co --exclude-standard plus porcelain status",
+      internal: [".git/config", ".git/info/exclude", ".git/hooks/*"],
+      excluded: "ignored (gitignore/info-exclude) project paths are not scanned; this is not a host sandbox",
+    },
   };
 }
 
@@ -103,7 +137,7 @@ if (command === "snapshot") {
 }
 
 const baseline = readBaseline();
-if (baseline.version !== 1 || baseline.repo !== root || !baseline.files) {
+if (baseline.version !== 2 || baseline.repo !== root || !baseline.files || !baseline.internal) {
   fail("baseline does not match this Git root or is unsupported");
 }
 
@@ -112,6 +146,11 @@ const changed = new Set();
 const paths = new Set([...Object.keys(baseline.files), ...Object.keys(current.files)]);
 for (const relativePath of paths) {
   if (JSON.stringify(baseline.files[relativePath]) !== JSON.stringify(current.files[relativePath])) {
+    changed.add(relativePath);
+  }
+}
+for (const relativePath of new Set([...Object.keys(baseline.internal), ...Object.keys(current.internal)])) {
+  if (JSON.stringify(baseline.internal[relativePath]) !== JSON.stringify(current.internal[relativePath])) {
     changed.add(relativePath);
   }
 }

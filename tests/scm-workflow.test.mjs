@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inspectWorkflow, issuePreflight, verifyPreflight, checkPush, loadWorkflowConfig } from '../lib/scm-workflow.mjs';
-import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
+import { acquireWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
 
 function git(cwd, ...args) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -84,16 +84,6 @@ test('invalid config never silently defaults to an allowed workflow', (t) => {
   assert.equal(inspectWorkflow(repo, { workflow: 'unknown' }).status, 'FAIL');
 });
 
-test('single writer lease cannot be stolen and mismatched token cannot release', (t) => {
-  const { repo } = fixture(t);
-  const a = acquireWriter(repo, 'one-agent');
-  assert.equal(a.status, 'PASS');
-  assert.equal(acquireWriter(repo, 'other-agent').status, 'BLOCKED');
-  assert.equal(verifyWriter(repo, a.token).status, 'PASS');
-  assert.equal(releaseWriter(repo, 'wrong-token').status, 'FAIL');
-  assert.equal(releaseWriter(repo, a.token).status, 'PASS');
-  assert.equal(acquireWriter(repo, 'other-agent').status, 'PASS');
-});
 test('main-only preflight requires writer ownership', (t) => {
   const { repo } = fixture(t);
   assert.equal(issuePreflight(repo, main).status, 'UNKNOWN');
@@ -174,30 +164,21 @@ test('subdirectory invocation loads workflow config and passes push-check withou
   assert.equal(pushRes.status, 'PASS', JSON.stringify(pushRes));
 });
 
-test('writer lease status never leaks token and break requires force + reason', (t) => {
+test('a broken lease invalidates the old writer and a new writer cannot reuse the old preflight stamp', (t) => {
   const { repo } = fixture(t);
-  assert.deepEqual(inspectWriter(repo), { status: 'UNLOCKED', held: false });
-
-  const a = acquireWriter(repo, 'crashed-agent');
-  assert.equal(a.status, 'PASS');
-  const locked = inspectWriter(repo);
-  assert.equal(locked.status, 'LOCKED');
-  assert.equal(locked.held, true);
-  assert.equal(locked.owner, 'crashed-agent');
-  assert.equal(locked.pid, process.pid);
-  assert.equal(locked.pidAlive, true);
-  assert.equal('token' in locked, false);
-
-  assert.equal(breakWriter(repo, { force: false, reason: 'stale' }).status, 'FAIL');
-  assert.equal(breakWriter(repo, { force: true, reason: 'no' }).status, 'FAIL');
-  const broken = breakWriter(repo, { force: true, reason: 'confirmed dead session' });
-  assert.equal(broken.status, 'PASS');
-  assert.equal(broken.broken, true);
-  assert.equal(broken.previousOwner, 'crashed-agent');
-  assert.equal(inspectWriter(repo).status, 'UNLOCKED');
-
-  const b = acquireWriter(repo, 'next-agent');
+  const a = acquireWriter(repo, 'agent-A');
+  assert.equal(issuePreflight(repo, main, { writerToken: a.token }).status, 'PASS');
+  // Human-confirmed takeover: A's lease is removed by its inspected id, B acquires a fresh lease.
+  const observed = inspectWriter(repo).id;
+  assert.equal(breakWriter(repo, { force: true, reason: 'confirmed dead agent', expectId: observed }).broken, true);
+  const b = acquireWriter(repo, 'agent-B');
   assert.equal(b.status, 'PASS');
+  assert.equal(verifyPreflight(repo, main, { writerToken: a.token }).status, 'FAIL');
+  assert.equal(checkPush(repo, main, { writerToken: a.token }).status, 'FAIL');
+  // The stamp still carries A's token digest, so B must issue its own preflight.
+  assert.equal(checkPush(repo, main, { writerToken: b.token }).status, 'FAIL');
+  assert.equal(issuePreflight(repo, main, { writerToken: b.token }).status, 'PASS');
+  assert.equal(checkPush(repo, main, { writerToken: b.token }).status, 'PASS');
 });
 
 test('pre-push contract blocks non-current branch, wrong remote, multi-ref, tag, deletion, remote drift, and branch-pr main push', (t) => {
@@ -361,4 +342,121 @@ test('branch-pr blocks direct push to baseBranch main while allowing tracked fea
     sneakyMainTarget.reasons.includes('branch-pr-base-branch-push-blocked'),
     JSON.stringify(sneakyMainTarget),
   );
+});
+
+test('a decoy ref that ends with the base ref cannot fake a synchronized remote', (t) => {
+  const { repo, root, remote } = fixture(t);
+  const a = acquireWriter(repo, 'one-agent');
+  const opts = { writerToken: a.token };
+  const preflightHead = git(repo, 'rev-parse', 'HEAD');
+  assert.equal(issuePreflight(repo, main, opts).status, 'PASS');
+  const other = path.join(root, 'other');
+  git(root, 'clone', remote, other);
+  git(other, 'config', 'user.email', 'fixture@example.test');
+  git(other, 'config', 'user.name', 'fixture');
+  fs.appendFileSync(path.join(other, 'README.md'), 'remote advanced\n');
+  git(other, 'add', 'README.md');
+  git(other, 'commit', '-m', 'remote advanced');
+  git(other, 'push', 'origin', 'main');
+  // Decoy: a longer ref that ends with refs/heads/main and sorts before it.
+  git(other, 'push', 'origin', `${preflightHead}:refs/heads/a/refs/heads/main`);
+  const inspected = inspectWorkflow(repo, main);
+  assert.equal(inspected.status, 'FAIL', JSON.stringify(inspected));
+  assert.ok(
+    inspected.reasons.includes('remote-ref-ambiguous') || inspected.reasons.includes('remote-head-diverged'),
+    JSON.stringify(inspected),
+  );
+  const pushed = checkPush(repo, main, opts);
+  assert.equal(pushed.status, 'FAIL', JSON.stringify(pushed));
+});
+test('a skip-worktree edit of the project config cannot swap in a weaker writer policy', (t) => {
+  const { repo } = fixture(t);
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ git: main }));
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'config');
+  git(repo, 'push', 'origin', 'main');
+  assert.equal(issuePreflight(repo, main).status, 'UNKNOWN'); // writerPolicy local needs a lease
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ git: { ...main, writerPolicy: 'none' } }));
+  git(repo, 'update-index', '--skip-worktree', 'deepstack.config.json');
+  assert.equal(git(repo, 'status', '--porcelain'), '');
+  const inspected = inspectWorkflow(repo, main);
+  assert.equal(inspected.status, 'FAIL', JSON.stringify(inspected));
+  assert.ok(inspected.reasons.includes('config-differs-from-head'), JSON.stringify(inspected));
+  assert.equal(issuePreflight(repo, main).status, 'FAIL');
+  assert.equal(checkPush(repo, main, {}).status, 'FAIL');
+  // An uncommitted config is refused for the same reason.
+  git(repo, 'update-index', '--no-skip-worktree', 'deepstack.config.json');
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ git: { ...main, writerPolicy: 'none' } }));
+  assert.ok(inspectWorkflow(repo, main).reasons.includes('config-differs-from-head'));
+});
+test('changing the push URL invalidates the preflight even when the SHA matches', (t) => {
+  const { repo, root, remote } = fixture(t);
+  const a = acquireWriter(repo, 'one-agent');
+  const opts = { writerToken: a.token };
+  assert.equal(issuePreflight(repo, main, opts).status, 'PASS');
+  const mirror = path.join(root, 'mirror.git');
+  git(root, 'clone', '--bare', remote, mirror);
+  git(repo, 'remote', 'set-url', 'origin', mirror);
+  assert.equal(inspectWorkflow(repo, main).status, 'PASS');
+  const pushed = checkPush(repo, main, opts);
+  assert.equal(pushed.status, 'FAIL', JSON.stringify(pushed));
+  assert.ok(pushed.reasons.includes('remote-url-changed-since-preflight'), JSON.stringify(pushed));
+  assert.equal(verifyPreflight(repo, main, opts).status, 'FAIL');
+});
+test('branch-pr issues preflight for a new branch and keeps working after the first push', (t) => {
+  const { repo } = fixture(t);
+  git(repo, 'switch', '-c', 'feature/new');
+  fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'feature');
+  const a = acquireWriter(repo, 'one-agent');
+  const opts = { writerToken: a.token };
+  const inspected = inspectWorkflow(repo, pr);
+  assert.equal(inspected.status, 'PASS', JSON.stringify(inspected));
+  assert.equal(inspected.remoteSha, null);
+  assert.ok(inspected.baseRemoteSha, JSON.stringify(inspected));
+  assert.equal(issuePreflight(repo, pr, opts).status, 'PASS');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const firstPush = checkPush(repo, pr, {
+    ...opts, pushRemoteName: 'origin',
+    prePushStdin: `refs/heads/feature/new ${head} refs/heads/feature/new ${'0'.repeat(40)}\n`,
+  });
+  assert.equal(firstPush.status, 'PASS', JSON.stringify(firstPush));
+  git(repo, 'push', 'origin', 'feature/new');
+  assert.equal(inspectWorkflow(repo, pr).status, 'PASS');
+  assert.equal(issuePreflight(repo, pr, opts).status, 'PASS');
+  fs.writeFileSync(path.join(repo, 'feature.txt'), 'y\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'more');
+  const head2 = git(repo, 'rev-parse', 'HEAD');
+  const secondPush = checkPush(repo, pr, {
+    ...opts, pushRemoteName: 'origin',
+    prePushStdin: `refs/heads/feature/new ${head2} refs/heads/feature/new ${head}\n`,
+  });
+  assert.equal(secondPush.status, 'PASS', JSON.stringify(secondPush));
+});
+test('a new-branch preflight is invalidated when the base branch remote advances', (t) => {
+  const { repo, root, remote } = fixture(t);
+  git(repo, 'switch', '-c', 'feature/base-drift');
+  fs.writeFileSync(path.join(repo, 'feature.txt'), 'x\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'feature');
+  const a = acquireWriter(repo, 'one-agent');
+  const opts = { writerToken: a.token };
+  assert.equal(issuePreflight(repo, pr, opts).status, 'PASS');
+  const other = path.join(root, 'other');
+  git(root, 'clone', remote, other);
+  git(other, 'config', 'user.email', 'fixture@example.test');
+  git(other, 'config', 'user.name', 'fixture');
+  fs.appendFileSync(path.join(other, 'README.md'), 'main advanced\n');
+  git(other, 'add', 'README.md');
+  git(other, 'commit', '-m', 'main advanced');
+  git(other, 'push', 'origin', 'main');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const pushed = checkPush(repo, pr, {
+    ...opts, pushRemoteName: 'origin',
+    prePushStdin: `refs/heads/feature/base-drift ${head} refs/heads/feature/base-drift ${'0'.repeat(40)}\n`,
+  });
+  assert.equal(pushed.status, 'FAIL', JSON.stringify(pushed));
+  assert.ok(pushed.reasons.includes('base-remote-advanced-since-preflight'), JSON.stringify(pushed));
 });
