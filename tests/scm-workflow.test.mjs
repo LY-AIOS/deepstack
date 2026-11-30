@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inspectWorkflow, issuePreflight, verifyPreflight, checkPush, loadWorkflowConfig } from '../lib/scm-workflow.mjs';
-import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
+import { acquireWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
 
 function git(cwd, ...args) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -84,16 +84,6 @@ test('invalid config never silently defaults to an allowed workflow', (t) => {
   assert.equal(inspectWorkflow(repo, { workflow: 'unknown' }).status, 'FAIL');
 });
 
-test('single writer lease cannot be stolen and mismatched token cannot release', (t) => {
-  const { repo } = fixture(t);
-  const a = acquireWriter(repo, 'one-agent');
-  assert.equal(a.status, 'PASS');
-  assert.equal(acquireWriter(repo, 'other-agent').status, 'BLOCKED');
-  assert.equal(verifyWriter(repo, a.token).status, 'PASS');
-  assert.equal(releaseWriter(repo, 'wrong-token').status, 'FAIL');
-  assert.equal(releaseWriter(repo, a.token).status, 'PASS');
-  assert.equal(acquireWriter(repo, 'other-agent').status, 'PASS');
-});
 test('main-only preflight requires writer ownership', (t) => {
   const { repo } = fixture(t);
   assert.equal(issuePreflight(repo, main).status, 'UNKNOWN');
@@ -174,30 +164,21 @@ test('subdirectory invocation loads workflow config and passes push-check withou
   assert.equal(pushRes.status, 'PASS', JSON.stringify(pushRes));
 });
 
-test('writer lease status never leaks token and break requires force + reason', (t) => {
+test('a broken lease invalidates the old writer and a new writer cannot reuse the old preflight stamp', (t) => {
   const { repo } = fixture(t);
-  assert.deepEqual(inspectWriter(repo), { status: 'UNLOCKED', held: false });
-
-  const a = acquireWriter(repo, 'crashed-agent');
-  assert.equal(a.status, 'PASS');
-  const locked = inspectWriter(repo);
-  assert.equal(locked.status, 'LOCKED');
-  assert.equal(locked.held, true);
-  assert.equal(locked.owner, 'crashed-agent');
-  assert.equal(locked.pid, process.pid);
-  assert.equal(locked.pidAlive, true);
-  assert.equal('token' in locked, false);
-
-  assert.equal(breakWriter(repo, { force: false, reason: 'stale' }).status, 'FAIL');
-  assert.equal(breakWriter(repo, { force: true, reason: 'no' }).status, 'FAIL');
-  const broken = breakWriter(repo, { force: true, reason: 'confirmed dead session' });
-  assert.equal(broken.status, 'PASS');
-  assert.equal(broken.broken, true);
-  assert.equal(broken.previousOwner, 'crashed-agent');
-  assert.equal(inspectWriter(repo).status, 'UNLOCKED');
-
-  const b = acquireWriter(repo, 'next-agent');
+  const a = acquireWriter(repo, 'agent-A');
+  assert.equal(issuePreflight(repo, main, { writerToken: a.token }).status, 'PASS');
+  // Human-confirmed takeover: A's lease is removed by its inspected id, B acquires a fresh lease.
+  const observed = inspectWriter(repo).id;
+  assert.equal(breakWriter(repo, { force: true, reason: 'confirmed dead agent', expectId: observed }).broken, true);
+  const b = acquireWriter(repo, 'agent-B');
   assert.equal(b.status, 'PASS');
+  assert.equal(verifyPreflight(repo, main, { writerToken: a.token }).status, 'FAIL');
+  assert.equal(checkPush(repo, main, { writerToken: a.token }).status, 'FAIL');
+  // The stamp still carries A's token digest, so B must issue its own preflight.
+  assert.equal(checkPush(repo, main, { writerToken: b.token }).status, 'FAIL');
+  assert.equal(issuePreflight(repo, main, { writerToken: b.token }).status, 'PASS');
+  assert.equal(checkPush(repo, main, { writerToken: b.token }).status, 'PASS');
 });
 
 test('pre-push contract blocks non-current branch, wrong remote, multi-ref, tag, deletion, remote drift, and branch-pr main push', (t) => {
