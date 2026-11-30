@@ -182,8 +182,34 @@ if (event === 'stop-gate') {
     console.error(`deepstack pre-commit: not a git repository (${effectiveCwd})`);
     process.exit(1);
   }
-  const args = ['inspect', repoRoot, ...(compact ? ['--compact'] : [])];
-  runSubScript('scripts/staged-check.mjs', args);
+  // `git commit -o/-i/-a` runs the hook against a temporary index: worktree changes outside the
+  // committed paths are not part of the claim and must not block the commit.
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.GIT_INDEX_FILE;
+  const indexProbe = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--git-path', 'index'], {
+    encoding: 'utf8', shell: false, env: cleanEnv,
+  });
+  const canonical = (target) => { try { return fs.realpathSync(target); } catch { return target; } };
+  const defaultIndex = indexProbe.status === 0 ? canonical(path.resolve(repoRoot, indexProbe.stdout.trim())) : null;
+  const envIndex = process.env.GIT_INDEX_FILE ? canonical(path.resolve(effectiveCwd, process.env.GIT_INDEX_FILE)) : null;
+  const pathspecLimited = Boolean(envIndex && defaultIndex && envIndex !== defaultIndex);
+  const args = ['inspect', repoRoot, ...(pathspecLimited ? ['--pathspec-limited'] : []), ...(compact ? ['--compact'] : [])];
+  const scriptPath = path.join(deepstackRoot, 'scripts/staged-check.mjs');
+  if (!fs.existsSync(scriptPath)) {
+    console.error(`deepstack ${event}: missing scripts/staged-check.mjs under ${deepstackRoot}`);
+    process.exit(1);
+  }
+  const child = spawnSync(process.execPath, [scriptPath, ...args], {
+    cwd: deepstackRoot, encoding: 'utf8', shell: false,
+  });
+  if (child.stdout) process.stdout.write(child.stdout);
+  if (child.stderr) process.stderr.write(child.stderr);
+  if (child.status === 0) process.exit(0);
+  let payload = null;
+  try { payload = JSON.parse(child.stdout); } catch { /* not JSON */ }
+  // Nothing staged means a message-only amend or an explicit empty commit: there is nothing to verify.
+  if (Array.isArray(payload?.reasons) && payload.reasons.includes('no-staged-changes')) process.exit(0);
+  process.exit(child.status ?? 1);
 } else if (event === 'pre-push') {
   const repoRoot = gitRoot(effectiveCwd);
   if (!repoRoot) {

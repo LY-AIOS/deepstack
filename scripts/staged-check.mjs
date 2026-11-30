@@ -8,18 +8,19 @@ import { compactStagedCheck } from '../lib/compact-output.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
-const [command, repoInput, ...args] = rawArgs.filter((arg) => arg !== '--compact');
+const pathspecLimited = rawArgs.includes('--pathspec-limited');
+const [command, repoInput, ...args] = rawArgs.filter((arg) => !['--compact', '--pathspec-limited'].includes(arg));
 
 function output(result, checkPayload = null) {
   console.log(JSON.stringify(compact ? compactStagedCheck(result, checkPayload) : result));
   if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
 }
 if (!repoInput || !['inspect', 'run'].includes(command)) {
-  console.error('Usage: node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...] [--compact]');
+  console.error('Usage: node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...] [--pathspec-limited] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoInput);
-const before = inspectStagedSnapshot(repo);
+const before = inspectStagedSnapshot(repo, { pathspecLimited });
 if (command === 'inspect' || before.status !== 'PASS') {
   output(before); // no execution when index cannot be matched
 } else {
@@ -33,7 +34,7 @@ if (command === 'inspect' || before.status !== 'PASS') {
   );
   let check;
   try { check = JSON.parse(child.stdout); } catch { check = { status: 'UNKNOWN', reason: 'invalid-quality-gate-response' }; }
-  const after = inspectStagedSnapshot(repo);
+  const after = inspectStagedSnapshot(repo, { pathspecLimited });
   const integrity = compareStagedSnapshots(before, after);
   let status = integrity.status !== 'PASS' ? 'FAIL' : check.status === 'PASS' && child.status === 0 ? 'PASS'
     : ['FAIL', 'TIMEOUT', 'REJECTED'].includes(check.status) ? 'FAIL' : 'UNKNOWN';
