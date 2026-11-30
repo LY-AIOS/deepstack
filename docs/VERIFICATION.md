@@ -18,7 +18,7 @@ node scripts/verify.mjs
 6. `evals/verification-suite.json` — 宿主 fixture 判定
 7. `scripts/host-acceptance.mjs probe-live` — 未配置为 `BLOCKED_NOT_CONFIGURED`（非失败），配置损坏为失败
 8. `evals/verification-suite.json` 质量门安全执行 fixture
-9. `scripts/readonly-guard.mjs` — 一次性 git 仓库快照/复核（含 `.git/config`、hooks、exclude）
+9. `scripts/readonly-guard.mjs` — 一次性 git 仓库快照/复核（含 worktree git dir 与 common git dir 的 `config`、`info/exclude`、`hooks/*`）
 10. `scripts/goal-state.mjs` — 回退检查点 init/validate/update 与具体拒绝原因
 
 输出为 JSON 摘要：`ran` / `passed` / `failed` / `limitations` / 每项 `results`。
@@ -50,6 +50,8 @@ node scripts/quality-gate.mjs run <repo> --manifest <file> --mode <readonly|writ
 - 状态：`PASS` / `FAIL` / `NOT_CONFIGURED` / `SKIPPED` / `TIMEOUT` / `REJECTED`。
 
 manifest 与 fixture 位于 `fixtures/quality-gate/`；行为期望在 `evals/verification-suite.json`。
+
+> 信任边界：Git 的 clean/textconv filter 可以执行仓库配置的任意命令，`git status`/`hash-object` 都会触发。DeepStack 的 PreToolUse 保护 `.git/` 与 `.gitattributes`、并在校验策略/清单路径前拒绝带 `filter` 属性的文件；但一个**本来就有恶意 filter 配置的仓库**不在 agent 威胁模型内——与"质量门执行项目已提交命令"同一信任前提。
 
 ## 风险预检
 

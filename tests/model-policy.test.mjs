@@ -172,3 +172,19 @@ test('a fresh demand after a negation still counts; unknown options exit 2', () 
   assert.equal(escalated.riskTier, 'L1');
   assert.equal(escalated.reasoningBudget.suggestedTier, 'L1');
 });
+
+test('modifiers such as "no downtime" or 区别/特别 do not negate the action', () => {
+  for (const [prompt, triggers] of [
+    ['Perform a no downtime production database migration', ['production', 'data-migration']],
+    ['Restore the production database with no data loss', ['production', 'rollback']],
+    ['区别生产和测试环境的行为差异', ['production']],
+    ['特别处理生产数据', ['production']],
+  ]) {
+    const out = JSON.parse(runPolicy([prompt]).stdout);
+    assert.equal(out.riskTier, 'L2', prompt);
+    for (const trigger of triggers) assert.ok(out.triggers.includes(trigger), `${prompt} -> ${trigger}`);
+  }
+  // Real imperatives with 别 still negate.
+  assert.equal(JSON.parse(runPolicy(['别部署到生产环境']).stdout).riskTier, 'L0');
+  assert.equal(JSON.parse(runPolicy(['先别合并，也先别发布']).stdout).riskTier, 'L0');
+});

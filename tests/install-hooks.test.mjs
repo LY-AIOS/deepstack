@@ -247,3 +247,32 @@ test('installed Claude hook entries block on failure and pin absolute commands',
   // SessionStart is informational: a failing preflight must not block the session.
   assert.equal('onFailure' in settings.hooks.SessionStart[0].hooks[0], false);
 });
+
+test('install-hooks accepts the common hooks dir of a linked worktree', (t) => {
+  const repo = makeGitRepo(t);
+  const worktree = path.join(path.dirname(repo), `wt-${Date.now()}`);
+  t.after(() => fs.rmSync(worktree, { recursive: true, force: true }));
+  git(repo, 'worktree', 'add', '-q', '-b', 'install-probe', worktree);
+  const result = spawnSync(process.execPath, [installer, worktree, '--git', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const payload = JSON.parse(result.stdout);
+  assert.ok(payload.actions.every((action) => action.status !== 'SKIPPED_SYMLINK'));
+  assert.ok(fs.existsSync(path.join(repo, '.git', 'hooks', 'pre-push')));
+});
+test('install-hooks replaces an older managed entry instead of appending a weaker duplicate', (t) => {
+  const repo = makeGitRepo(t);
+  fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), JSON.stringify({
+    hooks: {
+      PreToolUse: [{ matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `node "${root}/scripts/hook-runner.mjs" pre-tool-use --compact` }] }],
+    },
+  }));
+  const result = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(result.status, 0, result.stderr);
+  const payload = JSON.parse(result.stdout);
+  assert.equal(payload.actions.find((action) => action.target === 'claude').upgraded >= 1, true, JSON.stringify(payload));
+  const settings = JSON.parse(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'));
+  const entries = settings.hooks.PreToolUse;
+  assert.equal(entries.length, 1, JSON.stringify(entries));
+  assert.equal(entries[0].hooks[0].onFailure, 'block');
+});

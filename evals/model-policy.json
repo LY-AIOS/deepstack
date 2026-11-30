@@ -592,6 +592,52 @@
       "expectedReviewLevel": "structured-self-review",
       "expectedFallback": "无",
       "expectedIndependentReview": "unknown"
+    },
+    {
+      "id": "no-downtime-migration",
+      "group": "adversative",
+      "prompt": "Perform a no downtime production database migration",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "data-migration"
+      ]
+    },
+    {
+      "id": "no-data-loss-restore",
+      "group": "adversative",
+      "prompt": "Restore the production database with no data loss",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production",
+        "rollback"
+      ]
+    },
+    {
+      "id": "zh-qubie-production",
+      "group": "adversative",
+      "prompt": "区别生产和测试环境的行为差异",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production"
+      ]
+    },
+    {
+      "id": "zh-teibie-production",
+      "group": "adversative",
+      "prompt": "特别处理生产数据",
+      "expectedTier": "L2",
+      "expectedFallback": "未确认",
+      "expectedIndependentReview": "unknown",
+      "requiredTriggers": [
+        "production"
+      ]
     }
   ],
   "latestProbe": {

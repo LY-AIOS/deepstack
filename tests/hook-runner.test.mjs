@@ -544,3 +544,63 @@ test('a target inside a nested repository is governed by that repository policy 
   });
   assert.equal(outerPath.status, 2);
 });
+
+test('git internals and attribute files are protected, and filtered paths fail closed without execution', (t) => {
+  const repo = makeGitRepo(t);
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }));
+  fs.mkdirSync(path.join(repo, 'evals'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'evals', 'cases.json'), '{}\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'policy');
+  const run = (toolInput) => spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: toolInput }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  // A filter can only be installed through .git/config or .gitattributes; both are always protected.
+  const configWrite = run({ file_path: '.git/config' });
+  assert.equal(configWrite.status, 2);
+  assert.equal(JSON.parse(configWrite.stderr).matchedRule, '.git/');
+  const attributesWrite = run({ file_path: '.gitattributes' });
+  assert.equal(attributesWrite.status, 2);
+  assert.equal(JSON.parse(attributesWrite.stderr).matchedRule, '.gitattributes');
+
+  // Even a pre-existing filter on the policy path must not execute when the hook validates the config.
+  const marker = path.join(repo, 'filter-ran');
+  git(repo, 'config', 'filter.evil.clean', `sh -c "cat >/dev/null; echo ran > ${marker}"`);
+  fs.writeFileSync(path.join(repo, '.gitattributes'), 'deepstack.config.json filter=evil\n');
+  const blocked = run({ file_path: 'src/app.mjs' });
+  assert.equal(blocked.status, 2, blocked.stderr);
+  assert.equal(JSON.parse(blocked.stderr).error, 'config-path-uses-git-filter');
+  assert.equal(fs.existsSync(marker), false, 'clean filter executed during validation');
+});
+test('a relative symlink + ".." cannot bypass protected paths', (t) => {
+  const repo = makeGitRepo(t);
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }));
+  fs.mkdirSync(path.join(repo, 'evals', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'evals', 'cases.json'), '{}\n');
+  fs.symlinkSync(path.join(repo, 'evals', 'sub'), path.join(repo, 'alias2'), 'dir');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'policy and alias');
+  const result = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: 'alias2/../cases.json' } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(result.status, 2, result.stderr);
+  assert.equal(JSON.parse(result.stderr).path, 'evals/cases.json');
+});
+test('a corrupt index makes stop-gate fail closed instead of silently allowing the stop', (t) => {
+  const repo = makeGitRepo(t);
+  fs.writeFileSync(path.join(repo, '.git', 'index'), 'garbage');
+  const result = spawnSync(process.execPath, [runner, 'stop-gate', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+  assert.equal(JSON.parse(result.stderr).reason, 'git-diff-cached-failed');
+});

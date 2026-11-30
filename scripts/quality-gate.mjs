@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compactQualityGatePlan, compactQualityGateRun } from "../lib/compact-output.mjs";
 import { canonicalPath } from "../lib/path-utils.mjs";
 import { cleanGitEnv } from "../lib/git-env.mjs";
+import { pathUsesFilter } from "../lib/git-filters.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATEGORIES = ["format", "lint", "type", "test", "security"];
@@ -194,6 +195,8 @@ function committedBytesMatch(repo, full) {
   }
   if (!within(root, realFull) || !within(repoReal, realFull)) return { ok: false };
   const relative = path.relative(root, realFull).split(path.sep).join("/");
+  // `git hash-object --path` would execute a repository-controlled clean filter.
+  if (pathUsesFilter(root, relative)) return { ok: false, reason: "path-uses-git-filter" };
   // An index entry (even `git add -N`) does not establish authorization.
   // Only the exact committed policy bytes may authorize a spawned command.
   const committed = spawnSync("git", ["show", `HEAD:${relative}`], {

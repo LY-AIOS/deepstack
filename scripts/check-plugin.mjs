@@ -19,7 +19,11 @@ function readJsonFile(relativePath) {
   }
 }
 
-const manifests = ["plugin.json", ".claude-plugin/plugin.json", ".zcode-plugin/plugin.json"]
+const REQUIRED_MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json", ".zcode-plugin/plugin.json"];
+for (const file of REQUIRED_MANIFESTS) {
+  if (!fs.existsSync(path.join(root, file))) errors.push(`${file}: required manifest is missing`);
+}
+const manifests = REQUIRED_MANIFESTS
   .filter((file) => fs.existsSync(path.join(root, file)))
   .map((file) => ({ file, value: readJsonFile(file) }))
   .filter(({ value }) => value);
@@ -58,7 +62,7 @@ if (fs.existsSync(path.join(root, "package.json"))) {
         errors.push(`package.json: ${key} differs from canonical manifest`);
       }
     }
-    for (const depField of ["dependencies", "devDependencies", "optionalDependencies"]) {
+    for (const depField of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies", "bundleDependencies"]) {
       if (pkg[depField] && Object.keys(pkg[depField]).length > 0) {
         errors.push(`package.json: ${depField} must remain empty (zero external dependencies)`);
       }
@@ -160,6 +164,21 @@ if (fs.existsSync(routerSkill)) {
     const index = text.indexOf(`${label}：`);
     if (index < cursor) errors.push(`skills/deepstack/SKILL.md: route output field ${label} is out of order`);
     cursor = index;
+  }
+  // The two non-enumerable fields are pinned verbatim: a concrete value (e.g. <investigation>) would
+  // silently turn a template into a fixed route.
+  for (const [label, expectedText] of [["路由", "<主流程>"], ["可用模型", "<当前注册表中的名称 / 未确认>"]]) {
+    const line = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0]?.[1]?.trim();
+    if (line !== expectedText) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} must stay verbatim \`${expectedText}\`, got \`${line ?? ""}\``);
+    }
+  }
+  // Every label keeps its template form; a bare word would silently stop being a placeholder.
+  for (const label of order) {
+    const line = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0]?.[1];
+    if (line && !/^<[^<>]+>$/.test(line.trim())) {
+      errors.push(`skills/deepstack/SKILL.md: ${label} must stay a <...> template, got ${line.trim()}`);
+    }
   }
   for (const [label, allowed] of expected) {
     const match = [...text.matchAll(new RegExp(`^${label}[：:]\\s*(.+)\\s*$`, "mg"))][0];

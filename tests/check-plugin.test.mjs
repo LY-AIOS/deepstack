@@ -38,6 +38,13 @@ test('renaming a route output field or its enum vocabulary fails the contract', 
   const renamed = check(dir);
   assert.equal(renamed.code, 1);
   assert.match(renamed.text, /route output must contain exactly one 模型策略 field line/);
+
+  // A concrete route value would freeze the template; it must be rejected.
+  const dir2 = copyTree(t);
+  mutate(path.join(dir2, 'skills/deepstack/SKILL.md'), '路由：<主流程>', '路由：<investigation>');
+  const pinned = check(dir2);
+  assert.equal(pinned.code, 1);
+  assert.match(pinned.text, /路由 must stay verbatim/);
 });
 test('a typo in an expectation key or trigger name disables no guard silently', (t) => {
   const dir = copyTree(t);
@@ -68,4 +75,21 @@ test('a confirmed capability without a covering observation fails', (t) => {
   const result = check(dir);
   assert.equal(result.code, 1);
   assert.match(result.text, /confirms hooks-extra without an observation that covers it/);
+});
+
+test('a missing manifest or a peer dependency fails the contract', (t) => {
+  const dir = copyTree(t);
+  fs.rmSync(path.join(dir, 'plugin.json'));
+  const missing = check(dir);
+  assert.equal(missing.code, 1);
+  assert.match(missing.text, /plugin\.json: required manifest is missing/);
+
+  const dir2 = copyTree(t);
+  const pkgFile = path.join(dir2, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+  pkg.peerDependencies = { evil: '*' };
+  fs.writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
+  const peers = check(dir2);
+  assert.equal(peers.code, 1);
+  assert.match(peers.text, /peerDependencies must remain empty/);
 });

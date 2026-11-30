@@ -49,7 +49,7 @@ DeepStack 不根据模型品牌、版本号或宣传名称判断能力。能力�
 
 模型名称只能作为记录，不能作为能力证据。真实测试、质量门和独立审查结果优先于模型自述。
 
-仓库内的 `scripts/model-policy.mjs` 只根据任务文字与失败升级标志给出 `riskTier`（兼容字段 `tier`）、`reasoningBudget` 与 `reviewRequirement`。它看不到宿主有几个模型，默认 `independentReview` 为 `unknown`；这时 `L2` 的 `fallback` 是 `未确认`，不能写成 `SAME_MODEL_REVIEW`，也不能写成已经有独立审查。调用方证明没有独立审查时，才传 `--independent-review absent` 或 `--single-model`，`L2` 才标 `SAME_MODEL_REVIEW`。证明已有独立审查时传 `--independent-review present`，`fallback` 为 `无`，`可用模型` 仍是 `未确认`。原有调用方式不变：位置参数和标准输入仍是任务原文。模型判断不得低于脚本给出的 `riskTier`。否定只覆盖同一分句里、重新提出要求之前的那个动作；后一句里的生产、认证、部署或数据破坏仍然算数。
+仓库内的 `scripts/model-policy.mjs` 只根据任务文字与失败升级标志给出 `riskTier`（兼容字段 `tier`）、`reasoningBudget` 与 `reviewRequirement`。它看不到宿主有几个模型，默认 `independentReview` 为 `unknown`；这时 `L2` 的 `fallback` 是 `未确认`，不能写成 `SAME_MODEL_REVIEW`，也不能写成已经有独立审查。调用方证明没有独立审查时，才传 `--independent-review absent` 或 `--single-model`，`L2` 才标 `SAME_MODEL_REVIEW`。证明已有独立审查时传 `--independent-review present`，`fallback` 为 `无`，`可用模型` 仍是 `未确认`。原有调用方式不变：位置参数和标准输入仍是任务原文。模型判断不得低于脚本给出的 `riskTier`。否定只覆盖同一分句里、重新提出要求之前的那个动作；后一句里的生产、认证、部署或数据破坏仍然算数。否定词必须能修饰动作：`no downtime`、`no data loss`、`区别/个别/特别` 里的"别"是修饰语，不算否定；`别部署`、`先别合并` 才算。
 
 预检是**建议**而非强制：`riskTier` 只被离线判定（`route-adjudicate.mjs`、`host-acceptance.mjs`）和路由器提示消费，运行期没有任何门禁会因它拦截动作。`triggers` 为空只表示关键词没有命中，不证明任务安全，模型仍须按上表自行定级且不得低于脚本结果。未知选项会让脚本以退出码 2 结束，不会被静默忽略。
 

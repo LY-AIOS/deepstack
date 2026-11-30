@@ -29,7 +29,7 @@ import fs from 'node:fs';
 const step = process.env.DEEPSTACK_TEST_KILL_STEP;
 const kill = () => process.kill(process.pid, 'SIGKILL');
 const isTemporary = (target) => String(target).includes('.goal.');
-const { openSync, writeFileSync, fsyncSync, renameSync, writeSync } = fs;
+const { openSync, writeFileSync, fsyncSync, renameSync, writeSync, linkSync } = fs;
 let temporaryFd = null;
 fs.openSync = function (...args) {
   const fd = openSync.apply(fs, args);
@@ -54,6 +54,11 @@ fs.renameSync = function (...args) {
   if (step === 'pre-rename' && temporary) kill();
   const out = renameSync.apply(fs, args);
   if (step === 'post-rename' && temporary) kill();
+  return out;
+};
+fs.linkSync = function (...args) {
+  const out = linkSync.apply(fs, args);
+  if (step === 'claim' && isTemporary(args[0])) kill();
   return out;
 };`;
 
@@ -274,7 +279,10 @@ test('five processes committing the same revision: exactly one lands, the rest a
 });
 test('SIGKILL at every save boundary always leaves the last complete checkpoint readable', (t) => {
   const killAt = preload(fixture(t), 'kill-save.mjs', KILL_SAVE);
-  const steps = ['tmp-open', 'tmp-partial', 'tmp-written', 'pre-rename', 'post-rename'];
+  // Points before the atomic claim keep the old revision; once the claim exists the new revision is
+  // recoverable even if goal.md was never renamed into place.
+  const steps = ['tmp-open', 'tmp-partial', 'tmp-written', 'claim', 'pre-rename', 'post-rename'];
+  const recovered = new Set(['claim', 'pre-rename', 'post-rename']);
   for (const step of steps) {
     const repo = fixture(t);
     const file = path.join(repo, '.deepstack', 'goal.md');
@@ -286,10 +294,12 @@ test('SIGKILL at every save boundary always leaves the last complete checkpoint 
     assert.notEqual(killed.code, 0, step);
     const summary = summaryOf(repo);
     assert.equal(summary.ok, true, step);
-    // The kill landed either before or after the atomic rename; never in the middle of a torn write.
-    if (step === 'post-rename') {
+    // The kill landed before or after the atomic claim; never in the middle of a torn write.
+    if (recovered.has(step)) {
       assert.equal(summary.revision, 2, step);
       assert.equal(summary.phase, '2', step);
+      assert.equal(summary.evidence_count, 1, step);
+      assert.equal(goal(['update', repo, '--expect-revision', '1', '--phase', '3']).code, 1, step);
     } else {
       assert.equal(summary.revision, 1, step);
       assert.equal(fs.readFileSync(file, 'utf8'), first, step);
@@ -306,4 +316,37 @@ test('SIGKILL at every save boundary always leaves the last complete checkpoint 
   assert.equal(fs.existsSync(path.join(fresh, '.deepstack', 'goal.md')), false);
   assert.match(goal(['summary', fresh]).err, /checkpoint missing/);
   assert.equal(goal(['init', fresh, '--goal', 'g', '--acceptance', 'a']).code, 0);
+});
+
+test('a writer paused before its rename cannot overwrite a revision committed by another writer', async (t) => {
+  const repo = fixture(t);
+  const hold = preload(repo, 'hold-rename.mjs', `
+import fs from 'node:fs';
+const original = fs.renameSync;
+const holdMs = Number(process.env.DEEPSTACK_TEST_HOLD_MS || 0);
+const marker = process.env.DEEPSTACK_TEST_HOLD_READY;
+let held = false;
+fs.renameSync = function (from, to) {
+  if (!held && holdMs > 0 && String(to).endsWith('goal.md')) {
+    held = true;
+    if (marker) fs.writeFileSync(marker, '');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+  }
+  return original.apply(fs, arguments);
+};`);
+  const marker = path.join(repo, 'held');
+  assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
+  const slow = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'from-A'], {
+    import: [hold], env: { DEEPSTACK_TEST_HOLD_MS: 1500, DEEPSTACK_TEST_HOLD_READY: marker },
+  });
+  while (!fs.existsSync(marker)) await new Promise((resolve) => setTimeout(resolve, 10));
+  // While the first writer is paused after its atomic claim, the second cannot claim the same revision.
+  const fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from-B']);
+  assert.equal(fast.code, 1, fast.err);
+  assert.match(fast.err, /revision-conflict: expected 1 .* revision 2/);
+  const slowResult = await slow.done;
+  assert.equal(slowResult.code, 0, slowResult.err);
+  const summary = summaryOf(repo);
+  assert.equal(summary.revision, 2);
+  assert.deepEqual(fields(path.join(repo, '.deepstack', 'goal.md')).evidence, ['from-A']);
 });

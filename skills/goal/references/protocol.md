@@ -33,7 +33,7 @@
 
 更新规则：
 
-- 每次先 `summary` 取 `revision`，再带 `--expect-revision` 更新；返回 `revision-conflict` 时重新 `summary`，确认改动仍然适用后再做。
+- 每次先 `summary` 取 `revision`，再带 `--expect-revision` 更新；返回 `revision-conflict` 时重新 `summary`，确认改动仍然适用后再做。`.deepstack/` 下的 `.goal-<N>.commit` 认领文件由脚本维护，不要手工创建、修改或删除。
 - 加阻塞项必须同时 `--status blocked`；解决最后一个阻塞项必须同时 `--status active|complete`。
 - `complete` 需要至少一条证据，只代表 EXECUTED；离开 `complete` 需要 `--reopen "<原因>"`。
 - 改目标、范围、验收标准、约束或非目标必须带 `--amend "<原因>"`。

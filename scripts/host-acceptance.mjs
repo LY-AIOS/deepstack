@@ -139,7 +139,7 @@ async function adjudicateSimCase(caseId, variant, timeoutMs) {
   }
 
   const parsed = parseRouteOutput(run.stdout);
-  const mp = modelPolicyForPrompt(caseDef.prompt);
+  const mp = caseDef.expect?.runModelPolicy === false ? null : modelPolicyForPrompt(caseDef.prompt);
   const adjudication = adjudicateCase(caseDef, parsed, { modelPolicySnapshot: mp });
   return { ok: adjudication.ok, status: adjudication.status, adjudication, parsed, modelPolicy: mp, run };
 }
@@ -319,8 +319,8 @@ function importEvidence(inputPath) {
     }
     const parsed = parseRouteOutput(entry.hostOutput);
     // Never trust a snapshot carried inside the evidence: recompute it deterministically.
-    const mp = modelPolicyForPrompt(caseDef.prompt);
-    if (!mp) {
+    const mp = caseDef.expect?.runModelPolicy === false ? null : modelPolicyForPrompt(caseDef.prompt);
+    if (mp === null && caseDef.expect?.runModelPolicy !== false) {
       caseResults.push({ id: entry.id, status: "FAIL", ok: false, reasons: ["preflight-unavailable"] });
       continue;
     }

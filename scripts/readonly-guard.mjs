@@ -78,21 +78,28 @@ function hashFile(absolutePath) {
 // `git status` ignores .git/config, hook bodies and the exclude file, so a guard limited to tracked
 // files cannot see a hook swapped mid-probe. Ignored project paths stay explicitly out of scope.
 function internalFiles() {
-  const dir = canonicalPath(git(["rev-parse", "--absolute-git-dir"]).trim());
+  const worktreeDir = canonicalPath(git(["rev-parse", "--absolute-git-dir"]).trim());
+  const commonDir = canonicalPath(git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
   const files = {};
-  const add = (relativePath) => {
+  const add = (dir, prefix, relativePath) => {
     try {
-      files[`.git/${relativePath}`] = hashFile(path.join(dir, relativePath));
+      files[`${prefix}/${relativePath}`] = hashFile(path.join(dir, relativePath));
     } catch (error) {
-      files[`.git/${relativePath}`] = { kind: "unreadable", error: error.code || error.message };
+      files[`${prefix}/${relativePath}`] = { kind: "unreadable", error: error.code || error.message };
     }
   };
-  add("config");
-  add("info/exclude");
-  const hooksDir = path.join(dir, "hooks");
-  if (fs.existsSync(hooksDir)) {
-    for (const name of fs.readdirSync(hooksDir).sort()) add(path.join("hooks", name));
-  }
+  const collect = (dir, prefix) => {
+    add(dir, prefix, "config");
+    add(dir, prefix, "info/exclude");
+    const hooksDir = path.join(dir, "hooks");
+    if (fs.existsSync(hooksDir)) {
+      for (const name of fs.readdirSync(hooksDir).sort()) add(dir, prefix, path.join("hooks", name));
+    }
+  };
+  collect(worktreeDir, ".git");
+  // Linked worktrees keep hooks/config in the common dir: a guard limited to the worktree git dir
+  // cannot see a hook swapped mid-probe.
+  if (commonDir !== worktreeDir) collect(commonDir, ".git-common");
   return files;
 }
 

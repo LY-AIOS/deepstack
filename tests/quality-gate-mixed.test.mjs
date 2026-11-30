@@ -15,7 +15,9 @@ function run(manifest, component = 'backend', category = 'test', extra = [], tar
     '--component', component, '--category', category, ...extra,
   ], { cwd: root, encoding: 'utf8', shell: false });
   assert.ok(result.stdout.startsWith('{'), result.stderr);
-  return JSON.parse(result.stdout);
+  const payload = JSON.parse(result.stdout);
+  payload.exitCode = result.status;
+  return payload;
 }
 test('mixed Python backend command succeeds', () => {
   assert.equal(run('deepstack-quality-gate.json').status, 'PASS');
@@ -51,9 +53,11 @@ test('unconfigured optional check stays NOT_CONFIGURED', () => {
 test('invalid component and dynamic override are rejected', () => {
   const unknown = run('deepstack-quality-gate.json', 'unknown');
   assert.equal(unknown.status, 'REJECTED');
+  assert.notEqual(unknown.exitCode, 0);
   assert.equal(unknown.reason, 'unknown-component');
   const override = run('deepstack-quality-gate.json', 'backend', 'test', ['--allow-command', 'npm run danger:write']);
   assert.equal(override.status, 'REJECTED');
+  assert.notEqual(override.exitCode, 0);
   assert.equal(override.reason, 'dynamic-command-override-forbidden');
 });
 test('cwd escape and shell wrappers are rejected', () => {
@@ -62,6 +66,7 @@ test('cwd escape and shell wrappers are rejected', () => {
   assert.equal(escape.reason, 'cwd-escape');
   const shell = run('deepstack-quality-gate.shell.json');
   assert.equal(shell.status, 'REJECTED');
+  assert.notEqual(shell.exitCode, 0);
   assert.equal(shell.reason, 'invalid-argv');
   // `env sh -c` is the same shell indirection one wrapper later.
   const envShell = run('deepstack-quality-gate.env.json');
@@ -126,5 +131,7 @@ test('missing runtime cannot be PASS', () => {
   assert.equal(run('deepstack-quality-gate.missing.json').status, 'NOT_CONFIGURED');
 });
 test('timeouts are not PASS', () => {
-  assert.equal(run('deepstack-quality-gate.timeout.json', 'backend', 'test', ['--timeout-ms', '100']).status, 'TIMEOUT');
+  const result = run('deepstack-quality-gate.timeout.json', 'backend', 'test', ['--timeout-ms', '100']);
+  assert.equal(result.status, 'TIMEOUT');
+  assert.notEqual(result.exitCode, 0);
 });

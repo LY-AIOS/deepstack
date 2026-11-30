@@ -91,8 +91,94 @@ function decode(text) {
   return data;
 }
 
-function parseCheckpoint(file) {
-  return decode(readCheckpointText(file));
+const CLAIM_RE = /^\.goal-(\d+)\.commit$/;
+
+function claimPathFor(file, revision) {
+  return path.join(path.dirname(file), `.goal-${revision}.commit`);
+}
+
+function parseClaim(file, name) {
+  const match = CLAIM_RE.exec(name);
+  if (!match) return null;
+  const claimFile = path.join(path.dirname(file), name);
+  try {
+    const text = fs.readFileSync(claimFile, "utf8");
+    const data = decode(text);
+    if (data.revision !== Number(match[1]) || validateData(data).length) return null;
+    return { revision: data.revision, text, data, path: claimFile };
+  } catch {
+    // A partial claim (fallback path without hard links) is ignored, never trusted.
+    return null;
+  }
+}
+
+function readClaims(file) {
+  let names = [];
+  try { names = fs.readdirSync(path.dirname(file)); } catch { return []; }
+  return names.map((name) => parseClaim(file, name)).filter(Boolean).sort((a, b) => a.revision - b.revision);
+}
+
+function decodeIfPossible(file) {
+  try { return decode(readCheckpointText(file)); } catch { return null; }
+}
+
+function writeGoalFile(file, text) {
+  const temporary = path.join(path.dirname(file), `.goal.${process.pid}.${crypto.randomUUID()}.tmp`);
+  try {
+    const fd = fs.openSync(temporary, "wx", 0o600);
+    try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    fs.renameSync(temporary, file);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch { /* nothing to clean */ }
+    throw error;
+  }
+}
+
+/**
+ * The checkpoint head is the highest of goal.md and the immutable per-revision claim files.
+ * A claim that outlives goal.md (crash between claim and rename, or a deleted goal.md) is repaired
+ * here, so readers never see a lost committed revision.
+ */
+function readCheckpoint(file) {
+  const claims = readClaims(file);
+  const highest = claims.length ? claims[claims.length - 1] : null;
+  let data = null;
+  let problem = null;
+  if (fs.existsSync(file)) {
+    try {
+      data = decode(readCheckpointText(file));
+      const errors = validateData(data);
+      if (errors.length) { problem = errors.join("; "); data = null; }
+    } catch (error) {
+      problem = error.message;
+      data = null;
+    }
+  }
+  if (!data) {
+    if (!highest) {
+      if (!fs.existsSync(file)) throw new Error(`checkpoint missing: ${file}; run init first`);
+      throw new Error(`${file}: ${problem || "unreadable checkpoint"}`);
+    }
+    data = highest.data;
+    writeGoalFile(file, highest.text);
+  } else if (highest && highest.revision > data.revision) {
+    // A committed claim outlived goal.md (crash between claim and rename, or a deleted file).
+    data = highest.data;
+    writeGoalFile(file, highest.text);
+  }
+  return { data, revision: data.revision, repaired: Boolean(problem) };
+}
+
+function headRevision(file) {
+  const claims = readClaims(file);
+  const claimRevision = claims.length ? claims[claims.length - 1].revision : 0;
+  const goal = decodeIfPossible(file);
+  const goalRevision = goal && Number.isSafeInteger(goal.revision) ? goal.revision : 0;
+  return Math.max(claimRevision, goalRevision);
+}
+
+function conflictMessage(expected, found) {
+  return new Error(`revision-conflict: expected ${expected} but the checkpoint head is revision ${found}; run summary and decide whether the change still applies`);
 }
 
 function validateData(data) {
@@ -122,30 +208,53 @@ function render(data) {
   return `---\n${fields}\n---\n# DeepStack Goal Checkpoint\n\nFallback checkpoint only. Native host Goal/session state stays authoritative when available, and the project authority (CURRENT, issues, merged PRs) wins over this file on any conflict. \`status: complete\` is the executor's claim (EXECUTED), not verification, review, or acceptance.\n`;
 }
 
-function conflict(expected, found) {
-  return new Error(`revision-conflict: expected ${expected} but the checkpoint is at revision ${found}; run summary and decide whether the change still applies`);
-}
-
-/** tmp + fsync + rename: the checkpoint on disk is always the last complete revision, never a torn write. */
-function save(file, data, expectedRevision) {
+/**
+ * Atomic commit: the revision is claimed by creating `<dir>/.goal-<N>.commit` via `link()` from the
+ * fully written temporary file. Two processes can never claim the same revision (the loser gets
+ * EEXIST), so a stale writer cannot overwrite a newer revision. goal.md is a derived view that is
+ * repaired from the claim on the next read if a crash loses the rename.
+ */
+function commitCheckpoint(file, data, expectedRevision) {
   const errors = validateData(data);
   if (errors.length) throw new Error(errors.join("; "));
-  const current = () => (fs.existsSync(file) ? parseCheckpoint(file).revision ?? 0 : 0);
-  if (current() !== expectedRevision) throw conflict(expectedRevision, current());
-  const directory = path.dirname(file);
-  fs.mkdirSync(directory, { recursive: true });
-  const temporary = path.join(directory, `.goal.${process.pid}.${crypto.randomUUID()}.tmp`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const found = headRevision(file);
+  if (found !== expectedRevision) throw conflictMessage(expectedRevision, found);
+  const revision = data.revision;
+  const claim = claimPathFor(file, revision);
+  const temporary = path.join(path.dirname(file), `.goal.${process.pid}.${crypto.randomUUID()}.tmp`);
   const text = render(data);
   try {
     const fd = fs.openSync(temporary, "wx", 0o600);
     try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    // Re-checked right before the rename so a writer that committed after this update was based on
-    // the checkpoint is detected instead of overwritten.
-    if (current() !== expectedRevision) throw conflict(expectedRevision, current());
+    try {
+      fs.linkSync(temporary, claim);
+    } catch (error) {
+      if (error.code === "EEXIST") {
+        if (!parseClaim(file, path.basename(claim))) {
+          // Only an invalid (partial) claim may be reclaimed; a valid one is a concurrent commit.
+          try { fs.unlinkSync(claim); fs.linkSync(temporary, claim); }
+          catch { throw conflictMessage(expectedRevision, headRevision(file)); }
+        } else {
+          throw conflictMessage(expectedRevision, headRevision(file));
+        }
+      } else if (["EPERM", "ENOTSUP", "EXDEV", "EINVAL", "ENOSYS"].includes(error.code)) {
+        // Filesystems without hard links: O_EXCL create with the same content. The claim is fully
+        // written before it is used and validated on read, so a crash leaves an ignored partial.
+        const claimFd = fs.openSync(claim, "wx", 0o600);
+        try { fs.writeFileSync(claimFd, text); } finally { fs.closeSync(claimFd); }
+      } else {
+        throw error;
+      }
+    }
     fs.renameSync(temporary, file);
   } catch (error) {
-    try { fs.unlinkSync(temporary); } catch { /* nothing to clean */ }
+    try { fs.unlinkSync(temporary); } catch { /* renamed already */ }
     throw error;
+  }
+  // Best effort: superseded claims are no longer needed; the head is the highest claim or goal.md.
+  for (const old of readClaims(file)) {
+    if (old.revision < revision) { try { fs.unlinkSync(old.path); } catch { /* keep it */ } }
   }
 }
 
@@ -179,8 +288,16 @@ function init(repo, initArgs) {
   const file = checkpointPath(repo);
   const flags = parseFlags(initArgs, new Set([...Object.keys(SCALAR_FLAGS), ...Object.keys(LIST_FLAGS), "force"]), new Set(["force"]));
   let previous = null;
-  if (fs.existsSync(file)) {
-    try { previous = decode(readCheckpointText(file)); } catch { previous = null; }
+  let previousHead = 0;
+  if (fs.existsSync(file) || readClaims(file).length) {
+    try {
+      previous = readCheckpoint(file).data;
+      previousHead = previous.revision;
+    } catch {
+      previous = null;
+      const claims = readClaims(file);
+      previousHead = claims.length ? claims[claims.length - 1].revision : 0;
+    }
     if (!flags.has("force")) throw new Error(`checkpoint exists: ${file}; use --force only for an explicit reset`);
     // --force resets a goal; it never overwrites an arbitrary file that merely sits at the checkpoint path.
     const recognizable = previous && Number.isInteger(previous.schema) && typeof previous.goal === "string";
@@ -189,7 +306,7 @@ function init(repo, initArgs) {
   }
   const data = {
     schema: GOAL_SCHEMA,
-    revision: Number.isSafeInteger(previous?.revision) ? previous.revision + 1 : 1,
+    revision: previousHead + 1,
     status: flags.single("status", "active"),
     goal: flags.single("goal"),
     scope: flags.single("scope", "current repository"),
@@ -205,13 +322,13 @@ function init(repo, initArgs) {
   };
   if (!data.goal || !data.acceptance.length) throw new Error("init requires --goal and at least one --acceptance");
   if (data.status === "complete") throw new Error("init cannot start complete; completion is claimed through update");
-  save(file, data, previous ? previous.revision ?? 0 : 0);
+  commitCheckpoint(file, data, previousHead);
   emit({ ok: true, command: "init", file, revision: data.revision, status: data.status, phase: data.current_phase, data });
 }
 
 function validate(fileInput) {
   const file = checkpointPath(fileInput);
-  const data = parseCheckpoint(file);
+  const { data } = readCheckpoint(file);
   const errors = validateData(data);
   if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
   emit({ ok: true, command: "validate", file, revision: data.revision, status: data.status, phase: data.current_phase });
@@ -222,10 +339,8 @@ function update(fileInput, updateArgs) {
   const flags = parseFlags(updateArgs, UPDATE_FLAGS);
   const expected = flags.single("expect-revision");
   if (expected === undefined || !/^\d+$/.test(expected)) throw new Error("update requires --expect-revision <revision shown by summary>");
-  const before = parseCheckpoint(file);
-  const errors = validateData(before);
-  if (errors.length) throw new Error(`${file}: ${errors.join("; ")}`);
-  if (before.revision !== Number(expected)) throw conflict(expected, before.revision);
+  const { data: before } = readCheckpoint(file);
+  if (before.revision !== Number(expected)) throw conflictMessage(Number(expected), before.revision);
   const data = structuredClone(before);
   for (const [name, key] of Object.entries(SCALAR_FLAGS)) {
     const value = flags.single(name);
@@ -262,14 +377,14 @@ function update(fileInput, updateArgs) {
   if (data.status === "complete" && data.evidence.length === 0) throw new Error("complete requires at least one evidence item");
   data.updated_at = now();
   data.revision = before.revision + 1;
-  save(file, data, before.revision);
+  commitCheckpoint(file, data, before.revision);
   emit({ ok: true, command: "update", file, revision: data.revision, status: data.status, phase: data.current_phase,
     ...(data.status === "complete" ? { meaning: COMPLETE_MEANING } : {}) });
 }
 
 function summary(fileInput) {
   const file = checkpointPath(fileInput);
-  const data = parseCheckpoint(file);
+  const { data } = readCheckpoint(file);
   const errors = validateData(data);
   emit({ ok: errors.length === 0, command: "summary", file, revision: data.revision, status: data.status, phase: data.current_phase,
     goal: data.goal, next_step: data.next_step, evidence_count: data.evidence?.length ?? 0, blockers: data.blockers ?? [],

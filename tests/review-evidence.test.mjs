@@ -22,11 +22,14 @@ test('acceptance-defining artifacts are protected wherever they live', () => {
     'lib/review-evidence.mjs',
     'tests/review-evidence.test.mjs',
     'evals/verification-suite.json',
+    'fixtures/quality-gate/mixed/spawner.mjs',
     'skills/deepstack/SKILL.md',
     'templates/hooks/git-pre-push.sh',
     '.github/workflows/validate.yml',
     'deepstack.config.json',
     'package.json',
+    'packages/foo/package.json',
+    '.npmrc',
     'AGENTS.md',
   ];
   for (const file of protectedFiles) {

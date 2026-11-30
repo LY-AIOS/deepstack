@@ -39,6 +39,7 @@ node scripts/goal-state.mjs update <repo> --expect-revision 1 --phase "2" \
 | 规则 | 行为 |
 |---|---|
 | 原子保存 | 临时文件写完后 `rename`；进程在保存中被强杀，磁盘上永远是最后一个完整检查点 |
+| 原子提交 | 每个 revision 用 `link()` 创建不可变的 `.goal-<N>.commit` 认领文件：同一 revision 只能被一个进程认领，失败者得到 `revision-conflict`；`goal.md` 是可从认领文件修复的派生视图 |
 | 并发冲突 | `update` 必须携带 `summary` 给出的 `--expect-revision`；检查点已被别的会话推进时返回 `revision-conflict`，不覆盖 |
 | 重放安全 | 同一条证据、阻塞项重复追加是幂等的；丢失结果的更新可以直接重放 |
 | 状态 | `active` / `blocked` / `complete`；`blocked` 必须有未解决阻塞项，其他状态不得有 |
@@ -46,7 +47,7 @@ node scripts/goal-state.mjs update <repo> --expect-revision 1 --phase "2" \
 | 范围变更 | 修改目标、范围、验收标准、约束或非目标需要 `--amend "<原因>"`，原因记入 `amendments`，续接时可见 |
 | 未知输入 | 未知的、缺值的或重复的 flag 一律报错，不会静默成功 |
 
-并发冲突是**检测**而非串行化：两个会话在同一微秒内提交仍可能漏检，因此同一仓库同时只应有一个 Writer（见[工程治理内核](ENGINEERING-GOVERNANCE.md)的 Writer 锁）。回退文件会让工作树变脏，用 `.git/info/exclude` 本地排除 `.deepstack/`，不要提交进度状态。项目已有 CURRENT/TODO 等 Authority 时不得创建回退检查点。
+并发更新由 revision 认领文件串行化：两个会话不可能同时提交同一 revision，后到者必须重新 `summary`。仍应保持"同一仓库同时一个 Writer"（见[工程治理内核](ENGINEERING-GOVERNANCE.md)的 Writer 锁）；在不支持硬链接的文件系统上会退化为 `O_EXCL` 创建 + 完整写入（读取时校验，部分写入被忽略）。`.deepstack/` 下的 `goal.md` 与 `.goal-<N>.commit` 都不要提交：回退文件会让工作树变脏，用 `.git/info/exclude` 本地排除。项目已有 CURRENT/TODO 等 Authority 时不得创建回退检查点。
 
 #### 执行、验证、审查、验收是四件事
 

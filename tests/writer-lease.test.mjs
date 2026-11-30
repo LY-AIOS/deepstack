@@ -63,7 +63,12 @@ import { acquireWriter, verifyWriter, releaseWriter } from ${JSON.stringify(LIB)
 const [repo, name, iterationsText] = process.argv.slice(2);
 let acquired = 0;
 const violations = [];
-for (let index = 0; index < Number(iterationsText); index += 1) {
+// Safety is the invariant under test; fairness is not. A child that starves during its fixed
+// attempts keeps trying for a bounded time, so "never acquired" only happens on a real defect.
+const deadline = Date.now() + 5000;
+let index = 0;
+while (index < Number(iterationsText) || (acquired === 0 && Date.now() < deadline)) {
+  index += 1;
   const lease = acquireWriter(repo, name);
   if (lease.status === 'PASS') {
     acquired += 1;

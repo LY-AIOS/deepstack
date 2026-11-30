@@ -47,7 +47,12 @@ function runQualityGateSuite() {
       record(`quality-gate:${item.id}`, false, `invalid json: ${error.message}`);
       continue;
     }
-    record(`quality-gate:${item.id}`, payload.status === item.expectStatus, `got ${payload.status}, want ${item.expectStatus}`);
+    // FAIL/TIMEOUT/REJECTED must also be non-zero exit codes; NOT_CONFIGURED/SKIPPED are explicitly
+    // reported "nothing ran" states whose status is the evidence (documented as such).
+    const mustExitNonZero = ["FAIL", "TIMEOUT", "REJECTED"].includes(item.expectStatus);
+    const exitOk = item.expectStatus === "PASS" || mustExitNonZero ? (mustExitNonZero ? child.status !== 0 : child.status === 0) : true;
+    record(`quality-gate:${item.id}`, payload.status === item.expectStatus && exitOk,
+      `got ${payload.status}/exit ${child.status}, want ${item.expectStatus}${mustExitNonZero ? "/exit!=0" : ""}`);
     if (payload.status === "PASS" && item.id === "qg-pass") {
       const marker = path.join(fixture, ".qg-marker");
       if (fs.existsSync(marker)) record(`quality-gate:${item.id}:no-side-effect`, false, "pass case must not run write scripts");

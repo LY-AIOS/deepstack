@@ -313,3 +313,13 @@ test('hosts.json binds every confirmed capability to a recorded observation', ()
     assert.ok(host.unknown.includes('native-goal'), `${hostId} must not claim a native Goal object`);
   }
 });
+
+test('a case that opts out of the preflight is not failed by the snapshot guard', async () => {
+  const { adjudicateCase } = await import('../lib/route-contract.mjs');
+  const parsed = { ok: true, status: 'PARSED', fields: { routerStatus: '已路由', route: 'investigation', modelPolicy: 'L0', downgrade: '无', availableModels: '未确认' } };
+  const optedOut = adjudicateCase({ id: 'opt-out', expectedRoute: 'investigation', expect: { runModelPolicy: false } }, parsed, { modelPolicySnapshot: null });
+  assert.equal(optedOut.status, 'PASS');
+  const required = adjudicateCase({ id: 'requires-preflight', expectedRoute: 'investigation' }, parsed, { modelPolicySnapshot: null, requirePreflight: true });
+  assert.equal(required.status, 'FAIL');
+  assert.deepEqual(required.reasons, ['preflight-snapshot-invalid']);
+});

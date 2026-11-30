@@ -33,6 +33,8 @@ node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --claude 
 - `core.hooksPath` 指向仓库 `.git` 之外时拒绝安装，避免把 hook 写进所有仓库的全局目录。
 - 覆盖已有 hook 前先写 `<hook>.deepstack-backup-<时间戳>` 备份；标记按整行精确匹配，不做子串匹配。
 - 生成的命令使用安装时的 `process.execPath` 绝对路径，避免 PATH 中缺少 `node` 时静默失效。
+- 重复安装按「托管脚本 + 子命令」识别条目：旧版本用裸 `node`、缺少 `onFailure` 的条目会被**替换**而不是追加，升级后不会留下一份更弱的旧 hook。
+- linked worktree 的默认 hooks 目录属于 common `.git`，安装器允许该目录；只有 `core.hooksPath` 指向 `.git` 之外时才拒绝。
 
 ## 3. Claude Code 模板接入（含 `PreToolUse` 硬拦截）
 
@@ -42,7 +44,8 @@ node /path/to/deepstack/scripts/install-hooks.mjs /path/to/target-repo --claude 
 - `PreToolUse`（matcher: `Edit|Write|MultiEdit|NotebookEdit`）：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" pre-tool-use --compact`。
   - 默认不拦阻任何文件；当目标项目 `deepstack.config.json` 声明 `hooks.protectedPaths`（或环境传入 `DEEPSTACK_PROTECTED_PATHS="evals/,deepstack-quality-gate.json"` / `DEEPSTACK_READONLY_LOCK=1`）时，写入受保护路径将直接返回退出码 `2` 并输出精简 `BLOCKED` JSON 硬拦截。
   - **Fail-closed 安全边界**：异常 JSON、空载荷、非法 `deepstack.config.json`、写入工具缺少目标路径、符号链接（含悬空/目录/循环符号链接）指向受保护路径、`alias/../` 这类「符号链接 + `..`」绕过、NFC/NFD 变体、以及 Windows/macOS 大小写变体均会返回退出码 `2` 阻断写入。
-  - **策略本身受保护**：`deepstack.config.json`、`deepstack-quality-gate.json` 与 `.github/workflows/` 始终受保护，即使规则列表没有列出；策略文件还必须是 **HEAD 已提交且工作区无改动** 的字节，`skip-worktree`/`assume-unchanged` 隐藏改动会直接 fail-closed。
+  - **策略本身受保护**：`deepstack.config.json`、`deepstack-quality-gate.json`、`.github/workflows/`、`.git/` 与 `.gitattributes` 始终受保护，即使规则列表没有列出。Git 的 clean filter 是仓库配置的任意命令，`git hash-object --path`/`git status` 会执行它；因此策略校验会先检查路径是否带 `filter` 属性，带 filter 即 fail-closed 且不执行任何内容命令。策略文件还必须是 **HEAD 已提交且工作区无改动** 的字节，`skip-worktree`/`assume-unchanged` 隐藏改动会直接 fail-closed。
+  - **符号链接与 `..`**：相对路径与绝对路径都按「逐段展开符号链接、再把 `..` 应用到已解析前缀」处理；`alias/../protected` 与 `alias -> evals/sub; alias/../cases.json` 都会被解析到真实受保护路径。
   - **嵌套仓库**：目标文件位于子仓库时，子仓库自己提交的 `hooks.protectedPaths` 同样生效（规则会重定位到会话根目录）。
   - **覆盖边界**：matcher 只包含 `Edit|Write|MultiEdit|NotebookEdit`；`Bash` 命令与 MCP 写入工具**不在** PreToolUse 覆盖范围，需要时请结合宿主自身的只读模式或沙箱。Hook 条目同时设置 `onFailure: "block"` 与 `timeout`，崩溃、缺 node、脚本缺失或超时都会被宿主当作阻断而不是放行。
 - `Stop`：执行 `node "${DEEPSTACK_ROOT}/scripts/hook-runner.mjs" stop-gate --compact`：

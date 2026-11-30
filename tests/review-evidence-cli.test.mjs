@@ -43,7 +43,7 @@ function fixture(t, { localChecks = [{ component: 'backend', category: 'test' }]
   const gh = path.join(bin, 'gh');
   fs.writeFileSync(gh, `#!/bin/sh
 case "$1 $2" in
-  "repo view") echo "fixture/repo" ;;
+  "repo view") case "$*" in *defaultBranchRef*) echo "main" ;; *) echo "fixture/repo" ;; esac ;;
   "run list") echo '[{"databaseId":1,"workflowName":"validate","workflowDatabaseId":10,"status":"completed","conclusion":"success","headSha":"'"$SHA"'","event":"push","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:01:00Z","attempt":1}]' ;;
   "api repos/fixture/repo/actions/workflows") echo '[{"id":10,"path":".github/workflows/validate.yml"}]' ;;
   "run view") echo '{"jobs":[{"name":"validate","status":"completed","conclusion":"success"}],"attempt":1,"updatedAt":"2026-01-01T00:01:00Z","workflowDatabaseId":10}' ;;
@@ -116,4 +116,38 @@ test('an unrelated change on top of the baseline is review-ready', { skip: posix
   assert.equal(result.out.baselineRef, git(repo, 'rev-parse', 'main'));
   assert.deepEqual(result.out.changedFiles, ['src/app.mjs']);
   assert.deepEqual(result.out.policyAudit.modifiedAcceptanceFiles, []);
+});
+
+test('a commit cannot pick its own baseline by rewriting git.baseBranch', { skip: posixOnly }, (t) => {
+  const { repo, bin, write } = fixture(t);
+  // c2 weakens the policy and points git.baseBranch at the branch under review.
+  write('deepstack.config.json', JSON.stringify({
+    git: { workflow: 'branch-pr', baseBranch: 'feature/review', remote: 'origin', writerPolicy: 'none' },
+    verification: { requiredWorkflows: ['validate'], requiredLocalChecks: [] },
+  }));
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c2: weaken and self-baseline');
+  write('docs/note.md', 'unrelated\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c3: unrelated');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const result = run(repo, bin, head);
+  assert.equal(result.code, 1, JSON.stringify(result.out));
+  assert.equal(result.out.status, 'BLOCKED');
+  assert.ok(result.out.reasons.includes('verification-policy-weakened'), JSON.stringify(result.out));
+  assert.ok(result.out.warnings.some((w) => w.startsWith('committed-base-branch-ignored')), JSON.stringify(result.out.warnings));
+  assert.equal(result.out.baselineSource, 'merge-base(main)');
+});
+test('a shallow clone without ---base is blocked instead of guessing a parent', { skip: posixOnly }, (t) => {
+  const { dir, repo, bin, write } = fixture(t);
+  write('src/app.mjs', 'export const value = 1;\n');
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-q', '-m', 'c2: feature');
+  const head = git(repo, 'rev-parse', 'HEAD');
+  const shallow = path.join(dir, 'shallow');
+  const clone = spawnSync('git', ['clone', '--depth', '1', `file://${repo}`, shallow], { encoding: 'utf8' });
+  assert.equal(clone.status, 0, clone.stderr);
+  const result = run(shallow, bin, head);
+  assert.equal(result.code, 1, JSON.stringify(result.out));
+  assert.equal(result.out.reason, 'baseline-unavailable-provide---base');
 });
