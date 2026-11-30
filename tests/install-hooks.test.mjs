@@ -182,7 +182,7 @@ test('install-hooks refuses symlinked .claude, home targets, global hooksPath, a
   // Symlinked .claude would redirect the write outside the repository.
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-install-outside-'));
   t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
-  fs.symlinkSync(elsewhere, path.join(repo, '.claude'));
+  fs.symlinkSync(elsewhere, path.join(repo, '.claude'), 'dir');
   const symlinked = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
   assert.equal(symlinked.status, 1);
   assert.match(symlinked.stdout + symlinked.stderr, /symlinked \.claude/);
