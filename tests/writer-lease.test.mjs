@@ -64,9 +64,10 @@ import { acquireWriter, verifyWriter, releaseWriter } from ${JSON.stringify(path
 const [repo, name, iterationsText] = process.argv.slice(2);
 let acquired = 0;
 const violations = [];
-// Safety is the invariant under test; fairness is not. A child that starves during its fixed
-// attempts keeps trying for a bounded time, so "never acquired" only happens on a real defect.
-const deadline = Date.now() + 5000;
+// Safety is the invariant under test; fairness is not. Each acquire spawns git, so on a small
+// Windows runner one child can lose every race for several seconds while the others churn.
+const deadline = Date.now() + 20_000;
+const sleeper = new Int32Array(new SharedArrayBuffer(4));
 let index = 0;
 while (index < Number(iterationsText) || (acquired === 0 && Date.now() < deadline)) {
   index += 1;
@@ -75,11 +76,13 @@ while (index < Number(iterationsText) || (acquired === 0 && Date.now() < deadlin
     acquired += 1;
     if (verifyWriter(repo, lease.token).status !== 'PASS') violations.push('lost-lease-while-held');
     if (releaseWriter(repo, lease.token).status !== 'PASS') violations.push('release-failed');
-  } else if (lease.reason === 'acquire-interrupted-retry') {
-    violations.push('unexpected-unknown');
+  } else {
+    if (lease.reason === 'acquire-interrupted-retry') violations.push('unexpected-unknown');
+    // Break lockstep so the holder can finish instead of all contenders retrying at once.
+    Atomics.wait(sleeper, 0, 0, 1 + (index % 3));
   }
 }
-console.log(JSON.stringify({ name, acquired, violations }));
+console.log(JSON.stringify({ name, acquired, attempts: index, violations }));
 `;
 
 function git(cwd, ...args) {
@@ -366,7 +369,7 @@ test('six processes churning acquire/verify/release never share the lease', asyn
   await observer;
   for (const report of reports) {
     assert.deepEqual(report.violations, [], report.name);
-    assert.ok(report.acquired >= 1, `${report.name} never obtained the lease`);
+    assert.ok(report.acquired >= 1, `${report.name} never obtained the lease after ${report.attempts} attempts; state=${JSON.stringify(inspectWriter(repo))}`);
   }
   assert.ok(samples > 10, 'observer must actually sample during the churn');
   assert.equal(maxMembers, 1, 'two live lease members were observed at once');
