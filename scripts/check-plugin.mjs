@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactCheckPlugin } from "../lib/compact-output.mjs";
-import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES } from "../lib/route-contract.mjs";
+import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
+import { CRITICAL_TRIGGER_NAMES, ENGINEERING_TRIGGER_NAMES } from "../lib/model-policy.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
@@ -229,8 +230,8 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
 }
 
 const modelPolicy = readJsonFile("evals/model-policy.json");
-if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tiers) || !Array.isArray(modelPolicy.cases)) {
-  errors.push("evals/model-policy.json: expected version 1, tiers, and cases");
+if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tiers)) {
+  errors.push("evals/model-policy.json: expected version 1 and tiers");
 } else {
   for (const tier of MODEL_POLICIES) {
     if (!modelPolicy.tiers.includes(tier)) errors.push(`evals/model-policy.json: missing tier ${tier}`);
@@ -238,17 +239,17 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
   if (!DOWNGRADES.has(modelPolicy.singleModelFallback)) {
     errors.push("evals/model-policy.json: invalid singleModelFallback");
   }
-  const modelCaseIds = new Set();
-  for (const item of modelPolicy.cases) {
-    if (!item.id || modelCaseIds.has(item.id)) errors.push("evals/model-policy.json: duplicate or missing case id");
-    if (!item.expectedTier && !item.expectedFallback) errors.push(`evals/model-policy.json: ${item.id || "<unknown>"} needs expectedTier or expectedFallback`);
-    if (item.expectedTier && !modelPolicy.tiers.includes(item.expectedTier)) errors.push(`evals/model-policy.json: ${item.id} has invalid tier`);
-    modelCaseIds.add(item.id);
-  }
   if (modelPolicy.latestProbe?.ciAsserts) errors.push("evals/model-policy.json: latestProbe cannot claim ciAsserts");
-  if (modelPolicy.crossHostProbe?.ciAsserts) errors.push("evals/model-policy.json: crossHostProbe cannot claim ciAsserts");
+  // Trigger lists are documentation of the real rules: they must not drift from the implementation.
+  if (JSON.stringify(modelPolicy.criticalTriggers) !== JSON.stringify(CRITICAL_TRIGGER_NAMES)) {
+    errors.push("evals/model-policy.json: criticalTriggers must mirror lib/model-policy.mjs");
+  }
+  if (JSON.stringify(modelPolicy.engineeringTriggers) !== JSON.stringify(ENGINEERING_TRIGGER_NAMES)) {
+    errors.push("evals/model-policy.json: engineeringTriggers must mirror lib/model-policy.mjs");
+  }
+  const knownTriggers = new Set([...CRITICAL_TRIGGER_NAMES, ...ENGINEERING_TRIGGER_NAMES]);
   const executableCases = modelPolicy.executableCases;
-  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "high-risk", "engineering", "budget-sandwich", "escalation"];
+  const requiredGroups = ["negated-write", "readonly", "design-token", "code-cleanup", "data-destruction", "session-resume", "production-restore", "negation-plus-risk", "adversative", "unrated-high-risk", "high-risk", "engineering", "budget-sandwich", "escalation"];
   if (!Array.isArray(executableCases) || !executableCases.length) {
     errors.push("evals/model-policy.json: executableCases must run the preflight against real prompts");
   } else {
@@ -259,6 +260,10 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
       seen.add(item.id);
       if (!item.prompt || !item.group || !item.expectedTier) errors.push(`evals/model-policy.json: ${item.id || "<unknown>"} needs prompt, group, and expectedTier`);
       if (!modelPolicy.tiers.includes(item.expectedTier)) errors.push(`evals/model-policy.json: ${item.id} has invalid expectedTier`);
+      // A misspelled trigger name would otherwise disable the guard silently.
+      for (const trigger of [...(item.requiredTriggers || []), ...(item.forbiddenTriggers || [])]) {
+        if (!knownTriggers.has(trigger)) errors.push(`evals/model-policy.json: ${item.id} names unknown trigger ${trigger}`);
+      }
       groups.add(item.group);
       const result = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), ...(item.args || []), item.prompt], { encoding: "utf8" });
       if (result.status !== 0) {
