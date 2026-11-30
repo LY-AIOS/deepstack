@@ -13,7 +13,7 @@ function git(cwd, ...args) {
 }
 function setup(t) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-manifest-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(repo, 'init', '-b', 'main');
   git(repo, 'config', 'user.email', 'fixture@example.test');
   git(repo, 'config', 'user.name', 'fixture');
@@ -61,7 +61,7 @@ test('intent-to-add uncommitted manifest is not trusted', t => {
 
 function setupSchema1(t) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-s1-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(repo, 'init', '-b', 'main');
   git(repo, 'config', 'user.email', 'fixture@example.test');
   git(repo, 'config', 'user.name', 'fixture');
@@ -150,7 +150,7 @@ test('locally modified schema 1 manifest is REJECTED with non-zero exit code', t
 
 test('CRLF checkout of committed LF manifest passes while single-char drift rejects', t => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-crlf-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(repo, 'init', '-b', 'main');
   git(repo, 'config', 'user.email', 'fixture@example.test');
   git(repo, 'config', 'user.name', 'fixture');

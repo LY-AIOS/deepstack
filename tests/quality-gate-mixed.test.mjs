@@ -27,7 +27,7 @@ test('mixed Node frontend command succeeds', () => {
 });
 test('cross-platform schema-2 node component execution verifies PASS and FAIL', (t) => {
   const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-qg-node-'));
-  t.after(() => fs.rmSync(tmpRepo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmpRepo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const git = (...args) => {
     const res = spawnSync('git', args, { cwd: tmpRepo, encoding: 'utf8', shell: false });
     assert.equal(res.status, 0, res.stderr);
@@ -75,7 +75,7 @@ test('cwd escape and shell wrappers are rejected', () => {
 });
 test('an uncommitted package.json script change cannot be authorized by a committed manifest', (t) => {
   const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-qg-pkg-'));
-  t.after(() => fs.rmSync(tmpRepo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmpRepo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const git = (...args) => {
     const res = spawnSync('git', args, { cwd: tmpRepo, encoding: 'utf8', shell: false });
     assert.equal(res.status, 0, res.stderr);
@@ -95,9 +95,9 @@ test('an uncommitted package.json script change cannot be authorized by a commit
   assert.equal(result.status, 'REJECTED');
   assert.equal(result.reason, 'package.json-not-identical-to-committed-HEAD');
 });
-test('timeout kills the whole process group, not just the direct child', { skip: process.platform === 'win32' }, async (t) => {
+test('timeout kills the whole process group, not just the direct child', async (t) => {
   const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-qg-proc-'));
-  t.after(() => fs.rmSync(tmpRepo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmpRepo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const git = (...args) => {
     const res = spawnSync('git', args, { cwd: tmpRepo, encoding: 'utf8', shell: false });
     assert.equal(res.status, 0, res.stderr);

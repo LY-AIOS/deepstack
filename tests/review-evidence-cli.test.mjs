@@ -19,7 +19,7 @@ function git(cwd, ...args) {
 
 function fixture(t, { localChecks = [{ component: 'backend', category: 'test' }] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-review-cli-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const remote = path.join(dir, 'remote.git');
   spawnSync('git', ['init', '--bare', '-q', '-b', 'main', remote], { encoding: 'utf8' });
   const repo = path.join(dir, 'repo');

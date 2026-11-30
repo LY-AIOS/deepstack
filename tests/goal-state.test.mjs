@@ -64,7 +64,7 @@ fs.copyFileSync = function (...args) {
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-goalstate-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   return root;
 }
 function preload(root, name, source) {

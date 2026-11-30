@@ -14,7 +14,7 @@ function git(cwd, ...args) {
 }
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-scm-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const remote = path.join(root, 'remote.git');
   const repo = path.join(root, 'work');
   git(root, 'init', '--bare', '-b', 'main', remote);

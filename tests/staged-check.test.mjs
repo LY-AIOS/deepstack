@@ -12,7 +12,7 @@ function git(cwd, ...args) {
 }
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-staged-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(dir, 'init', '-b', 'main');
   git(dir, 'config', 'user.name', 'fixture');
   git(dir, 'config', 'user.email', 'fixture@example.test');

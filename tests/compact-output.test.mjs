@@ -44,7 +44,7 @@ test('quality-gate run --compact omits log tails on PASS', () => {
 
 test('quality-gate run --compact extracts failureSummary without ANSI on FAIL', (t) => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-compact-fail-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
 
   git(repo, 'init', '-b', 'main');
   git(repo, 'config', 'user.email', 'fixture@example.test');
@@ -115,7 +115,7 @@ test('project-doctor --compact outputs single-line compact JSON with preserved s
 
 test('staged-check --compact covers inspect PASS/FAIL and forwards failureSummary on run FAIL', (t) => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-compact-staged-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
 
   git(repo, 'init', '-b', 'main');
   git(repo, 'config', 'user.email', 'fixture@example.test');
@@ -231,7 +231,7 @@ test('goal-state --compact supports adapter, init, and summary', (t) => {
   assert.equal(typeof adapterObj.nativeGoal, 'boolean');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-compact-goal-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
 
   const initRes = spawnSync(process.execPath, [
     'scripts/goal-state.mjs', 'init', dir,
@@ -259,7 +259,7 @@ test('goal-state --compact supports adapter, init, and summary', (t) => {
 
 test('issue-governance --compact and check-plugin --compact emit compact single-line JSON', (t) => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-compact-issue-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({ git: { workflow: 'main-only' } }));
 
   const issueRes = spawnSync(process.execPath, ['scripts/issue-governance.mjs', 'status', repo, '--compact'], {

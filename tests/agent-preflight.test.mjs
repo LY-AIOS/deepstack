@@ -22,7 +22,7 @@ test('agent hook is read-only and gives only diagnostic context', () => {
     assert.match(out.stdout, /UNKNOWN/);
     assert.doesNotMatch(out.stdout, /please delete/);
     assert.deepEqual(fs.readdirSync(dir), before);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); }
 });
 test('malformed or hostile hook payload cannot cause a file write', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-hook-'));
@@ -30,12 +30,12 @@ test('malformed or hostile hook payload cannot cause a file write', () => {
     const out = hook(dir, '{broken-json');
     assert.equal(out.status, 0, out.stderr);
     assert.deepEqual(fs.readdirSync(dir), []);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }); }
 });
 
 test('agent-preflight emits read-only onboarding card without mutating repository', (t) => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-onboarding-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
 
   const git = (...args) => {
     const r = spawnSync('git', args, { cwd: repo, encoding: 'utf8', shell: false });

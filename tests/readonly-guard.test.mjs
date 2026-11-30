@@ -24,7 +24,7 @@ function runGuard(args) {
 
 test('readonly-guard handles valid/broken symlinks and detects symlink target change', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-rg-sym-'));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const repo = path.join(tmp, 'repo');
   const baseline = path.join(tmp, 'baseline.json');
   fs.mkdirSync(repo);
@@ -53,7 +53,7 @@ test('readonly-guard handles valid/broken symlinks and detects symlink target ch
 
 test('readonly-guard chunked hashing handles >128KiB files and detects mutations', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-rg-big-'));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const repo = path.join(tmp, 'repo');
   const baseline = path.join(tmp, 'baseline.json');
   fs.mkdirSync(repo);
@@ -77,7 +77,7 @@ test('readonly-guard chunked hashing handles >128KiB files and detects mutations
 
 test('readonly-guard sees .git/config, hook and exclude mutations that git status hides', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-rg-internal-'));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const repo = path.join(tmp, 'repo');
   const baseline = path.join(tmp, 'baseline.json');
   fs.mkdirSync(repo);
@@ -108,7 +108,7 @@ test('readonly-guard sees .git/config, hook and exclude mutations that git statu
 
 test('readonly-guard sees common-dir hook changes from a linked worktree', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-rg-wt-'));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const repo = path.join(tmp, 'repo');
   const worktree = path.join(tmp, 'wt');
   const baseline = path.join(tmp, 'baseline.json');

@@ -13,7 +13,7 @@ function git(cwd, ...args) {
 }
 function fixture(t, options = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-doctor-'));
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const remote = path.join(home, 'origin.git');
   const repo = path.join(home, 'repo');
   git(home, 'init', '--bare', '-b', 'main', remote);
@@ -80,14 +80,14 @@ test('nested project directory resolves its Git root, not its parent', (t) => {
 });
 test('missing Git repo is reported without creating files', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-no-git-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const r = inspectProject(dir);
   assert.equal(r.status, 'UNKNOWN');
   assert.deepEqual(fs.readdirSync(dir), []);
 });
 test('pure ESM Node repository without package.json is detected as node', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-esm-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(dir, 'init', '-b', 'main');
   git(dir, 'config', 'user.email', 'fixture@example.test');
   git(dir, 'config', 'user.name', 'fixture');
@@ -99,7 +99,7 @@ test('pure ESM Node repository without package.json is detected as node', (t) =>
 });
 test('repository without Node or Python markers reports empty technologies', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-plain-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(dir, 'init', '-b', 'main');
   git(dir, 'config', 'user.email', 'fixture@example.test');
   git(dir, 'config', 'user.name', 'fixture');

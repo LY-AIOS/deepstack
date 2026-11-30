@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,34 +88,69 @@ function resolveSpawnTarget(executable, args) {
   return { executable, args };
 }
 
-function killProcessGroup(child) {
-  // Grandchildren (npm -> pre/post hooks -> test runner) survive a plain timeout kill.
-  try {
-    if (process.platform !== "win32" && Number.isInteger(child.pid)) process.kill(-child.pid, "SIGKILL");
-  } catch {
-    // Already gone.
-  }
+/**
+ * Runs a command in its own process group and kills the whole tree on timeout.
+ * spawnSync's timeout only terminates the direct child: on Windows an `npm -> node` descendant
+ * keeps running (and can keep writing into the repository) after the gate already reported
+ * TIMEOUT. Killing while the direct child is still alive is what lets taskkill /T find the tree.
+ */
+function spawnWithTimeout(target, { cwd, timeoutMs, env }) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const child = spawn(target.executable, target.args, {
+      cwd, shell: false, env, windowsHide: true,
+      detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let timedOut = false;
+    let settled = false;
+    let timer = null;
+    let graceTimer = null;
+    const finish = (status, exitCode, extraStderr = "") => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (graceTimer) clearTimeout(graceTimer);
+      resolve({
+        status,
+        exitCode,
+        elapsedMs: Date.now() - started,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8") || extraStderr,
+      });
+    };
+    const killTree = () => {
+      if (!Number.isInteger(child.pid)) return;
+      if (process.platform === "win32") {
+        spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+          shell: false, timeout: 15_000, encoding: "utf8", windowsHide: true,
+        });
+        return;
+      }
+      try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ }
+    };
+    child.stdout.on("data", (chunk) => stdoutChunks.push(chunk));
+    child.stderr.on("data", (chunk) => stderrChunks.push(chunk));
+    child.on("error", (error) => {
+      finish(error.code === "ENOENT" ? "NOT_CONFIGURED" : "FAIL", null, error.message);
+    });
+    child.on("close", (code) => {
+      finish(timedOut ? "TIMEOUT" : code === 0 ? "PASS" : "FAIL", code);
+    });
+    timer = setTimeout(() => {
+      timedOut = true;
+      killTree();
+      // Never hang the gate on an unkillable descendant.
+      graceTimer = setTimeout(() => finish("TIMEOUT", null), 5_000);
+    }, timeoutMs);
+  });
 }
 
-function execute(repo, command, timeoutMs) {
-  const started = Date.now();
+async function execute(repo, command, timeoutMs) {
   const target = resolveSpawnTarget("npm", ["run", command.match(/^npm run ([a-zA-Z0-9:_-]+)$/)[1]]);
-  const child = spawnSync(target.executable, target.args, {
-    cwd: repo,
-    encoding: "utf8",
-    timeout: timeoutMs,
-    killSignal: "SIGKILL",
-    detached: process.platform !== "win32",
-    shell: false,
-    env: cleanGitEnv(),
-  });
-  const elapsedMs = Date.now() - started;
-  if (child.error?.code === "ETIMEDOUT") {
-    killProcessGroup(child);
-    return { status: "TIMEOUT", exitCode: null, elapsedMs, stdout: child.stdout || "", stderr: child.stderr || "" };
-  }
-  const status = child.status === 0 ? "PASS" : "FAIL";
-  return { status, exitCode: child.status, elapsedMs, stdout: child.stdout || "", stderr: child.stderr || "" };
+  return spawnWithTimeout(target, { cwd: repo, timeoutMs, env: cleanGitEnv() });
 }
 
 function plan(repoInput, manifestInput = null, options = {}) {
@@ -257,7 +292,7 @@ function componentCommand(repo, manifest, options) {
   if (realRoot !== realCwd && !within(realRoot, realCwd)) return { status: "REJECTED", reason: "cwd-escape" };
   return { status: "AUTHORIZED", executable, args, cwd, component: id };
 }
-function runComponent(repo, manifest, options) {
+async function runComponent(repo, manifest, options) {
   const formatRun = (result, rawStdout = "", rawStderr = "") =>
     options.compact ? compactQualityGateRun(result, rawStdout, rawStderr) : result;
   const category = options.category || "test";
@@ -282,29 +317,23 @@ function runComponent(repo, manifest, options) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 3_600_000) {
     return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "invalid-timeout" });
   }
-  const started = Date.now();
   const target = resolveSpawnTarget(spec.executable, spec.args);
-  const child = spawnSync(target.executable, target.args, {
-    cwd: spec.cwd, encoding: "utf8", shell: false, timeout: timeoutMs,
-    killSignal: "SIGKILL", detached: process.platform !== "win32",
+  const executed = await spawnWithTimeout(target, {
+    cwd: spec.cwd,
+    timeoutMs,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
   });
-  if (child.error?.code === "ETIMEDOUT") killProcessGroup(child);
-  const status = child.error?.code === "ETIMEDOUT" ? "TIMEOUT"
-    : child.error?.code === "ENOENT" ? "NOT_CONFIGURED"
-    : child.status === 0 ? "PASS" : "FAIL";
-  const rawStdout = child.stdout || "";
-  const rawStderr = child.stderr || child.error?.message || "";
+  const { status, stdout: rawStdout, stderr: rawStderr } = executed;
   return formatRun({
     schema: 2, command: "run", category, component: spec.component,
     status, executable: spec.executable, args: spec.args, cwd: spec.cwd,
-    exitCode: child.status, elapsedMs: Date.now() - started,
+    exitCode: executed.exitCode, elapsedMs: executed.elapsedMs,
     stdoutTail: rawStdout.slice(-400),
     stderrTail: rawStderr.slice(-400),
   }, rawStdout, rawStderr);
 }
 
-function runCategory(repoInput, options) {
+async function runCategory(repoInput, options) {
   const emit = (result, rawStdout = "", rawStderr = "") => {
     const out = options.compact ? compactQualityGateRun(result, rawStdout, rawStderr) : result;
     console.log(JSON.stringify(out));
@@ -314,7 +343,7 @@ function runCategory(repoInput, options) {
   const repo = path.resolve(repoInput);
   const manifest = readJson(path.resolve(options.manifest));
   if (manifest.schema === 2) {
-    const result = runComponent(repo, manifest, options);
+    const result = await runComponent(repo, manifest, options);
     console.log(JSON.stringify(result));
     if (["FAIL", "TIMEOUT", "REJECTED"].includes(result.status)) process.exitCode = 1;
     return result;
@@ -352,7 +381,7 @@ function runCategory(repoInput, options) {
   if (!trust.ok) {
     return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command, reason: trust.reason });
   }
-  const executed = execute(repo, command, timeoutMs);
+  const executed = await execute(repo, command, timeoutMs);
   return emit({
     schema: 1,
     action: "run",
@@ -412,7 +441,7 @@ try {
   else if (command === "validate" && rest[0]) validateReport(rest[0]);
   else if (command === "run") {
     const { repo, options } = parseRunArgs(rest);
-    runCategory(repo, options);
+    await runCategory(repo, options);
   }
   else usage();
 } catch (error) {

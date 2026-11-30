@@ -17,7 +17,7 @@ function git(cwd, ...args) {
 
 function makeGitRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-install-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(dir, 'init', '-b', 'main');
   git(dir, 'config', 'user.email', 'install@example.test');
   git(dir, 'config', 'user.name', 'install');
@@ -125,7 +125,7 @@ test('installed git pre-push hook forwards remote args and stdin to block tags/w
     return;
   }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-git-e2e-'));
-  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const remote = path.join(home, 'origin.git');
   const remote2 = path.join(home, 'other.git');
   const repo = path.join(home, 'work');
@@ -181,7 +181,7 @@ test('install-hooks refuses symlinked .claude, home targets, global hooksPath, a
   const repo = makeGitRepo(t);
   // Symlinked .claude would redirect the write outside the repository.
   const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-install-outside-'));
-  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   try {
     fs.symlinkSync(elsewhere, path.join(repo, '.claude'), 'dir');
   } catch (error) {
@@ -202,7 +202,7 @@ test('install-hooks refuses symlinked .claude, home targets, global hooksPath, a
 
   // A global core.hooksPath must not leak the hook into other repositories.
   const configFile = path.join(t.constructor.name ? fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-gitcfg-')) : os.tmpdir(), 'gitconfig');
-  t.after(() => fs.rmSync(path.dirname(configFile), { recursive: true, force: true }));
+  t.after(() => fs.rmSync(path.dirname(configFile), { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const globalHooks = path.join(path.dirname(configFile), 'global-hooks');
   // Write through git: a raw Windows path contains backslashes, which git config treats as escapes.
   const configWrite = spawnSync('git', ['config', '--file', configFile, 'core.hooksPath', globalHooks], { encoding: 'utf8', shell: false });
@@ -258,7 +258,7 @@ test('installed Claude hook entries block on failure and pin absolute commands',
 test('install-hooks accepts the common hooks dir of a linked worktree', (t) => {
   const repo = makeGitRepo(t);
   const worktree = path.join(path.dirname(repo), `wt-${Date.now()}`);
-  t.after(() => fs.rmSync(worktree, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(worktree, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(repo, 'worktree', 'add', '-q', '-b', 'install-probe', worktree);
   const result = spawnSync(process.execPath, [installer, worktree, '--git', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
   assert.equal(result.status, 0, result.stdout + result.stderr);
