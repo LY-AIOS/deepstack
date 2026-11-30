@@ -59,6 +59,7 @@ function gitRoot(cwd) {
   const r = spawnSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], {
     encoding: 'utf8',
     shell: false,
+    timeout: 15_000,
   });
   return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : null;
 }
@@ -101,6 +102,7 @@ function runSubScript(scriptRel, scriptArgs, { input } = {}) {
     cwd: deepstackRoot,
     encoding: 'utf8',
     shell: false,
+    timeout: 120_000,
     ...(input !== undefined ? { input } : {}),
   });
   if (child.stdout) process.stdout.write(child.stdout);
@@ -128,7 +130,7 @@ if (event === 'stop-gate') {
 
     const repoRoot = gitRoot(effectiveCwd);
     const diffCached = repoRoot
-      ? spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], { encoding: 'utf8', shell: false })
+      ? spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], { encoding: 'utf8', shell: false, timeout: 15_000 })
       : null;
     const hasStagedChanges = diffCached?.status === 1;
     if (!hasStagedChanges) {
@@ -157,7 +159,7 @@ if (event === 'stop-gate') {
     const child = spawnSync(
       process.execPath,
       [stagedScript, 'inspect', repoRoot, ...(compact ? ['--compact'] : [])],
-      { cwd: deepstackRoot, encoding: 'utf8', shell: false },
+      { cwd: deepstackRoot, encoding: 'utf8', shell: false, timeout: 120_000 },
     );
 
     let stagedCheck = null;
@@ -198,7 +200,7 @@ if (event === 'stop-gate') {
   const cleanEnv = { ...process.env };
   delete cleanEnv.GIT_INDEX_FILE;
   const indexProbe = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--git-path', 'index'], {
-    encoding: 'utf8', shell: false, env: cleanEnv,
+    encoding: 'utf8', shell: false, env: cleanEnv, timeout: 15_000,
   });
   const canonical = (target) => { try { return fs.realpathSync(target); } catch { return target; } };
   const defaultIndex = indexProbe.status === 0 ? canonical(path.resolve(repoRoot, indexProbe.stdout.trim())) : null;
@@ -211,7 +213,7 @@ if (event === 'stop-gate') {
     process.exit(1);
   }
   const child = spawnSync(process.execPath, [scriptPath, ...args], {
-    cwd: deepstackRoot, encoding: 'utf8', shell: false,
+    cwd: deepstackRoot, encoding: 'utf8', shell: false, timeout: 120_000,
   });
   if (child.stdout) process.stdout.write(child.stdout);
   if (child.stderr) process.stderr.write(child.stderr);

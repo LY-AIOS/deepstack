@@ -23,7 +23,7 @@ function readJson(rel) {
 }
 
 function gitHeadSha() {
-  const r = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" });
+  const r = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", shell: false, timeout: 15_000 });
   return r.status === 0 ? r.stdout.trim() : "unknown";
 }
 
@@ -91,6 +91,8 @@ function modelPolicyForPrompt(prompt) {
   const child = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), prompt], {
     encoding: "utf8",
     maxBuffer: MAX_OUTPUT_BYTES,
+    timeout: 30_000,
+    shell: false,
   });
   if (child.status !== 0) return null;
   try {

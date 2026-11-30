@@ -30,7 +30,7 @@ if (baselineRelative === "" || (!baselineRelative.startsWith("..") && !path.isAb
 }
 
 function git(args) {
-  const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", shell: false, timeout: 20_000 });
   if (result.error) fail(`git unavailable: ${result.error.message}`);
   if (result.status !== 0) fail((result.stderr || "git command failed").trim());
   return result.stdout;

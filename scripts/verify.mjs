@@ -13,6 +13,8 @@ function runNode(script, args = [], options = {}) {
   return spawnSync(process.execPath, [path.join(root, script), ...args], {
     cwd: root,
     encoding: "utf8",
+    timeout: 180_000,
+    shell: false,
     ...options,
   });
 }
@@ -65,9 +67,10 @@ function runReadonlyGuardSuite() {
   const baseline = path.join(os.tmpdir(), `deepstack-rg-baseline-${Date.now()}.json`);
   try {
     fs.writeFileSync(path.join(dir, "README.md"), "seed\n");
-    spawnSync("git", ["init"], { cwd: dir });
-    spawnSync("git", ["add", "README.md"], { cwd: dir });
-    spawnSync("git", ["-c", "user.email=verify@local", "-c", "user.name=verify", "commit", "-m", "init"], { cwd: dir });
+    const gitProbe = (args) => spawnSync("git", args, { cwd: dir, encoding: "utf8", shell: false, timeout: 15_000 });
+    gitProbe(["init"]);
+    gitProbe(["add", "README.md"]);
+    gitProbe(["-c", "user.email=verify@local", "-c", "user.name=verify", "commit", "-m", "init"]);
     const snap = runNode("scripts/readonly-guard.mjs", ["snapshot", dir, baseline]);
     record("readonly-guard:snapshot", snap.status === 0, snap.stderr || snap.stdout);
     const clean = runNode("scripts/readonly-guard.mjs", ["verify", dir, baseline]);
@@ -186,11 +189,16 @@ function runNodeTestSuite() {
 
 function runCiContractCheck() {
   // Node 20 cannot expand `tests/*.test.mjs` on the Windows runner, so CI lists the files explicitly.
+  // The Windows job may split them across steps; every test file must be listed exactly once.
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/validate.yml"), "utf8");
-  const listed = ([...workflow.matchAll(/node --test (tests\/[^\n*]+)/g)].pop() || [])[1] || "";
-  const listedFiles = listed.split(/\s+/).filter(Boolean);
-  record("ci:windows-test-list", listedFiles.length > 0 && listedFiles.join(" ") === testFiles().join(" "),
-    `${listedFiles.length} listed, ${testFiles().length} present`);
+  const listed = new Set(
+    [...workflow.matchAll(/tests\/[^\s*]+\.test\.mjs/g)].map((match) => match[0]),
+  );
+  const expected = testFiles();
+  const missing = expected.filter((file) => !listed.has(file));
+  const extra = [...listed].filter((file) => !expected.includes(file));
+  record("ci:windows-test-list", missing.length === 0 && extra.length === 0,
+    `${listed.size} listed, ${expected.length} present${missing.length ? `; missing ${missing.join(",")}` : ""}${extra.length ? `; extra ${extra.join(",")}` : ""}`);
 }
 
 runNodeTestSuite();

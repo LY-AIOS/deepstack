@@ -355,7 +355,7 @@ if (!modelPolicy || modelPolicy.version !== 1 || !Array.isArray(modelPolicy.tier
         if (!knownTriggers.has(trigger)) errors.push(`evals/model-policy.json: ${item.id} names unknown trigger ${trigger}`);
       }
       groups.add(item.group);
-      const result = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), ...(item.args || []), item.prompt], { encoding: "utf8" });
+      const result = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), ...(item.args || []), item.prompt], { encoding: "utf8", timeout: 30_000, shell: false });
       if (result.status !== 0) {
         errors.push(`model-policy ${item.id}: exit ${result.status} ${(result.stderr || "").trim()}`);
         continue;

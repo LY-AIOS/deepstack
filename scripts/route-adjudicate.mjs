@@ -33,7 +33,7 @@ function readInput(flag) {
 }
 
 function modelPolicyForPrompt(prompt) {
-  const child = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), prompt], { encoding: "utf8" });
+  const child = spawnSync(process.execPath, [path.join(root, "scripts/model-policy.mjs"), prompt], { encoding: "utf8", shell: false, timeout: 30_000 });
   if (child.status !== 0) return null;
   try {
     return JSON.parse(child.stdout);

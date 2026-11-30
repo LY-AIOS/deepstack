@@ -180,7 +180,7 @@ function within(base, file) {
 }
 function committedBytesMatch(repo, full) {
   const gitRoot = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-    cwd: repo, encoding: "utf8", shell: false, env: cleanGitEnv(),
+    cwd: repo, encoding: "utf8", shell: false, env: cleanGitEnv(), timeout: 15_000,
   });
   if (gitRoot.status !== 0) return { ok: false };
   let root;
