@@ -19,7 +19,7 @@ function runCli(args) {
 
 function makeFixtureEvidence(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-ha-test-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const evidencePath = path.join(dir, 'evidence.json');
   const rec = runCli(['record-fixture', '--out', evidencePath]);
   assert.equal(rec.status, 0, rec.stderr);
@@ -281,7 +281,7 @@ test('probe-live distinguishes malformed config from unconfigured and rejects in
 });
 test('route-adjudicate cannot skip the preflight when the policy script is broken', (t) => {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-ha-mutate-'));
-  t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(copy, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   for (const entry of ['scripts', 'lib', 'evals']) {
     fs.cpSync(path.join(root, entry), path.join(copy, entry), { recursive: true });
   }

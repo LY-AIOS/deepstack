@@ -89,7 +89,7 @@ function git(cwd, ...args) {
 }
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-lease-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const repo = path.join(root, 'work');
   git(root, 'init', '-q', '-b', 'main', repo);
   const dir = path.join(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'deepstack', 'writer.lock');

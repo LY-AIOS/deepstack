@@ -39,7 +39,7 @@ test('boundary parsing produces obligations not proof, preserves Chinese negativ
 });
 test('existing human matrix is never overwritten silently', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-matrix-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const file = path.join(dir, 'matrix.md');
   assert.equal(writeMatrix(file, 'first').status, 'PASS');
   assert.equal(writeMatrix(file, 'new').status, 'BLOCKED');

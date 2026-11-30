@@ -12,7 +12,7 @@ const copyEntries = ['scripts', 'lib', 'evals', 'skills', 'docs', 'templates', '
 
 function copyTree(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-check-plugin-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   for (const entry of copyEntries) {
     fs.cpSync(path.join(root, entry), path.join(dir, entry), { recursive: true });
   }

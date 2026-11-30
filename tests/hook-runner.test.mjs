@@ -18,7 +18,7 @@ function git(cwd, ...args) {
 
 function makeGitRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-hook-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   git(dir, 'init', '-b', 'main');
   git(dir, 'config', 'user.email', 'hook@example.test');
   git(dir, 'config', 'user.name', 'hook');
@@ -30,7 +30,7 @@ function makeGitRepo(t) {
 
 test('hook-runner stop-gate exits 0 for non-git dir or repo without staged changes, and inspects staged changes', (t) => {
   const nonGit = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-nongit-'));
-  t.after(() => fs.rmSync(nonGit, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(nonGit, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
   const rNonGit = spawnSync(process.execPath, [runner, 'stop-gate', '--compact'], {
     cwd: root,
     input: JSON.stringify({ cwd: nonGit }),
