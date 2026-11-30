@@ -22,12 +22,12 @@ user-invocable: false
 4. 受影响的单元/集成测试，再运行项目要求的完整测试。
 5. 项目已配置的安全、依赖或 secret 检查。
 
-每项使用 `PASS`、`FAIL`、`NOT_CONFIGURED` 或 `SKIPPED: <reason>`。不得把未运行写成通过。
+每项使用 `PASS`、`FAIL`、`NOT_CONFIGURED`、`SKIPPED: <reason>`、`NOT_RUN`、`TIMEOUT` 或 `REJECTED`（与 `evals/quality-gate.json` 的 `statuses` 一致）。不得把未运行写成通过。
 
 ## 输出契约
 
 ```text
-质量门：PASS / FAIL / PARTIAL
+质量门：PASS / FAIL
 format: <状态> <命令>
 lint: <状态> <命令>
 type: <状态> <命令>

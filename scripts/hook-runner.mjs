@@ -126,37 +126,28 @@ if (event === 'stop-gate') {
       process.exit(decision.exitCode);
     }
 
-    if (stdinPayload?.stop_hook_active === true) {
-      process.exit(0);
-    }
-
     const repoRoot = gitRoot(effectiveCwd);
-    if (!repoRoot) process.exit(0);
-
-    const diffCached = spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], {
-      encoding: 'utf8',
-      shell: false,
-    });
-    if (diffCached.status === 0) process.exit(0);
-    if (diffCached.status !== 1) {
+    const diffCached = repoRoot
+      ? spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], { encoding: 'utf8', shell: false })
+      : null;
+    const hasStagedChanges = diffCached?.status === 1;
+    if (!hasStagedChanges) {
+      // One decision path: loop guard, non-repo and no-staged cases all live in evaluateStopGate.
       const decision = evaluateStopGate({
         payloadState: jsonHook.kind,
         payload: stdinPayload,
-        isGitRepo: true,
-        hasStagedChanges: true,
-        scriptError: 'git-diff-cached-failed',
+        isGitRepo: Boolean(repoRoot),
+        hasStagedChanges: false,
+        ...(diffCached && diffCached.status !== 0 ? { scriptError: 'git-diff-cached-failed' } : {}),
       });
-      console.error(JSON.stringify(decision));
+      if (decision.exitCode !== 0) console.error(JSON.stringify(decision));
       process.exit(decision.exitCode);
     }
 
     const stagedScript = path.join(deepstackRoot, 'scripts/staged-check.mjs');
     if (!fs.existsSync(stagedScript)) {
       const decision = evaluateStopGate({
-        payloadState: jsonHook.kind,
-        payload: stdinPayload,
-        isGitRepo: true,
-        hasStagedChanges: true,
+        payloadState: jsonHook.kind, payload: stdinPayload, isGitRepo: true, hasStagedChanges: true,
         scriptError: 'missing-staged-check-script',
       });
       console.error(JSON.stringify(decision));
@@ -177,12 +168,8 @@ if (event === 'stop-gate') {
     }
 
     const decision = evaluateStopGate({
-      payloadState: jsonHook.kind,
-      payload: stdinPayload,
-      isGitRepo: true,
-      hasStagedChanges: true,
-      stagedCheck,
-      scriptError: stagedCheck ? null : 'invalid-staged-check-output',
+      payloadState: jsonHook.kind, payload: stdinPayload, isGitRepo: true, hasStagedChanges: true,
+      stagedCheck, scriptError: stagedCheck ? null : 'invalid-staged-check-output',
     });
 
     if (decision.exitCode === 0) {
@@ -194,13 +181,8 @@ if (event === 'stop-gate') {
   } catch (error) {
     console.error(
       JSON.stringify({
-        exitCode: 1,
-        allow: true,
-        blocking: false,
-        status: 'ERROR',
-        hook: 'stop-gate',
-        reason: 'hook-internal-error',
-        error: error.message,
+        exitCode: 1, allow: true, blocking: false, status: 'ERROR', hook: 'stop-gate',
+        reason: 'hook-internal-error', error: error.message,
       }),
     );
     process.exit(1);

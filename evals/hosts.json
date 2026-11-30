@@ -14,31 +14,6 @@
     "model-policy",
     "hooks"
   ],
-  "skillGates": [
-    {
-      "skill": "arena",
-      "requiresAllConfirmed": [
-        "parallel-agents",
-        "isolated-workspace"
-      ],
-      "message": "arena needs confirmed parallel agents and isolated workspaces"
-    },
-    {
-      "skill": "swarm",
-      "requiresAllConfirmed": [
-        "parallel-agents",
-        "isolated-workspace"
-      ],
-      "message": "swarm needs confirmed parallel agents and isolated workspaces"
-    },
-    {
-      "skill": "interrogate",
-      "requiresAnyConfirmed": [
-        "parallel-agents"
-      ],
-      "fallbackNote": "Without parallel-agents, interrogate must run sequential multi-persona and disclose downgrade"
-    }
-  ],
   "hosts": [
     {
       "id": "claude-code",
