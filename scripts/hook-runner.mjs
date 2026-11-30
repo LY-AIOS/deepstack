@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   evaluatePreToolUse,
   evaluateStopGate,
+  extractCandidatePaths,
   loadProtectedPathsConfig,
   parseHookStdin,
 } from '../lib/hook-runner.mjs';
@@ -60,6 +61,34 @@ function gitRoot(cwd) {
     shell: false,
   });
   return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : null;
+}
+
+function nearestExistingDir(target) {
+  let cur = target;
+  for (let hops = 0; hops < 64; hops += 1) {
+    if (fs.existsSync(cur)) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) return cur;
+    cur = parent;
+  }
+  return cur;
+}
+
+// Every repository between the target and the session root contributes its committed policy.
+function repoRootsForTarget(absTarget, stopRoot) {
+  const roots = new Set();
+  let cur = nearestExistingDir(path.dirname(absTarget));
+  for (let hops = 0; hops < 64; hops += 1) {
+    const root = gitRoot(cur);
+    if (root) {
+      roots.add(path.resolve(root));
+      if (path.resolve(root) === path.resolve(stopRoot)) break;
+    }
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  return roots;
 }
 
 function runSubScript(scriptRel, scriptArgs, { input } = {}) {
@@ -235,15 +264,34 @@ if (event === 'stop-gate') {
       cliPaths: protectFlags,
       envValue: process.env.DEEPSTACK_PROTECTED_PATHS || '',
     });
-    const readonlyLock = process.env.DEEPSTACK_READONLY_LOCK === '1';
+    // A target inside a nested repository is governed by that repository's committed policy as well.
+    const mergedPaths = new Set(protectedPaths);
+    let mergedError = configError;
+    const extraRoots = new Set();
+    for (const target of extractCandidatePaths(stdinPayload?.tool_input)) {
+      const abs = path.isAbsolute(target) ? target : path.resolve(effectiveCwd, target);
+      for (const root of repoRootsForTarget(abs, repoRoot)) {
+        if (root !== path.resolve(repoRoot)) extraRoots.add(root);
+      }
+    }
+    for (const targetRoot of extraRoots) {
+      const extra = loadProtectedPathsConfig({ repoRoot: targetRoot });
+      // Rules are written relative to their own repository root; rebase them onto the session root.
+      const prefix = path.relative(repoRoot, targetRoot).replaceAll('\\', '/');
+      if (!prefix || prefix.startsWith('..')) continue;
+      for (const rule of extra.protectedPaths) mergedPaths.add(`${prefix}/${rule.replace(/^\.\//, '')}`);
+      mergedError ??= extra.configError;
+    }
+    const lockValue = String(process.env.DEEPSTACK_READONLY_LOCK || '').trim().toLowerCase();
+    const readonlyLock = ['1', 'true', 'yes', 'on'].includes(lockValue);
     const decision = evaluatePreToolUse({
       payload: stdinPayload,
       payloadState: jsonHook.kind,
       repoRoot,
       cwd: effectiveCwd,
-      protectedPaths,
+      protectedPaths: [...mergedPaths],
       readonlyLock,
-      configError,
+      configError: mergedError,
     });
     if (!decision.allow) {
       console.error(JSON.stringify(decision));

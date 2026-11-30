@@ -124,6 +124,27 @@ test('hook-runner pre-tool-use enforces opt-in protectedPaths and readonlyLock',
     path.join(repo, 'deepstack.config.json'),
     JSON.stringify({ hooks: { protectedPaths: ['evals/', 'deepstack-quality-gate.json'] } }),
   );
+  // The policy must be the committed bytes: an uncommitted edit fails closed instead of applying.
+  const uncommitted = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Edit', tool_input: { file_path: 'src/app.mjs' } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(uncommitted.status, 2);
+  assert.equal(JSON.parse(uncommitted.stderr).reason, 'invalid-hook-config');
+  assert.match(JSON.parse(uncommitted.stderr).error, /config-not-committed/);
+  git(repo, 'add', 'deepstack.config.json');
+  git(repo, 'commit', '-m', 'protected paths policy');
+  // The policy file itself is always protected, even when the rule list omits it.
+  const selfProtect = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: 'deepstack.config.json' } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(selfProtect.status, 2);
+  assert.equal(JSON.parse(selfProtect.stderr).matchedRule, 'deepstack.config.json');
 
   // Protected path blocked with exit 2
   const blockedConfig = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
@@ -292,6 +313,8 @@ test('hook-runner pre-tool-use fails closed on malformed/empty stdin, invalid co
     path.join(repo, 'deepstack.config.json'),
     JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }),
   );
+  git(repo, 'add', 'deepstack.config.json');
+  git(repo, 'commit', '-m', 'protected paths policy');
 
   for (const [label, stdinText, expectedReason] of [
     ['malformed', '{not-json', 'invalid-hook-payload'],
@@ -428,4 +451,96 @@ test('pre-commit allows pathspec-limited commits without certifying unrelated wo
   const payload = JSON.parse(limited.stdout);
   assert.equal(payload.status, 'PASS');
   assert.ok(payload.warnings.includes('unstaged-changes-outside-commit'), JSON.stringify(payload));
+});
+
+test('pre-tool-use resolves symlinks before ".." and normalizes Unicode', (t) => {
+  const repo = makeGitRepo(t);
+  fs.mkdirSync(path.join(repo, 'evals', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'evals', 'cases.json'), '{}\n');
+  fs.symlinkSync(path.join(repo, 'evals', 'sub'), path.join(repo, 'alias'));
+  fs.writeFileSync(
+    path.join(repo, 'deepstack.config.json'),
+    JSON.stringify({ hooks: { protectedPaths: ['evals/', 'café/'] } }),
+  );
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'policy and evals');
+
+  const throughSymlink = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: `${repo}/alias/../cases.json` } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(throughSymlink.status, 2, throughSymlink.stderr);
+  assert.equal(JSON.parse(throughSymlink.stderr).path, 'evals/cases.json');
+
+  // The filesystem may hand back NFD; the rule is written in NFC.
+  const nfd = `cafe\u0301/notes.md`;
+  const unicode = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: nfd } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(unicode.status, 2, unicode.stderr);
+  assert.equal(JSON.parse(unicode.stderr).matchedRule, 'café/');
+});
+test('unmatchable protected path rules fail closed instead of silently matching nothing', (t) => {
+  const repo = makeGitRepo(t);
+  for (const rule of ['.', '..', '/abs/path', 'evals/**', '*']) {
+    const result = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact', '--protect', rule], {
+      cwd: root,
+      input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: 'src/app.mjs' } }),
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(result.status, 2, `${rule}: ${result.stderr}`);
+    assert.equal(JSON.parse(result.stderr).reason, 'invalid-hook-config', rule);
+  }
+});
+test('readonly lock accepts documented truthy values', (t) => {
+  const repo = makeGitRepo(t);
+  for (const value of ['1', 'true', 'yes', 'on', 'TRUE']) {
+    const result = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+      cwd: root,
+      env: { ...process.env, DEEPSTACK_READONLY_LOCK: value },
+      input: JSON.stringify({ cwd: repo, tool_name: 'Write', tool_input: { file_path: 'src/app.mjs' } }),
+      encoding: 'utf8',
+      shell: false,
+    });
+    assert.equal(result.status, 2, value);
+    assert.equal(JSON.parse(result.stderr).reason, 'readonly-lock-enabled', value);
+  }
+});
+test('a target inside a nested repository is governed by that repository policy too', (t) => {
+  const outer = makeGitRepo(t);
+  fs.writeFileSync(path.join(outer, 'deepstack.config.json'), JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }));
+  git(outer, 'add', '.');
+  git(outer, 'commit', '-m', 'outer policy');
+  const inner = path.join(outer, 'vendor', 'lib');
+  fs.mkdirSync(inner, { recursive: true });
+  git(inner, 'init', '-b', 'main');
+  git(inner, 'config', 'user.email', 'inner@example.test');
+  git(inner, 'config', 'user.name', 'inner');
+  fs.writeFileSync(path.join(inner, 'deepstack.config.json'), JSON.stringify({ hooks: { protectedPaths: ['src/'] } }));
+  git(inner, 'add', '.');
+  git(inner, 'commit', '-m', 'inner policy');
+
+  const nested = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: outer, tool_name: 'Edit', tool_input: { file_path: 'vendor/lib/src/app.mjs' } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(nested.status, 2, nested.stderr);
+  // Nested rules are rebased onto the session repository root.
+  assert.equal(JSON.parse(nested.stderr).matchedRule, 'vendor/lib/src/');
+  // The outer policy still applies to outer paths.
+  const outerPath = spawnSync(process.execPath, [runner, 'pre-tool-use', '--compact'], {
+    cwd: root,
+    input: JSON.stringify({ cwd: outer, tool_name: 'Edit', tool_input: { file_path: 'evals/cases.json' } }),
+    encoding: 'utf8',
+    shell: false,
+  });
+  assert.equal(outerPath.status, 2);
 });

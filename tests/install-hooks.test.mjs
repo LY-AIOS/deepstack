@@ -176,3 +176,74 @@ test('installed git pre-push hook forwards remote args and stdin to block tags/w
   const validPush = spawnSync('git', ['push', 'origin', 'feat/hook-e2e'], { cwd: repo, env, encoding: 'utf8' });
   assert.equal(validPush.status, 0, validPush.stderr || validPush.stdout);
 });
+
+test('install-hooks refuses symlinked .claude, home targets, global hooksPath, and backs up replaced hooks', (t) => {
+  const repo = makeGitRepo(t);
+  // Symlinked .claude would redirect the write outside the repository.
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-install-outside-'));
+  t.after(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+  fs.symlinkSync(elsewhere, path.join(repo, '.claude'));
+  const symlinked = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(symlinked.status, 1);
+  assert.match(symlinked.stdout + symlinked.stderr, /symlinked \.claude/);
+  assert.equal(fs.existsSync(path.join(elsewhere, 'settings.json')), false);
+  fs.unlinkSync(path.join(repo, '.claude'));
+
+  // Refuse the home directory and non-root targets.
+  const home = spawnSync(process.execPath, [installer, os.homedir(), '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(home.status, 1);
+  const subdir = spawnSync(process.execPath, [installer, path.join(repo, 'sub'), '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(subdir.status, 1);
+
+  // A global core.hooksPath must not leak the hook into other repositories.
+  const configFile = path.join(t.constructor.name ? fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-gitcfg-')) : os.tmpdir(), 'gitconfig');
+  t.after(() => fs.rmSync(path.dirname(configFile), { recursive: true, force: true }));
+  const globalHooks = path.join(path.dirname(configFile), 'global-hooks');
+  fs.writeFileSync(configFile, `[core]\n\thooksPath = ${globalHooks}\n`);
+  const escaped = spawnSync(process.execPath, [installer, repo, '--git', '--compact'], {
+    cwd: root, encoding: 'utf8', shell: false, env: { ...process.env, GIT_CONFIG_GLOBAL: configFile },
+  });
+  assert.equal(escaped.status, 1, escaped.stdout + escaped.stderr);
+  assert.match(escaped.stdout + escaped.stderr, /escapes the repository git dir/);
+  assert.equal(fs.existsSync(path.join(globalHooks, 'pre-commit')), false);
+
+  // Replacing a user-managed hook with --force keeps a backup.
+  const hookPath = path.join(repo, '.git', 'hooks', 'pre-commit');
+  fs.mkdirSync(path.dirname(hookPath), { recursive: true });
+  fs.writeFileSync(hookPath, '#!/bin/sh\necho user-managed\n');
+  const replaced = spawnSync(process.execPath, [installer, repo, '--git', '--force', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(replaced.status, 0, replaced.stderr);
+  const payload = JSON.parse(replaced.stdout);
+  const preCommit = payload.actions.find((action) => action.target === 'git:pre-commit');
+  assert.equal(preCommit.status, 'UPDATED');
+  assert.ok(preCommit.backup && fs.existsSync(preCommit.backup), JSON.stringify(preCommit));
+  assert.match(fs.readFileSync(preCommit.backup, 'utf8'), /user-managed/);
+
+  // Uninstall removes only managed hooks and the managed Claude entries.
+  const claude = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(claude.status, 0, claude.stderr);
+  const removed = spawnSync(process.execPath, [installer, repo, '--claude', '--git', '--uninstall', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(removed.status, 0, removed.stderr);
+  const removedPayload = JSON.parse(removed.stdout);
+  assert.equal(removedPayload.uninstall, true);
+  assert.equal(removedPayload.actions.find((action) => action.target === 'git:pre-commit').status, 'REMOVED');
+  assert.equal(fs.existsSync(hookPath), false);
+  const settings = JSON.parse(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'));
+  const commands = JSON.stringify(settings.hooks || {});
+  assert.equal(commands.includes('hook-runner.mjs'), false, commands);
+});
+test('installed Claude hook entries block on failure and pin absolute commands', (t) => {
+  const repo = makeGitRepo(t);
+  const result = spawnSync(process.execPath, [installer, repo, '--claude', '--compact'], { cwd: root, encoding: 'utf8', shell: false });
+  assert.equal(result.status, 0, result.stderr);
+  const settings = JSON.parse(fs.readFileSync(path.join(repo, '.claude', 'settings.json'), 'utf8'));
+  const preToolUse = settings.hooks.PreToolUse[0].hooks[0];
+  const stop = settings.hooks.Stop[0].hooks[0];
+  for (const hook of [preToolUse, stop]) {
+    assert.equal(hook.onFailure, 'block');
+    assert.equal(typeof hook.timeout, 'number');
+    assert.ok(path.isAbsolute(hook.command.split('"')[1]), hook.command);
+  }
+  // SessionStart is informational: a failing preflight must not block the session.
+  assert.equal('onFailure' in settings.hooks.SessionStart[0].hooks[0], false);
+});

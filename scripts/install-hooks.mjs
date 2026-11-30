@@ -13,9 +13,10 @@ let installGit = false;
 let dryRun = false;
 let force = false;
 let compact = false;
+let uninstall = false;
 
 const usage =
-  'Usage: node scripts/install-hooks.mjs <target-repo> [--claude] [--git] [--dry-run] [--force] [--compact]';
+  'Usage: node scripts/install-hooks.mjs <target-repo> [--claude] [--git] [--uninstall] [--dry-run] [--force] [--compact]';
 
 for (const arg of rawArgs) {
   if (arg === '--claude') installClaude = true;
@@ -23,6 +24,7 @@ for (const arg of rawArgs) {
   else if (arg === '--dry-run') dryRun = true;
   else if (arg === '--force') force = true;
   else if (arg === '--compact') compact = true;
+  else if (arg === '--uninstall') uninstall = true;
   else if (arg.startsWith('-')) {
     console.error(usage);
     process.exit(2);
@@ -47,6 +49,7 @@ try {
     installGit,
     dryRun,
     force,
+    uninstall,
   });
   console.log(compact ? JSON.stringify(result) : JSON.stringify(result, null, 2));
 } catch (error) {
