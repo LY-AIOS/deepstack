@@ -180,8 +180,10 @@ function testFiles() {
 
 function runNodeTestSuite() {
   const files = testFiles();
+  // Concurrency suites exercise real processes; a cold/slow hosted macOS runner needs more than
+  // 180s without hiding a genuine hang (the job timeout still bounds the whole job).
   const child = spawnSync(process.execPath, ["--test", ...files], {
-    cwd: root, encoding: "utf8", timeout: 180_000, shell: false,
+    cwd: root, encoding: "utf8", timeout: 300_000, shell: false,
   });
   record("node-test-suite", child.status === 0,
     child.status === 0 ? `native Node.js tests PASS (${files.length} files)` : (child.stderr || child.stdout).slice(-4000));
