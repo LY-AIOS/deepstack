@@ -93,13 +93,18 @@ function runGoalStateSuite() {
     record("goal-state:init", init.status === 0, init.stderr || init.stdout);
     const validate = runNode("scripts/goal-state.mjs", ["validate", dir]);
     record("goal-state:validate", validate.status === 0, validate.stderr || validate.stdout);
-    const blocked = runNode("scripts/goal-state.mjs", [
-      "update",
-      dir,
-      "--status",
-      "blocked",
-    ]);
-    record("goal-state:blocked-rejected", blocked.status !== 0, `exit ${blocked.status}`);
+    // Negative cases assert the specific reason: a non-zero exit alone would also pass on any unrelated error.
+    const goal = (...args) => runNode("scripts/goal-state.mjs", args);
+    const rejected = (name, args, reason) => {
+      const result = goal(...args);
+      record(`goal-state:${name}`, result.status !== 0 && reason.test(result.stderr), result.stderr);
+    };
+    rejected("blocked-rejected", ["update", dir, "--expect-revision", "1", "--status", "blocked"], /blocked status requires at least one blocker/);
+    rejected("complete-without-evidence-rejected", ["update", dir, "--expect-revision", "1", "--status", "complete"], /complete requires at least one evidence item/);
+    rejected("revision-required", ["update", dir, "--phase", "2"], /requires --expect-revision/);
+    const advanced = goal("update", dir, "--expect-revision", "1", "--phase", "2");
+    record("goal-state:update", advanced.status === 0, advanced.stderr || advanced.stdout);
+    rejected("stale-revision-rejected", ["update", dir, "--expect-revision", "1", "--phase", "3"], /revision-conflict: expected 1 .* revision 2/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -154,15 +159,32 @@ function runHostAcceptanceSuite() {
   );
 }
 
-function runScmAndMixedSuites() {
-  const child = spawnSync(process.execPath, ["--test", "tests/scm-workflow.test.mjs", "tests/quality-gate-mixed.test.mjs", "tests/ci-evidence.test.mjs", "tests/issue-governance.test.mjs", "tests/staged-check.test.mjs", "tests/review-evidence.test.mjs", "tests/project-doctor.test.mjs", "tests/agent-preflight.test.mjs", "tests/manifest-provenance.test.mjs", "tests/host-acceptance.test.mjs", "tests/readonly-guard.test.mjs", "tests/security-audit.test.mjs", "tests/compact-output.test.mjs", "tests/hook-runner.test.mjs", "tests/install-hooks.test.mjs", "tests/model-policy.test.mjs", "tests/offline-bench.test.mjs"], {
-    cwd: root, encoding: "utf8", timeout: 120_000, shell: false,
-  });
-  record("scm-and-mixed-stack", child.status === 0,
-    child.status === 0 ? "native Node.js tests PASS" : (child.stderr || child.stdout).slice(-4000));
+function testFiles() {
+  return fs.readdirSync(path.join(root, "tests"))
+    .filter((name) => name.endsWith(".test.mjs")).sort()
+    .map((name) => `tests/${name}`);
 }
 
-runScmAndMixedSuites();
+function runNodeTestSuite() {
+  const files = testFiles();
+  const child = spawnSync(process.execPath, ["--test", ...files], {
+    cwd: root, encoding: "utf8", timeout: 180_000, shell: false,
+  });
+  record("node-test-suite", child.status === 0,
+    child.status === 0 ? `native Node.js tests PASS (${files.length} files)` : (child.stderr || child.stdout).slice(-4000));
+}
+
+function runCiContractCheck() {
+  // Node 20 cannot expand `tests/*.test.mjs` on the Windows runner, so CI lists the files explicitly.
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/validate.yml"), "utf8");
+  const listed = ([...workflow.matchAll(/node --test (tests\/[^\n*]+)/g)].pop() || [])[1] || "";
+  const listedFiles = listed.split(/\s+/).filter(Boolean);
+  record("ci:windows-test-list", listedFiles.length > 0 && listedFiles.join(" ") === testFiles().join(" "),
+    `${listedFiles.length} listed, ${testFiles().length} present`);
+}
+
+runNodeTestSuite();
+runCiContractCheck();
 runCheckPlugin();
 runHostsNegativeChecks();
 runHostAcceptanceSuite();
