@@ -78,8 +78,6 @@ test('scripts and lib contain zero dynamic code execution or shell execution', (
     ['eval()', /\beval\s*\(/],
     ['new Function', /\bnew\s+Function\b/],
     ['node:vm', /\bnode:vm\b/],
-    // Any `shell:` option except the literal false: `shell: !0` and variables are the same hazard.
-    ['shell option', /\bshell\s*:\s*(?!false\b)/],
     ['child_process exec/execSync', /\bimport\s*\{[^}]*\b(?:exec|execSync)\b[^}]*\}\s*from\s*['"]node:child_process['"]/s],
     // Module-loading indirection defeats static import scanning.
     ['createRequire', /\bcreateRequire\b/],
@@ -93,6 +91,12 @@ test('scripts and lib contain zero dynamic code execution or shell execution', (
     for (const [label, pattern] of forbidden) {
       if (pattern.test(code)) {
         violations.push(`${path.relative(root, file)}: forbidden execution pattern ${label}`);
+      }
+    }
+    // Any `shell:` option except the literal false: `shell: !0` and variables are the same hazard.
+    for (const match of code.matchAll(/\bshell\s*:\s*([^\s,;})]+)/g)) {
+      if (match[1] !== 'false') {
+        violations.push(`${path.relative(root, file)}: forbidden execution pattern shell: ${match[1]}`);
       }
     }
   }
