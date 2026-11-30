@@ -59,7 +59,8 @@ fs.closeSync = function (fd) {
   return out;
 };`;
 const CHURN = `
-import { acquireWriter, verifyWriter, releaseWriter } from ${JSON.stringify(LIB)};
+// A Windows absolute path (D:\\...) is not a valid ESM specifier; only file URLs are.
+import { acquireWriter, verifyWriter, releaseWriter } from ${JSON.stringify(pathToFileURL(LIB).href)};
 const [repo, name, iterationsText] = process.argv.slice(2);
 let acquired = 0;
 const violations = [];
@@ -345,8 +346,10 @@ test('six processes churning acquire/verify/release never share the lease', asyn
   const children = Array.from({ length: workers }, (_, index) => {
     const child = spawn(process.execPath, [script, repo, `churn-${index}`, String(iterations)], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
+    let err = '';
     child.stdout.on('data', (data) => { out += data; });
-    return { child, out: () => out };
+    child.stderr.on('data', (data) => { err += data; });
+    return { child, out: () => out, err: () => err };
   });
   let samples = 0;
   let maxMembers = 0;
@@ -358,7 +361,7 @@ test('six processes churning acquire/verify/release never share the lease', asyn
     }
   })();
   const reports = await Promise.all(children.map((entry) => new Promise((resolve, reject) => {
-    entry.child.on('close', (code) => (code === 0 ? resolve(JSON.parse(entry.out())) : reject(new Error(entry.out()))));
+    entry.child.on('close', (code) => (code === 0 ? resolve(JSON.parse(entry.out())) : reject(new Error(`churn exited ${code}: ${entry.out()}${entry.err()}`))));
   })));
   await observer;
   for (const report of reports) {
