@@ -72,13 +72,20 @@ test('scripts and lib contain zero hidden network APIs', () => {
   assert.deepEqual(violations, []);
 });
 
-test('scripts and lib contain zero dynamic code execution or shell:true execution', () => {
+// Static tripwires, not a sandbox: they catch accidental/naive violations of AGENTS.md invariant 2.
+test('scripts and lib contain zero dynamic code execution or shell execution', () => {
   const forbidden = [
     ['eval()', /\beval\s*\(/],
     ['new Function', /\bnew\s+Function\b/],
     ['node:vm', /\bnode:vm\b/],
-    ['shell: true', /\bshell\s*:\s*true\b/],
+    // Any `shell:` option except the literal false: `shell: !0` and variables are the same hazard.
+    ['shell option', /\bshell\s*:\s*(?!false\b)/],
     ['child_process exec/execSync', /\bimport\s*\{[^}]*\b(?:exec|execSync)\b[^}]*\}\s*from\s*['"]node:child_process['"]/s],
+    // Module-loading indirection defeats static import scanning.
+    ['createRequire', /\bcreateRequire\b/],
+    ['process.getBuiltinModule', /\bgetBuiltinModule\b/],
+    ['node:worker_threads', /\bnode:worker_threads\b/],
+    ['require(child_process)', /\brequire\s*\(\s*['"]child_process['"]\s*\)/],
   ];
   const violations = [];
   for (const file of sourceFiles) {
