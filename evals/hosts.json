@@ -451,9 +451,9 @@
       },
       "evidenceBoundary": {
         "currentPluginVersion": "0.3.9",
-        "verifiedAtCurrentVersion": false,
-        "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY"
+        "verifiedAtCurrentVersion": true,
+        "latestObservationVersion": "0.3.9",
+        "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
         "readonly-execution",
@@ -487,6 +487,21 @@
             "quality-gate",
             "session-recovery",
             "hooks"
+          ]
+        },
+        {
+          "id": "piweb-autonomy01-ds039-20261202",
+          "recordedAt": "2026-12-02",
+          "pluginVersion": "0.3.9",
+          "hostVersion": "0.20.0 (AIOS aios-dev-01, pi-web.service port 30141)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Real Pi-Web session on AIOS aios-dev-01: the host's bash tool executed the v0.3.9 task-envelope.mjs show CLI in an isolated /tmp git repo and returned the PASS JSON; a two-turn canary recall in the same session succeeded; the envelope digest and git worktree were unchanged. Necessary host-surface evidence only: skill-loading, routing, quality-gate, hooks, parallel agents and write-path were NOT re-verified at 0.3.9; confirmed capabilities remain historical except external-cli and session-recovery.",
+          "capabilities": [
+            "external-cli",
+            "session-recovery"
           ]
         }
       ]

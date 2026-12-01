@@ -199,15 +199,25 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   assert.ok(piWeb, 'pi-web host entry must exist separately from pi-agent');
   // v0.3.8: OPS-05-R1 external-environment observations are backfilled with CONSERVATIVE
   // confirmations only; the parallel pair stays unknown so sequential degradation (skill-gate
-  // DECLINE) remains the safe default for pi-web.
+  // DECLINE) remains the safe default for pi-web. v0.3.9 adds ONLY the host-surface evidence
+  // actually observed on AIOS (external CLI execution + same-session canary recall): the boundary
+  // is PARTIAL_CURRENT, never VERIFIED_CURRENT, and every other confirmed capability remains
+  // historical.
   assert.deepEqual(piWeb.confirmed, ['readonly-execution', 'external-cli', 'quality-gate', 'session-recovery', 'hooks']);
-  assert.equal(piWeb.evidenceBoundary.verifiedAtCurrentVersion, false);
-  assert.equal(piWeb.evidenceBoundary.status, 'HISTORICAL_ONLY');
-  assert.equal(piWeb.evidenceBoundary.latestObservationVersion, '0.3.7');
+  assert.equal(piWeb.evidenceBoundary.verifiedAtCurrentVersion, true);
+  assert.equal(piWeb.evidenceBoundary.status, 'PARTIAL_CURRENT');
+  assert.equal(piWeb.evidenceBoundary.latestObservationVersion, '0.3.9');
   const r1 = piWeb.manualObservations.find((obs) => obs.id === 'piweb-ops05r1-20261201');
   assert.ok(r1, 'OPS-05-R1 observation must be recorded');
   assert.equal(r1.ciAsserts, false);
   assert.ok(!r1.capabilities.includes('parallel-agents'), 'parallel pair must not be confirmed from external observations');
+  const current = piWeb.manualObservations.find((obs) => obs.id === 'piweb-autonomy01-ds039-20261202');
+  assert.ok(current, 'the v0.3.9 Pi-Web current-version observation must be recorded');
+  assert.equal(current.scope, 'current');
+  assert.equal(current.pluginVersion, '0.3.9');
+  assert.equal(current.ciAsserts, false);
+  assert.deepEqual([...current.capabilities].sort(), ['external-cli', 'session-recovery']);
+  assert.ok(piWeb.unknown.includes('parallel-agents'), 'the parallel pair must remain unknown');
 
   for (const host of hosts.hosts) {
     assert.ok(host.evidenceBoundary, `${host.id} missing evidenceBoundary`);
