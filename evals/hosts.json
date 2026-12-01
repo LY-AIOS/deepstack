@@ -33,10 +33,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
-        "verifiedAtCurrentVersion": true,
+        "currentPluginVersion": "0.3.8",
+        "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "PARTIAL_CURRENT",
+        "status": "HISTORICAL_ONLY",
         "liveExecutionVerified": true
       },
       "confirmed": [
@@ -111,7 +111,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "2.1.332",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -128,7 +128,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "2.1.332",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -142,7 +142,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "2.1.332",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -156,7 +156,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "2.1.332",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -175,7 +175,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
+        "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY",
@@ -254,7 +254,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "0.172.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "BLOCKED",
           "ciAsserts": false,
           "capabilities": [],
@@ -270,10 +270,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
-        "verifiedAtCurrentVersion": true,
+        "currentPluginVersion": "0.3.8",
+        "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "PARTIAL_CURRENT",
+        "status": "HISTORICAL_ONLY",
         "liveExecutionVerified": false
       },
       "confirmed": [
@@ -333,7 +333,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "1.7.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -350,7 +350,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "1.7.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -364,7 +364,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "1.7.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -382,10 +382,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
-        "verifiedAtCurrentVersion": true,
+        "currentPluginVersion": "0.3.8",
+        "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "PARTIAL_CURRENT",
+        "status": "HISTORICAL_ONLY",
         "liveExecutionVerified": false
       },
       "confirmed": [
@@ -410,7 +410,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "0.2.2-rc.5",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "capabilities": [
@@ -426,7 +426,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "0.2.2-rc.5",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "BLOCKED",
           "ciAsserts": false,
           "capabilities": [],
@@ -442,7 +442,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
+        "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY",
@@ -470,7 +470,7 @@
           "pluginVersion": "0.3.7",
           "hostVersion": "unattested (AIOS aios-dev-01 isolated environment, OPS-05-R1)",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "summary": "11 real probes on an isolated AIOS environment against a v0.3.7 install (OPS-05-R1 acceptance report, sections 1(1b)/3.2): writer-lease discipline under a foreign-holder livelock (P2b PASS, lock kept, 7 discipline points), external CLI read-only battery (P3b PASS: project-doctor/goal/model-policy exit 0), session canary verbatim (P4b PASS), hooks install + commit trigger (P6b PASS), quality-gate and lease CLI chains (7/7), parallel subagents observed (P7), Landlock isolation with no /tmp escape (P8). Honest degradation recorded: the mediated model did NOT reach the five-field routing contract (duplicate field blocks judged MALFORMED, risk self-assessment drift, one misroute) - a model x host limitation; the contract itself worked. parallel-agents/isolated-workspace remain unknown here: the observations are real but host admission is unverified and single-entry is unconfirmed, so sequential degradation stays the safe default. Source: external environment (AIOS aios-dev-01 isolated run); not reproducible in this repo CI, and not live-verified by this registry - the parallel subagent (P7) and Landlock isolation (P8) observations stay in the prose on purpose, because the structured capabilities keep parallel-agents/isolated-workspace unknown.",
@@ -492,7 +492,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
+        "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY",
@@ -541,7 +541,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.7",
+        "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY",
