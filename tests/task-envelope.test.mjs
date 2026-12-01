@@ -242,6 +242,20 @@ test('envelope: verify detects stale candidate binding and forged create digests
   rejected('create-mismatch', { body: envelopeLib.verifyTask(fx.root, 't-envelope') }, 'create-mismatch');
 });
 
+test('envelope: a digest-forged header is not accepted as a replay identity', async (t) => {
+  const fx = fixture(t);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const dir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-envelope');
+  const headerPath = path.join(dir, 'task.json');
+  const broken = JSON.parse(fs.readFileSync(headerPath, 'utf8'));
+  broken.authority.ref = '   ';
+  fs.writeFileSync(headerPath, JSON.stringify(broken));
+  const replay = envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head });
+  assert.equal(replay.status, 'UNKNOWN', 'digest equality alone must not validate a replay');
+  assert.equal(replay.reason, 'task-header-invalid');
+});
+
 test('envelope: foreign corruption under exclusive names fails closed for mutations and humans clean up', async (t) => {
   const fx = fixture(t);
   const { acquireWriter } = await import(LEASE_URL);
@@ -316,12 +330,17 @@ test('envelope: real concurrent claims and receipts elect exactly one winner per
   `);
   t.after(() => { try { fs.unlinkSync(driver); } catch { /* already gone */ } });
   // True contention: all six children run at the same time (spawn, not sequential spawnSync).
-  const concurrent = (ops) => Promise.all(ops.map(([op, leaseId, arg]) => new Promise((resolve) => {
+  // A watchdog kill keeps a wedged driver from stalling the whole suite until its job timeout.
+  const concurrent = (ops) => Promise.all(ops.map(([op, leaseId, arg]) => new Promise((resolve, rejectTimer) => {
     const child = spawn(process.execPath, [driver, '.', 't-race', op, leaseId, arg],
       { cwd: fx.root, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
+    const timer = setTimeout(() => { child.kill('SIGKILL'); rejectTimer(new Error(`driver ${op} exceeded 30s`)); }, 30_000);
     child.stdout.on('data', (chunk) => { out += chunk; });
-    child.on('close', () => resolve(JSON.parse(out)));
+    child.on('close', () => {
+      clearTimeout(timer);
+      try { resolve(JSON.parse(out)); } catch (error) { rejectTimer(error); }
+    });
   })));
   const lease = acquireWriter(fx.root, 'w');
   assert.equal(lease.status, 'PASS');

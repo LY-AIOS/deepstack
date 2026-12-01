@@ -55,7 +55,7 @@ node scripts/task-envelope.mjs create|claim|complete|handoff|redispatch|show|ver
 | `writer-lease-not-held` | CLI 层 verifyWriter 失败（无活动租约） | 同上 |
 | `evidence-required` | complete 无 evidenceRefs | 无证据完成被拒绝 |
 | `evidence-tree-mismatch` | 证据引用绑定的树 ≠ 候选树 | 候选变化后旧审查证据必须重新核验 |
-| `terminal-conflict` | 回执与交接竞争同一终态名，败者 | 终态互斥（结构性保证） |
+| `terminal-conflict` | 回执与交接竞争同一终态名，败者按载荷判定为冲突或同载荷重放 | 终态互斥（结构性保证） |
 | `reconciliation-incomplete` | handoff 声明工作区不洁但无外部副作用引用 | 接管前对账 |
 | `previous-attempt-active` | 上一次 attempt 未终态就 redispatch | 停止/对账后接管者才能继续 |
 | `lease-reused` | 跨 attempt 复用同一租约 id | 旧 Writer 租约隔离 |
