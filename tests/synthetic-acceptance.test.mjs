@@ -100,10 +100,16 @@ function coveredRejection(key, outcome, reason, note) {
 const ARCHETYPE_COUNT = 3;
 let finishedArchetypes = 0;
 let releaseBarrier = () => {};
-const allArchetypesDone = new Promise((resolve) => { releaseBarrier = resolve; });
+const barrier = new Promise((resolve) => { releaseBarrier = resolve; });
+// The barrier must never hang: running this file by test name alone leaves the archetypes
+// unstarted, and an unbounded wait would stall until the runner's global timeout.
+const BARRIER_TIMEOUT_MS = 60_000;
+const timeoutTimer = setTimeout(() => releaseBarrier('timeout'), BARRIER_TIMEOUT_MS);
+if (typeof timeoutTimer.unref === 'function') timeoutTimer.unref();
+const allArchetypesDone = barrier;
 const markArchetypeDone = () => {
   finishedArchetypes += 1;
-  if (finishedArchetypes >= ARCHETYPE_COUNT) releaseBarrier();
+  if (finishedArchetypes >= ARCHETYPE_COUNT) releaseBarrier('done');
 };
 
 // ---- Archetype ①: CURRENT 权威 + main-only + 单 Writer ------------------------------------
@@ -275,7 +281,9 @@ test('acceptance matrix: all nine mandatory outcomes are asserted by a passing b
   // Runtime coverage, not a source scan: each archetype reaches its covered.set line only AFTER its
   // behavioral assertions pass, so a removed or failing assertion leaves the map incomplete and this
   // test fails. The barrier makes that deterministic regardless of test execution order.
-  await allArchetypesDone;
+  const outcome = await allArchetypesDone;
+  assert.notEqual(outcome, 'timeout',
+    `archetypes did not finish within ${BARRIER_TIMEOUT_MS / 1000}s — run the whole file, not a single test name`);
   for (const [key, label] of Object.entries(MANDATORY)) {
     // covered is keyed by the MANDATORY VALUE (the outcome label), not by the property name.
     assert.ok(covered.has(MANDATORY[key]), `mandatory outcome not asserted by a passing check: ${label}`);

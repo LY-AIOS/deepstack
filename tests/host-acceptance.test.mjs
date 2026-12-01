@@ -391,6 +391,24 @@ test('skill-gate adjudicates deterministically: full pair allows, partial declin
     hosts: [{ id: 'adm', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
   assert.equal(trusted.parallelAllowed, true);
   assert.equal(trusted.decision, 'ALLOW');
+  // Fail closed by default: only explicitly trusted admission values may open the door. A typo,
+  // stray whitespace or an unknown future value is NOT trusted (a blacklist would trust it).
+  for (const admission of ['unverifed', 'un-verified', '', 'bogus-admission', 'EXPERIMENTAL', 'Experimental']) {
+    const drifted = adjudicateSkillGates({ ...registry,
+      hosts: [{ id: 'adm', acceptance: { admission }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+    assert.equal(drifted.parallelAllowed, false, `admission "${admission}" must not be trusted`);
+    assert.equal(drifted.admissionTrusted, false);
+  }
+  // Surrounding whitespace is a formatting difference, not a different admission: gate and
+  // check-plugin must agree on it (both trim, both case-sensitive).
+  const spaced = adjudicateSkillGates({ ...registry,
+    hosts: [{ id: 'adm', acceptance: { admission: ' experimental ' }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+  assert.equal(spaced.parallelAllowed, true, 'trimmed trusted admission stays trusted');
+  assert.equal(spaced.admission, 'experimental');
+  // A missing admission is untrusted as well.
+  const noAdmission = adjudicateSkillGates({ ...registry,
+    hosts: [{ id: 'adm', acceptance: {}, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+  assert.equal(noAdmission.parallelAllowed, false);
   // An unknown capability inside a gate must surface, not silently allow.
   const broken = adjudicateSkillGates({ ...registry,
     skillGates: { arena: ['parallel-agents', 'nonexistent-capability'] } }, 'full');

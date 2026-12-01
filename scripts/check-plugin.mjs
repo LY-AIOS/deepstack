@@ -254,6 +254,7 @@ if (fs.existsSync(path.join(root, "evals/host-capabilities.json")) || fs.existsS
   errors.push("deprecated host evidence files present; use evals/hosts.json as the single source");
 }
 
+const KNOWN_ADMISSIONS = new Set(["experimental", "verified", "unverified", "fixture"]);
 const hostRegistry = readJsonFile("evals/hosts.json");
 if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.capabilities) || !Array.isArray(hostRegistry.hosts)) {
   errors.push("evals/hosts.json: expected version 2, capabilities, and hosts");
@@ -276,27 +277,12 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       errors.push(`evals/hosts.json: ${host.id} cannot confirm parallel-agents without isolated-workspace`);
     }
-  // skillGates must be declared and well-formed: an empty or malformed gate would otherwise read
-  // as "nothing is required" and could open the parallel door (Windows CI only runs check-plugin).
-  const skillGates = hostRegistry.skillGates;
-  if (!skillGates || typeof skillGates !== "object" || Array.isArray(skillGates)) {
-    errors.push("evals/hosts.json: skillGates must declare the parallel skill gates");
-  } else {
-    for (const skill of ["arena", "swarm"]) {
-      const required = skillGates[skill];
-      if (!Array.isArray(required) || required.length === 0) {
-        errors.push(`evals/hosts.json: skillGates.${skill} must be a non-empty capability list`);
-        continue;
-      }
-      for (const capability of required) {
-        if (!capabilitySet.has(capability)) errors.push(`evals/hosts.json: skillGates.${skill} references unknown capability ${capability}`);
-      }
-      if (!required.includes("parallel-agents") || !required.includes("isolated-workspace")) {
-        errors.push(`evals/hosts.json: skillGates.${skill} must require the full isolation pair`);
-      }
+    // The admission value decides whether parallel skills may run at all, so its domain is
+    // validated: a typo or stray whitespace must never read as a trusted admission.
+    const admission = String(host.acceptance?.admission ?? "").trim();
+    if (!KNOWN_ADMISSIONS.has(admission)) {
+      errors.push(`evals/hosts.json: ${host.id} has an unknown admission value "${host.acceptance?.admission}"`);
     }
-  }
-
     const observedCapabilities = new Set();
     for (const observation of host.manualObservations || []) {
       if (!observation.id || !observation.recordedAt || !observation.summary) {
@@ -334,6 +320,28 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     }
     hostIds.add(host.id);
   }
+
+  // skillGates must be declared and well-formed: an empty or malformed gate would otherwise read
+  // as "nothing is required" and could open the parallel door (Windows CI only runs check-plugin).
+  const skillGates = hostRegistry.skillGates;
+  if (!skillGates || typeof skillGates !== "object" || Array.isArray(skillGates)) {
+    errors.push("evals/hosts.json: skillGates must declare the parallel skill gates");
+  } else {
+    for (const skill of ["arena", "swarm"]) {
+      const required = skillGates[skill];
+      if (!Array.isArray(required) || required.length === 0) {
+        errors.push(`evals/hosts.json: skillGates.${skill} must be a non-empty capability list`);
+        continue;
+      }
+      for (const capability of required) {
+        if (!capabilitySet.has(capability)) errors.push(`evals/hosts.json: skillGates.${skill} references unknown capability ${capability}`);
+      }
+      if (!required.includes("parallel-agents") || !required.includes("isolated-workspace")) {
+        errors.push(`evals/hosts.json: skillGates.${skill} must require the full isolation pair`);
+      }
+    }
+  }
+
   if (hostRegistry.hosts.length < 5) errors.push("evals/hosts.json: need at least five host records");
   if (hostRegistry.routingBenchmark?.offlineOnly !== true) {
     errors.push("evals/hosts.json: routingBenchmark must be offlineOnly");
