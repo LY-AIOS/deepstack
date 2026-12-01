@@ -41,7 +41,8 @@ function fixture(t, mode) {
   });
   fs.writeFileSync(path.join(root, 'README.md'), 'seed\n');
   fs.writeFileSync(path.join(root, 'deepstack.config.json'), `${configFor(mode)}\n`);
-  git(root, ['init']);
+  // CI runners may default to master; the fixtures bind to main explicitly.
+  git(root, ['-c', 'init.defaultBranch=main', 'init']);
   git(root, ['add', '.']);
   git(root, ['-c', 'user.email=verify@local', '-c', 'user.name=verify', 'commit', '-m', 'base']);
   spawnSync('git', ['init', '--bare', bare], { encoding: 'utf8', shell: false, timeout: 15_000 });
