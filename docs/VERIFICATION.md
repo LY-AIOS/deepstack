@@ -14,14 +14,16 @@ node scripts/verify.mjs
 2. `tests/*.test.mjs`（动态枚举）— 全部反例测试：并发/强杀/伪造证据/门禁
 3. Windows CI 测试清单漂移检查
 4. `scripts/check-plugin.mjs` — 清单、技能 frontmatter、五字段块与枚举、eval 结构、触发器等交叉约束
-5. `evals/hosts.json` 负例扫描 — 手工记录不得写入 `ciAsserts`，已确认能力必须有观测覆盖
+5. `evals/hosts.json` 负例扫描 — 手工记录不得写入 `ciAsserts`，已确认能力必须有观测覆盖，能力不得同时出现在 `confirmed` 与 `unknown`，`skillGates` 必须声明 arena/swarm 的完整隔离能力对
 6. `evals/verification-suite.json` — 宿主 fixture 判定
 7. `scripts/host-acceptance.mjs probe-live` — 未配置为 `BLOCKED_NOT_CONFIGURED`（非失败），配置损坏为失败
 8. `evals/verification-suite.json` 质量门安全执行 fixture
 9. `scripts/readonly-guard.mjs` — 一次性 git 仓库快照/复核（含 worktree git dir 与 common git dir 的 `config`、`info/exclude`、`hooks/*`）
-10. `scripts/goal-state.mjs` — 回退检查点 init/validate/update 与具体拒绝原因
+10. `scripts/goal-state.mjs` — 回退检查点 init/validate/update 与具体拒绝原因（含非法 `--status` 的参数级归因）
 
 输出为 JSON 摘要：`ran` / `passed` / `failed` / `limitations` / 每项 `results`。
+
+任务信封与接管协议（DS-01/DS-02）、证据阶梯与有界执行（DS-03/DS-04）的协议定义见 [TASK-ENVELOPE.md](./TASK-ENVELOPE.md)；并行安全门用 `node scripts/host-acceptance.mjs skill-gate <hostId>` 判定（DECLINE 是正确结论：顺序降级）。
 
 宿主判定细节见 [HOST-ACCEPTANCE.md](./HOST-ACCEPTANCE.md)。
 
