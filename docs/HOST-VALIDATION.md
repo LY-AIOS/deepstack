@@ -7,7 +7,7 @@
 **`v0.3.8` 未做任何当前版本（0.3.8）的宿主实机验收**；发布时全部宿主的 `evidenceBoundary` 诚实降级为 `HISTORICAL_ONLY`，`v0.3.7` 及更早的 `scope: current` 观察全部改记 `historical`（[evals/hosts.json](../evals/hosts.json)）。三点如实记录：
 
 1. **RC 期实机探针不等于 0.3.8 验收**：v0.3.8 RC 期间 Pi Agent `1.7.0` 与 Claude Code `2.1.332` 的协议探针（信封判据从磁盘复核，非模型自述）运行在 RC 头 `e0d55dd`，证据在 RC 证据包；发布 HEAD 还包含其后的身份可信度/验收门提交与 PR #9（租约 token 摘要化）。**租约面在探针之后被 PR #9 改变（schema 2 → 3）**，探针对租约面的结论不随版本转移。
-2. **Pi Web 按 OPS-05-R1 实测记录**：`piweb-ops05r1-20261201` 是外部隔离环境（AIOS aios-dev-01）对 `v0.3.7` 安装的 11 项真实探针，保守确认只读/外部 CLI/质量门/会话恢复/hooks；`parallel-agents`/`isolated-workspace` 保持 unknown，`liveExecutionVerified: false`——不将 `0.3.7` 证据升级为 `0.3.8` 全量通过。
+2. **Pi Web 按 OPS-05-R1 实测记录**：`piweb-ops05r1-20261201` 是外部隔离环境（AIOS aios-dev-01）对 `v0.3.7` 安装的 11 项真实探针，保守确认只读/外部 CLI/质量门/会话恢复/hooks；`parallel-agents`/`isolated-workspace` 保持 unknown——不将 `0.3.7` 证据升级为 `0.3.8` 全量通过。
 3. **0.3.8 的宿主矩阵待补**：ZCode 受控探针项目仍未注册；Codex CLI 网关阻塞维持原状。补做当前版本验收时，按 `host-acceptance` 流程新增 `scope: current`、`pluginVersion: 0.3.8` 的观察后再将对应宿主升回 `PARTIAL_CURRENT`/`VERIFIED_CURRENT`。
 
 ## `v0.3.7` 实机探针（2026-11-30）

@@ -22,12 +22,12 @@ DeepStack 的内部步骤不能凭宿主名称或配置文件猜测能力。每�
 1. `arena` 需要 `parallel-agents`、`isolated-workspace` 和独立评审证据；缺一项就顺序降级。
 2. `swarm` 需要 `parallel-agents` 和 `isolated-workspace`（与 `hosts.json` 的 `skillGates` 一致）；缺失时按依赖顺序执行，不得把"明确的文件边界"当成隔离工作区的替代。
 
-判定是确定性的，不需要模型判断：`node scripts/host-acceptance.mjs skill-gate <hostId>` 直接读 `evals/hosts.json` 的 `skillGates` 与该宿主 `confirmed` 能力，输出 `decision`（`ALLOW`/`DECLINE`）、`parallelAllowed`、`admission` 与逐 gate 的 `reason`。
+判定是确定性的，不需要模型判断：`node scripts/host-acceptance.mjs skill-gate <hostId>` 直接读 `evals/hosts.json` 的 `skillGates` 与该宿主 `confirmed` 能力，输出 `decision`（`ALLOW`/`DECLINE`）、`parallelAllowed`、`admission`、`evidenceCurrency` 与逐 gate 的 `reason`。
 
 该门只管**并行执行**，与顺序独立审查无关：`DECLINE` 时 `arena`/`swarm` 顺序执行（并声明降级），而 `interrogate` 与信封的 `record-review` 仍可在**独立会话**中顺序进行——缺少并行能力不是缺少审查能力。
 
 - **FAIL**：宿主 id 不在注册表，或 `skillGates` 缺失/畸形（宿主不存在、门没有声明）。
-- **DECLINE**：gate 为空或非数组、引用未登记的能力、能力未 confirmed（或同时被列为 unknown）、`admission` 不可信（白名单仅 `experimental`/`verified`）——**任何不确定输入都判 DECLINE**，绝不因"没配"就放行并行。
+- **DECLINE**：gate 为空或非数组、引用未登记的能力、能力未 confirmed（或同时被列为 unknown）、`admission` 不可信（白名单仅 `experimental`/`verified`）、并行能力确认缺少当前版本证据（`evidenceBoundary` 缺失或畸形、`verifiedAtCurrentVersion=false`、status 不在 `VERIFIED_CURRENT`/`PARTIAL_CURRENT`——历史版本确认不自动放行）——**任何不确定输入都判 DECLINE**，绝不因"没配"就放行并行。`check-plugin` 会把同一条币种规则镜像为 CI 不变量：不带当前版本验证就 confirm 并行能力直接报错。
 
 `DECLINE` 是**正确结论而非错误**：此时按顺序执行，并在输出中声明降级。
 3. `interrogate` 的独立审查要求**独立上下文**（不同会话），不是"不同模型"：模型不同只是同名上下文换了模型，按 ORCHESTRATION 的「多模型 ≠ 独立审查」不构成独立。宿主无独立上下文时，三个 persona 可**顺序**在同一会话内执行并标注降级（`SAME_MODEL_REVIEW`）——这类审查永远不满足"需要独立 Reviewer"的验收要求。

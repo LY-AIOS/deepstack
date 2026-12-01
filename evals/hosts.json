@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "policy": "Single source for host capability truth in offline CI. Manual observations are not CI guarantees.",
+  "policy": "Single source for host capability truth in offline CI. Manual observations are not CI guarantees. Capability currency is governed by evidenceBoundary: parallel skills additionally require verifiedAtCurrentVersion at the released plugin version.",
   "capabilities": [
     "single-entry",
     "skill-loading",
@@ -36,8 +36,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": true
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -178,8 +177,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -273,8 +271,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -385,8 +382,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -445,8 +441,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "readonly-execution",
@@ -495,8 +490,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -544,8 +538,7 @@
         "currentPluginVersion": "0.3.8",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
