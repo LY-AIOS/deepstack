@@ -1,10 +1,18 @@
 # 宿主验证记录
 
-这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察，以及 `2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针，以及 `2026-12-01` 的 `v0.3.8` 发布边界记录）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+
+## `v0.3.8` 发布边界（2026-12-01）
+
+**`v0.3.8` 未做任何当前版本（0.3.8）的宿主实机验收**；发布时全部宿主的 `evidenceBoundary` 诚实降级为 `HISTORICAL_ONLY`，`v0.3.7` 及更早的 `scope: current` 观察全部改记 `historical`（[evals/hosts.json](../evals/hosts.json)）。三点如实记录：
+
+1. **RC 期实机探针不等于 0.3.8 验收**：v0.3.8 RC 期间 Pi Agent `1.7.0` 与 Claude Code `2.1.332` 的协议探针（信封判据从磁盘复核，非模型自述）运行在 RC 头 `e0d55dd`，证据在 RC 证据包；发布 HEAD 还包含其后的身份可信度/验收门提交与 PR #9（租约 token 摘要化）。**租约面在探针之后被 PR #9 改变（schema 2 → 3）**，探针对租约面的结论不随版本转移。
+2. **Pi Web 按 OPS-05-R1 实测记录**：`piweb-ops05r1-20261201` 是外部隔离环境（AIOS aios-dev-01）对 `v0.3.7` 安装的 11 项真实探针，保守确认只读/外部 CLI/质量门/会话恢复/hooks；`parallel-agents`/`isolated-workspace` 保持 unknown，`liveExecutionVerified: false`——不将 `0.3.7` 证据升级为 `0.3.8` 全量通过。
+3. **0.3.8 的宿主矩阵待补**：ZCode 受控探针项目仍未注册；Codex CLI 网关阻塞维持原状。补做当前版本验收时，按 `host-acceptance` 流程新增 `scope: current`、`pluginVersion: 0.3.8` 的观察后再将对应宿主升回 `PARTIAL_CURRENT`/`VERIFIED_CURRENT`。
 
 ## `v0.3.7` 实机探针（2026-11-30）
 
-探针在隔离 `/tmp` Git 仓库中运行，DeepStack 源码目录只读挂载；每条结果都保存了原始 stdout/stderr 与 `readonly-guard` 基线/复核。机器可读摘要见 [evals/hosts.json](../evals/hosts.json) 的 `manualObservations`（`scope: current`，`pluginVersion: 0.3.7`）。
+探针在隔离 `/tmp` Git 仓库中运行，DeepStack 源码目录只读挂载；每条结果都保存了原始 stdout/stderr 与 `readonly-guard` 基线/复核。机器可读摘要见 [evals/hosts.json](../evals/hosts.json) 的 `manualObservations`（本轮起 `scope: historical`，`pluginVersion: 0.3.7`）。
 
 | 宿主 | 版本 | 路由探针 | Writer 租约语义 | 会话恢复 | Hooks / 只读 | 结论与边界 |
 |---|---|---|---|---|---|---|
