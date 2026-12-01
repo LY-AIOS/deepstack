@@ -1027,3 +1027,61 @@ test('lease: a forged lock file cannot impersonate a live lease', async (t) => {
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.state, 'claimed',
     'no receipt may be recorded against a forged lock');
 });
+
+test('lease: after the holder crashes, recovery is break + escalate — nothing claims, completes or redispatches over a dead attempt', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, breakWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(lease.status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  // The holder dies (token lost). A bystander cannot claim the attempt while the lease is held.
+  rejected('bystander-claim-on-dead-holder', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'bystander', leaseId: '99999999-2222-4333-8444-555555555555' }) }, 'already-claimed', { owner: 'w1' });
+  // Human recovery: break the dead holder's lease, a fresh writer acquires. The attempt still
+  // belongs to the crashed w1: nobody may claim, complete or redispatch over it.
+  const broken = breakWriter(fx.root, { force: true, reason: 'holder crashed; human confirmed the process is gone', expectId: lease.id });
+  assert.equal(broken.status, 'PASS');
+  const fresh = acquireWriter(fx.root, 'w2');
+  assert.equal(fresh.status, 'PASS');
+  rejected('fresh-writer-cannot-claim-crashed-attempt', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: fresh.id }) }, 'already-claimed', { owner: 'w1' });
+  rejected('fresh-writer-cannot-complete-crashed-attempt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: fresh.id }) }, 'writer-lease-not-current');
+  // The envelope-referenced lease is no longer the live lease after break + fresh acquire:
+  // completeTask denies on writer-lease-not-current (fail-closed either way).
+  rejected('crashed-writer-cannot-complete-after-losing-lease', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'writer-lease-not-current');
+  rejected('no-redispatch-while-attempt-active', { body: envelopeLib.redispatchTask(fx.root, 't-envelope', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
+    failureRootCause: 'holder crashed' }) }, 'previous-attempt-active');
+  // The only exit: an explicit human escalation. Afterwards the task is terminal — no redispatch.
+  const escalated = envelopeLib.escalateTask(fx.root, 't-envelope', { reason: 'holder crashed beyond recovery', escalatedBy: 'coordinator' });
+  assert.equal(escalated.status, 'PASS', JSON.stringify(escalated));
+  rejected('no-redispatch-after-escalation', { body: envelopeLib.redispatchTask(fx.root, 't-envelope', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
+    failureRootCause: 'retry after escalation' }) }, 'task-escalated');
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.state, 'escalated');
+});
+
+test('envelope: publishEvent sweeps only stale crash temp files, never a live publisher\'s fresh one', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const dir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-envelope');
+  const stale = path.join(dir, '.tmp.987.stale-crash');
+  const fresh = path.join(dir, '.tmp.988.live-publish');
+  fs.writeFileSync(stale, '{"truncated":true}');
+  fs.writeFileSync(fresh, '{"in-flight":true}');
+  const old = new Date(Date.now() - 400_000);
+  fs.utimesSync(stale, old, old);
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS',
+    'a claim must succeed despite the stale temp file');
+  assert.equal(fs.existsSync(stale), false, 'a crash temp older than 300s must be swept');
+  assert.equal(fs.existsSync(fresh), true, 'a fresh (live publisher) temp file must survive the sweep');
+});
