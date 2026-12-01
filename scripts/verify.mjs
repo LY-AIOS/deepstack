@@ -107,6 +107,7 @@ function runGoalStateSuite() {
       const result = goal(...args);
       record(`goal-state:${name}`, result.status !== 0 && reason.test(result.stderr), result.stderr);
     };
+    rejected("invalid-status-attributed", ["update", dir, "--expect-revision", "1", "--status", "running"], /invalid --status value: running/);
     rejected("blocked-rejected", ["update", dir, "--expect-revision", "1", "--status", "blocked"], /blocked status requires at least one blocker/);
     rejected("complete-without-evidence-rejected", ["update", dir, "--expect-revision", "1", "--status", "complete"], /complete requires at least one evidence item/);
     rejected("revision-required", ["update", dir, "--phase", "2"], /requires --expect-revision/);
@@ -129,6 +130,28 @@ function runHostsNegativeChecks() {
     const confirmed = new Set(host.confirmed || []);
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       fail(`hosts:${host.id}:arena-gate`, "parallel-agents confirmed without isolated-workspace");
+    }
+  }
+  // skillGates must be declared (docs reference them), well-formed, and gate the parallel pair.
+  const gates = hosts.skillGates || null;
+  const knownCapabilities = new Set(hosts.capabilities || []);
+  if (!gates || !gates.arena || !gates.swarm) {
+    fail("hosts:skillGates", "skillGates must define arena and swarm gates");
+  } else {
+    for (const [skill, required] of Object.entries(gates)) {
+      if (!Array.isArray(required) || required.length === 0) {
+        fail(`hosts:skillGates:${skill}`, "gate must list required capabilities");
+        continue;
+      }
+      for (const capability of required) {
+        if (!knownCapabilities.has(capability)) fail(`hosts:skillGates:${skill}`, `unknown capability ${capability}`);
+      }
+    }
+    for (const skill of ["arena", "swarm"]) {
+      const required = gates[skill] || [];
+      if (!required.includes("parallel-agents") || !required.includes("isolated-workspace")) {
+        fail(`hosts:skillGates:${skill}`, "parallel skills must require the full isolation pair");
+      }
     }
   }
   // A real assertion instead of a constant true: the registry must cover the declared hosts.

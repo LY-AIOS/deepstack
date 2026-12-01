@@ -13,6 +13,7 @@ import {
 } from "../lib/route-contract.mjs";
 import { compactHostAcceptance } from "../lib/compact-output.mjs";
 import { canonicalPath } from "../lib/path-utils.mjs";
+import { adjudicateSkillGates } from "../lib/host-gates.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_OUTPUT_BYTES = 256 * 1024;
@@ -358,7 +359,8 @@ async function main() {
   host-acceptance suite [--mode fixture] [--compact]
   host-acceptance probe-live [--compact]
   host-acceptance import --input <evidence.json> [--compact]
-  host-acceptance record-fixture --out <path> [--compact]`);
+  host-acceptance record-fixture --out <path> [--compact]
+  host-acceptance skill-gate <hostId> [--compact]`);
     process.exit(2);
   }
 
@@ -435,6 +437,13 @@ async function main() {
     process.exit(0);
   }
 
+  if (command === "skill-gate") {
+    const hostId = args[1];
+    if (!hostId) process.exit(2);
+    const result = adjudicateSkillGates(readJson("evals/hosts.json"), hostId);
+    printOut({ schema: 1, command: "skill-gate", ...result });
+    process.exit(result.status === "PASS" ? 0 : 1);
+  }
   console.error("unknown command");
   process.exit(2);
 }
