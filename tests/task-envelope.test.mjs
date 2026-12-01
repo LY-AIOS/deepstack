@@ -1085,3 +1085,65 @@ test('envelope: publishEvent sweeps only stale crash temp files, never a live pu
   assert.equal(fs.existsSync(stale), false, 'a crash temp older than 300s must be swept');
   assert.equal(fs.existsSync(fresh), true, 'a fresh (live publisher) temp file must survive the sweep');
 });
+
+test('suspend: the lease stays held (short waits only); a lost or replaced lease fails the resume; long waits hand off', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, releaseWriter, breakWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const leaseA = acquireWriter(fx.root, 'w1');
+  assert.equal(leaseA.status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: leaseA.id }).status, 'PASS');
+  // Suspended waiting on CI: the lease is still A's, so a second writer for ANY task stays blocked.
+  assert.equal(envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, waitOn: 'ci', waitRef: 'ci:run@123' }).status, 'PASS');
+  assert.equal(acquireWriter(fx.root, 'w2').status, 'BLOCKED', 'suspend holds the lease; the repo-wide writer stays exclusive');
+  // Duplicate wait signal: an exact replay passes, a changed waitRef is a conflict (a repeated
+  // "CI is done" ping may not silently rewrite what this suspension waits for).
+  const replayed = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, waitOn: 'ci', waitRef: 'ci:run@123' });
+  assert.equal(replayed.status, 'PASS');
+  assert.equal(replayed.replayed, true);
+  rejected('suspend-ref-rewrite', { body: envelopeLib.suspendTask(fx.root, 't-envelope', {
+    attempt: 1, leaseId: leaseA.id, waitOn: 'ci', waitRef: 'ci:run@456' }) }, 'suspend-conflict');
+  // Resume after the lease died during the wait fails closed: the suspender proves nothing, so it resumes nothing.
+  const broken = breakWriter(fx.root, { force: true, reason: 'holder vanished during the CI wait', expectId: leaseA.id });
+  assert.equal(broken.status, 'PASS');
+  rejected('resume-after-lease-lost', { body: envelopeLib.resumeTask(fx.root, 't-envelope', {
+    attempt: 1, leaseId: leaseA.id }) }, 'writer-lease-not-held');
+  // If another writer holds the lease now, the old suspender is denied as not-current instead.
+  const leaseB = acquireWriter(fx.root, 'w2');
+  assert.equal(leaseB.status, 'PASS');
+  rejected('resume-after-lease-replaced', { body: envelopeLib.resumeTask(fx.root, 't-envelope', {
+    attempt: 1, leaseId: leaseA.id }) }, 'writer-lease-not-current');
+  releaseWriter(fx.root, leaseB.token);
+});
+
+test('handoff: the long-wait relay — A hands off and releases, B redispatches attempt 2; A cannot override', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, releaseWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const leaseA = acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: leaseA.id }).status, 'PASS');
+  // The long-wait exit: hand off with a clean workspace and release the lease (not suspend forever).
+  const handoff = envelopeLib.handoffTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id,
+    stopReason: 'waiting on external CI beyond the suspend horizon', workspaceClean: true, leaseReleased: true });
+  assert.equal(handoff.status, 'PASS', JSON.stringify(handoff));
+  assert.equal(handoff.state, 'handed-off');
+  assert.equal(releaseWriter(fx.root, leaseA.token).released, true);
+  // B takes the repo and the task over on a fresh attempt with a fresh lease.
+  const leaseB = acquireWriter(fx.root, 'w2');
+  assert.equal(leaseB.status, 'PASS');
+  const next = envelopeLib.redispatchTask(fx.root, 't-envelope', { expectedRevision: BASE, baselineHeadSha: fx.head,
+    dispatchedBy: 'coordinator', failureRootCause: 'executor handed off for a long external wait' });
+  assert.equal(next.status, 'PASS', JSON.stringify(next));
+  assert.equal(next.attempt, 2, 'the handoff relay must move to a new attempt, not reuse attempt 1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w2', leaseId: leaseB.id }).status, 'PASS');
+  // The old executor cannot act on the task anymore: attempt 1 is terminal and its lease is gone.
+  rejected('stale-executor-complete', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: leaseA.id }) }, 'stale-attempt');
+  rejected('stale-executor-resume', { body: envelopeLib.resumeTask(fx.root, 't-envelope', {
+    attempt: 1, leaseId: leaseA.id }) }, 'stale-attempt');
+  // A suspend/resume cycle never consumed an attempt: only the explicit redispatch moved to 2.
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.attempt, 2);
+});
