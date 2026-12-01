@@ -78,7 +78,7 @@ stateDiagram-v2
 
 `claim`、`complete`、`handoff`、`suspend`、`resume` 五个执行者命令都必须以 `DEEPSTACK_WRITER_TOKEN` 证明**当前仍持有**活动租约（CLI 先 `verifyWriter`，lib 再绑定 `leaseId === claimed 事件记录的租约 id`）。被撤销的 Writer 无法为其丢失的 attempt 补交回执或交接单；租约 id 单次使用（`lease-reused`），接管者必须以新获取的租约领取。旧锁未释放时接管者的 `acquire` 必然 BLOCKED——互斥由租约层结构性保证。`record-verified`/`record-review` 是验证者/审查者角色命令，刻意不要求写租约。
 
-**token 不落盘**：token 只在 `acquire` 结果里交付一次，锁文件只存其 SHA-256 摘要（schema 3）。worktree 共享 git-common-dir，任何同 UID 会话都能读盘，但摘要不可还原，读盘拿不到可用凭据；丢失 token 即失去租约，唯一恢复路径是人工 `break --force --reason --expect-id`。v0.3.7 的明文租约成员（schema 2）按外来污染 fail-closed：不作为凭据、不可验证，经 `break --expect-id unknown` 人工恢复后重新领取。
+**token 不落盘**：token 只在 `acquire` 结果里交付一次，锁文件只存其 SHA-256 摘要（schema 3）。worktree 共享 git-common-dir，任何同 UID 会话都能读盘，但摘要不可还原，读盘拿不到可用凭据；丢失 token 即失去租约，唯一恢复路径是人工 `break --force --reason --expect-id`。v0.3.7 的明文租约成员（schema 2）按外来污染 fail-closed：不作为凭据、不可验证，经 `break --expect-id unknown` 人工恢复后重新领取。目录中污染物与有效租约共存时，`break --expect-id unknown` 只清除污染物（返回 FAIL 并带出有效租约 id），须再以 `break --expect-id <id>` 完成两步恢复。
 
 ## 命令与失败语义
 
