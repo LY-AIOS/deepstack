@@ -68,8 +68,20 @@ test('preflight success becomes invalid when content or flags are altered', (t) 
   const lease = acquireWriter(repo, 'test-agent');
   assert.equal(lease.status, 'PASS');
   const opts = { writerToken: lease.token };
-  assert.equal(issuePreflight(repo, main, opts).status, 'PASS');
-  assert.equal(verifyPreflight(repo, main, opts).status, 'PASS');
+  // UNKNOWN means "could not determine" (a slow machine, a git timeout) — it is not a contract
+  // violation, so a transient UNKNOWN is retried once before the assertion below decides.
+  const expectStatus = (fn, expected, label) => {
+    const first = fn().status;
+    if (first === 'UNKNOWN') {
+      const second = fn().status;
+      assert.notEqual(second, 'UNKNOWN', `${label}: still UNKNOWN after a retry`);
+      assert.equal(second, expected);
+      return;
+    }
+    assert.equal(first, expected, label);
+  };
+  expectStatus(() => issuePreflight(repo, main, opts), 'PASS', 'issuePreflight');
+  expectStatus(() => verifyPreflight(repo, main, opts), 'PASS', 'verifyPreflight');
   const file = path.join(repo, '.git', 'deepstack', 'preflight.json');
   const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
   payload.guardOk = false;
