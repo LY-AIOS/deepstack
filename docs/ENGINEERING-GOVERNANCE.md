@@ -51,6 +51,8 @@ node "$DEEPSTACK_ROOT/scripts/writer-lease.mjs" release /path/to/project
 
 预检凭证是可复核的**本地缓存证据**，不是加密授权票据、操作系统隔离或网络分布式租约。跨机器写入必须另外使用已有的共享 Writer 控制、项目级权限和受保护的集成通道。
 
+Writer 租约**故意没有 TTL 或心跳**：租约代表"谁有权写"，不是"进程是否活着"，自动过期会让两个写者同时获得资格。代价是执行者会话死亡后 PM 层锁会悬挂，直到人工用 `writer-lease.mjs break --expect-id <id>` 核实并清除（`status` 的 `ageMs` 与 `acquirePidAlive` 只用于人判断，不代表持有者存活；pid 复用也不转移所有权）。需要无人值守补偿时，应由治理侧告警钩子提醒人工，而不是让租约自行回收。
+
 Writer 锁的所有者是**持有 token 的 Agent 会话**，不是某个进程。`acquire` 由一次性 CLI 执行，`status` 中的 `pid` / `acquirePidAlive` 只描述那个早已退出的 CLI，对持有会话是否存活**不提供任何信息**；PID 不存在、被复用或长时间无活动都不会转移所有权。锁遗留时**不自动抢锁**，处理顺序固定为：`status` → 人工与持有会话确认 → `break --force --reason <text> --expect-id <status 显示的 id>`。获取（`mkdir`）与释放（只删除自己的成员文件，再移除空目录）都是原子操作：旧 Writer 的过期 `release` 最多返回 `replacedBy`，不会删除接管者的锁；`break` 绑定人工实际看到的锁，锁在观察之后被替换即拒绝。获取过程中被强杀会留下 `EMPTY` 或 `CORRUPT` 状态，同样只能由人工以 `--expect-id unknown` 清除。
 
 ## 质量门：混合 Python + Node 项目

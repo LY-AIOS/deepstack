@@ -197,9 +197,17 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   const piWeb = hosts.hosts.find((h) => h.id === 'pi-web');
   assert.ok(piAgent, 'pi-agent host entry must exist');
   assert.ok(piWeb, 'pi-web host entry must exist separately from pi-agent');
-  assert.deepEqual(piWeb.confirmed, []);
+  // v0.3.8: OPS-05-R1 external-environment observations are backfilled with CONSERVATIVE
+  // confirmations only; the parallel pair stays unknown so sequential degradation (skill-gate
+  // DECLINE) remains the safe default for pi-web.
+  assert.deepEqual(piWeb.confirmed, ['readonly-execution', 'external-cli', 'quality-gate', 'session-recovery', 'hooks']);
   assert.equal(piWeb.evidenceBoundary.verifiedAtCurrentVersion, false);
-  assert.equal(piWeb.evidenceBoundary.status, 'UNVERIFIED');
+  assert.equal(piWeb.evidenceBoundary.status, 'HISTORICAL_ONLY');
+  assert.equal(piWeb.evidenceBoundary.latestObservationVersion, '0.3.7');
+  const r1 = piWeb.manualObservations.find((obs) => obs.id === 'piweb-ops05r1-20261201');
+  assert.ok(r1, 'OPS-05-R1 observation must be recorded');
+  assert.equal(r1.ciAsserts, false);
+  assert.ok(!r1.capabilities.includes('parallel-agents'), 'parallel pair must not be confirmed from external observations');
 
   for (const host of hosts.hosts) {
     assert.ok(host.evidenceBoundary, `${host.id} missing evidenceBoundary`);
@@ -328,4 +336,44 @@ test('a case that opts out of the preflight is not failed by the snapshot guard'
   const required = adjudicateCase({ id: 'requires-preflight', expectedRoute: 'investigation' }, parsed, { modelPolicySnapshot: null, requirePreflight: true });
   assert.equal(required.status, 'FAIL');
   assert.deepEqual(required.reasons, ['preflight-snapshot-invalid']);
+});
+
+test('skill-gate adjudicates deterministically: full pair allows, partial declines, unknown fails', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { adjudicateSkillGates } = await import(pathToFileURL(path.join(root, 'lib', 'host-gates.mjs')).href);
+  const registry = {
+    capabilities: ['parallel-agents', 'isolated-workspace', 'readonly-execution'],
+    skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
+    hosts: [
+      { id: 'full', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'] },
+      { id: 'partial', acceptance: { admission: 'unverified' }, confirmed: ['parallel-agents'] },
+    ],
+  };
+  const allowed = adjudicateSkillGates(registry, 'full');
+  assert.equal(allowed.status, 'PASS');
+  assert.equal(allowed.parallelAllowed, true);
+  const declined = adjudicateSkillGates(registry, 'partial');
+  assert.equal(declined.status, 'PASS', 'a correct DECLINE is a passing adjudication');
+  assert.equal(declined.parallelAllowed, false);
+  assert.deepEqual(declined.gates[0].missing, ['isolated-workspace']);
+  const unknown = adjudicateSkillGates(registry, 'ghost');
+  assert.equal(unknown.status, 'FAIL');
+  assert.equal(unknown.reason, 'unknown-host');
+  assert.equal(adjudicateSkillGates({ capabilities: [], hosts: [] }, 'x').reason, 'skill-gates-missing');
+  // An unknown capability inside a gate must surface, not silently allow.
+  const broken = adjudicateSkillGates({ ...registry,
+    skillGates: { arena: ['parallel-agents', 'nonexistent-capability'] } }, 'full');
+  assert.equal(broken.gates[0].allowed, false);
+  assert.deepEqual(broken.gates[0].unknownCapabilities, ['nonexistent-capability']);
+});
+
+test('skill-gate CLI: real registry declines pi-web parallel mode; unknown host exits non-zero', () => {
+  const declined = runCli(['skill-gate', 'pi-web', '--compact']);
+  assert.equal(declined.status, 0, 'a DECLINE is a correct adjudication and exits 0');
+  const body = JSON.parse(declined.stdout);
+  assert.equal(body.parallelAllowed, false);
+  assert.ok(body.gates.every((gate) => gate.allowed === false));
+  const bad = runCli(['skill-gate', 'no-such-host', '--compact']);
+  assert.notEqual(bad.status, 0);
+  assert.equal(JSON.parse(bad.stdout).status, 'FAIL');
 });

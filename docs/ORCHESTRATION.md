@@ -31,7 +31,7 @@ flowchart TB
 | 自动执行 ≠ 自动授权 | 任何外部写入/合并/发布都必须有显式授权 | SKILL 共同不变量 + `scm-workflow.mjs` |
 | DAG 不重复建设项目任务权威 | 依赖关系只能引用项目已有 Issue/CURRENT/Goal 阶段，不另建任务数据库 | Goal 回退文件只记录最小检查点 |
 | 外部控制器不能同时拥有同一任务的调度权 | 引入外部编排器时必须明确单一调度方 | 未引入，本文禁止双调度 |
-| 无宿主并行能力时安全降级 | 未确认 `parallel-agents` + `isolated-workspace` 时禁止并行 | `hosts.json` 的 `skillGates` 与 SKILL 降级说明；当前没有任何宿主确认这两项 |
+| 无宿主并行能力时安全降级 | 未确认 `parallel-agents` + `isolated-workspace` 时禁止并行 | `hosts.json` 的 `skillGates` + `host-acceptance.mjs skill-gate <host>` 确定性判定 + SKILL 降级说明；当前没有任何宿主确认这两项 |
 | 等待外部资源时不轮询 | 等待 CI/审批/人工时挂起，不用模型轮询消耗预算 | `Goal` 的 blocked/next_step；Writer 租约不自动续期 |
 
 ## 3. 职责与证据边界
@@ -54,7 +54,7 @@ flowchart TB
 3. **无进展检测**：同一 Goal 阶段连续两次返工（`--rework-count 2`）即 `stopAndEscalate`，禁止无界重试。
    - 验收：反例测试覆盖"空转循环"。
 4. **并行安全门**：只有 `hosts.json` 同时确认 `parallel-agents` 与 `isolated-workspace` 时才允许 `arena`/`swarm` 并行；否则顺序执行并在输出中声明降级。
-5. **路由器接线**：把 `arena`/`swarm`/`interrogate` 纳入路由器的按需加载（当前是孤儿技能），并保持 SKILL.md 预算 ≤ 5.5 KB。
+5. **路由器接线**（v0.3.8 已完成）：`arena`/`swarm`/`interrogate` 经 SKILL.md 按需加载条件引用接线，并行门由 `skill-gate` 确定性判定，SKILL.md 预算 ≤ 5.5 KB 保持。
 
 ## 5. v0.3.9 候选（必须先有反例）
 

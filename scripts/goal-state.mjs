@@ -347,6 +347,13 @@ function validate(fileInput) {
 function update(fileInput, updateArgs) {
   const file = checkpointPath(fileInput);
   const flags = parseFlags(updateArgs, UPDATE_FLAGS);
+  // Attribute the error to the flag that caused it: an invalid --status value used to surface as
+  // the generic checkpoint-level "status must be active, blocked, or complete" message, which read
+  // like a --phase misuse (OPS-05-R1 finding DS-5).
+  const statusValue = flags.single("status");
+  if (statusValue !== undefined && !STATUSES.has(statusValue)) {
+    throw new Error(`invalid --status value: ${statusValue} (expected active, blocked, or complete)`);
+  }
   const expected = flags.single("expect-revision");
   if (expected === undefined || !/^\d+$/.test(expected)) throw new Error("update requires --expect-revision <revision shown by summary>");
   const { data: before } = readCheckpoint(file);

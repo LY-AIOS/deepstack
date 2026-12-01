@@ -365,3 +365,13 @@ fs.renameSync = function (from, to) {
   assert.equal(summary.revision, 2);
   assert.deepEqual(fields(path.join(repo, '.deepstack', 'goal.md')).evidence, ['from-A']);
 });
+
+test('update attributes an invalid --status value to the flag, not the checkpoint schema', (t) => {
+  const root = fixture(t);
+  const init = spawnSync(process.execPath, [SCRIPT, 'init', root, '--force', '--goal', 'g', '--acceptance', 'a', '--phase', '1'], { encoding: 'utf8' });
+  assert.equal(init.status, 0);
+  const bad = spawnSync(process.execPath, [SCRIPT, 'update', root, '--expect-revision', '1', '--status', 'running'], { encoding: 'utf8' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /invalid --status value: running/);
+  assert.doesNotMatch(bad.stderr, /status must be active, blocked, or complete/);
+});
