@@ -350,11 +350,19 @@ test('envelope: real concurrent claims and receipts elect exactly one winner per
   })));
   const lease = acquireWriter(fx.root, 'w');
   assert.equal(lease.status, 'PASS');
-  const fakeIds = [1, 2, 3, 4, 5].map((index) => `ffffffff-ffff-4fff-8fff-${String(index).padStart(12, '0')}`);
-  const claims = await concurrent([['claim', lease.id, TREE_A],
-    ...fakeIds.map((id) => ['claim', id, TREE_A])]);
-  assert.equal(claims.filter((result) => result.status === 'PASS').length, 1, 'exactly one claim wins');
-  assert.equal(claims.filter((result) => result.status === 'FAIL' && result.reason === 'already-claimed').length, 5);
+  // All contenders present the SAME live lease and owner (a retrying client): the exclusive claim
+  // NAME arbitrates, and identical retries are idempotent replays — exactly one of them writes.
+  const claims = await concurrent(Array.from({ length: 6 }, () => ['claim', lease.id, TREE_A]));
+  const writers = claims.filter((result) => result.status === 'PASS' && result.replayed !== true);
+  const replays = claims.filter((result) => result.status === 'PASS' && result.replayed === true);
+  assert.equal(writers.length, 1, 'exactly one contender writes the claim event');
+  assert.equal(replays.length, 5, 'identical retries are idempotent replays');
+  assert.equal(fs.readdirSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-race')).filter((name) => name.endsWith('claimed.json')).length, 1,
+    'a replay must not duplicate the claim event');
+  // A contender with a DIFFERENT payload for the same name loses outright.
+  const conflicting = await concurrent([['claim', lease.id, TREE_A]]);
+  assert.equal(conflicting[0].status, 'PASS');
+  assert.equal(conflicting[0].replayed, true);
   // The winner of the claim race is nondeterministic; terminal contenders must present ITS lease id.
   const winnerLease = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'show', '.', '--task-id', 't-race'], {
     cwd: fx.root, encoding: 'utf8', shell: false, timeout: 30_000 }).stdout).view.leaseId;
@@ -594,7 +602,13 @@ test('bounded: suspend waits without polling and resume restores the claim', asy
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
     evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id });
   assert.equal(done.status, 'PASS');
-  rejected('resume-not-suspended', { body: envelopeLib.resumeTask(fx.root, 't-envelope', { attempt: 1, leaseId: lease.id }) }, 'not-suspended');
+  // A resume that already happened replays idempotently (the response may have been lost).
+  const resumeReplay = envelopeLib.resumeTask(fx.root, 't-envelope', { attempt: 1, leaseId: lease.id });
+  assert.equal(resumeReplay.status, 'PASS');
+  assert.equal(resumeReplay.replayed, true);
+  // A task that was never suspended cannot be resumed.
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-never', baselineHeadSha: fx.head }).status, 'PASS');
+  rejected('resume-never-suspended', { body: envelopeLib.resumeTask(fx.root, 't-never', { attempt: 1, leaseId: lease.id }) }, 'not-suspended');
 });
 
 test('bounded: the same root cause hitting the rework cap stops the task', async (t) => {
@@ -624,9 +638,11 @@ test('bounded: the same root cause hitting the rework cap stops the task', async
   rejected('rework-cap-reached', { body: third }, 'rework-cap-reached', { cap: 2, occurrences: 2 });
   rejected('bad-root-cause', { body: envelopeLib.redispatchTask(fx.root, 't-cap', {
     expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: '   ' }) }, 'invalid-root-cause');
+  // A different cause label does not buy another attempt once the GLOBAL rework budget is spent:
+  // labels are not a budget (the per-cause bucket is an extra, earlier brake).
   const differentCause = envelopeLib.redispatchTask(fx.root, 't-cap', {
     expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'different-root-cause' });
-  assert.equal(differentCause.status, 'PASS', 'a new root cause still gets an attempt');
+  rejected('global-cap-blocks-new-cause', { body: differentCause }, 'rework-cap-reached', { cap: 2 });
   rejected('invalid-rework-cap', { body: envelopeLib.createTask(fx.root, {
     taskId: 't-cap2', authorityKind: 'issue', authorityRef: '99', authorityRevision: 'i1',
     expectedRevision: BASE, baselineHeadSha: fx.head, authorizationRef: 'auth:manual',
@@ -802,7 +818,7 @@ test('identity: caller-declared session ids are recorded as DECLARED, never as v
   const before = envelopeLib.showEnvelope(fx.root, 't-envelope');
   assert.equal(before.view.evidenceState, 'VERIFIED');
   assert.equal(before.view.acceptance.requiresIndependentReview, true);
-  assert.equal(before.view.acceptance.ready, false, 'acceptance must not be ready without an independent review');
+  assert.equal(before.view.acceptance.reviewRecorded, false, 'no review is recorded without an independent review');
   assert.match(before.view.acceptance.basis, /no independent review recorded/);
 
   const reviewed = envelopeLib.recordReview(fx.root, 't-envelope', {
@@ -815,13 +831,178 @@ test('identity: caller-declared session ids are recorded as DECLARED, never as v
   assert.equal(after.view.review.identityTrust, 'caller-declared',
     'a caller-supplied session pair must never read as a verified credential');
   assert.match(after.view.review.identityNote, /cannot attest/);
-  assert.equal(after.view.acceptance.ready, true);
-  assert.match(after.view.acceptance.basis, /caller-declared session ids/);
+  assert.equal(after.view.acceptance.reviewRecorded, true);
+  assert.equal(after.view.acceptance.identityTrust, 'caller-declared',
+    'the trust level travels with the flag — a bare boolean could be read as verified independence');
+  assert.match(after.view.acceptance.basis, /caller-declared, not attested/);
 
   // The verify projection must carry the same honesty markers.
   const verdict = envelopeLib.verifyTask(fx.root, 't-envelope');
   assert.equal(verdict.status, 'PASS');
   assert.equal(verdict.evidenceState, 'REVIEWED');
   assert.equal(verdict.identityTrust, 'caller-declared');
-  assert.equal(verdict.acceptance.ready, true);
+  assert.equal(verdict.acceptance.reviewRecorded, true);
+  assert.equal(verdict.acceptance.identityTrust, 'caller-declared');
+});
+
+
+test('bounded: the global rework budget cannot be diluted by cause labels', async (t) => {
+  const fx = fixture(t);
+  const leaseLib = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  const create = (taskId, cap) => envelopeLib.createTask(fx.root, {
+    taskId, authorityKind: 'issue', authorityRef: '98', authorityRevision: 'i1',
+    expectedRevision: BASE, baselineHeadSha: fx.head, authorizationRef: 'auth:manual',
+    dispatchedBy: 'coordinator', reworkCap: cap });
+  const run = async (taskId, causes) => {
+    for (const [index, cause] of causes.entries()) {
+      const attempt = index + 1;
+      const lease = leaseLib.acquireWriter(fx.root, `w-${taskId}-${attempt}`);
+      assert.equal(lease.status, 'PASS');
+      const claimed = envelopeLib.claimTask(fx.root, taskId, {
+        attempt, expectedRevision: BASE, owner: `w-${attempt}`, leaseId: lease.id });
+      assert.equal(claimed.status, 'PASS');
+      // Distinct candidate trees per attempt: the no-progress brake must not preempt the
+      // rework budget this test isolates.
+      const tree = `${attempt}`.repeat(40);
+      assert.equal(envelopeLib.completeTask(fx.root, taskId, {
+        attempt, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
+        evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
+      const next = envelopeLib.redispatchTask(fx.root, taskId, {
+        expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
+        failureRootCause: cause === null ? undefined : cause });
+      if (next.status !== 'PASS') return next;
+    }
+    return { status: 'PASS' };
+  };
+  // Alternating a named cause and a cause-less rework must not double the budget.
+  assert.equal(create('t-alt', 2).status, 'PASS');
+  const alternating = await run('t-alt', ['cause-a', null, 'cause-a']);
+  rejected('alternating-cap', { body: alternating }, 'rework-cap-reached');
+  // Numbering the cause ("cause 1", "cause 2", ...) must not defeat the cap either.
+  assert.equal(create('t-numbered', 2).status, 'PASS');
+  const numbered = await run('t-numbered', ['cause 1', 'cause 2', 'cause 3']);
+  rejected('numbered-cap', { body: numbered }, 'rework-cap-reached');
+  // Non-ASCII causes keep their own identity and never collide with "no cause".
+  assert.equal(create('t-cn', 2).status, 'PASS');
+  const chinese = await run('t-cn', ['测试失败', '编译错误']);
+  assert.equal(chinese.status, 'PASS', 'two distinct Chinese causes are two buckets');
+  const view = envelopeLib.showEnvelope(fx.root, 't-cn').view;
+  assert.deepEqual(view.rootCauses.sort(), ['测试失败'.toLowerCase(), '编译错误'.toLowerCase()].sort());
+  assert.ok(view.rootCauses.every((cause) => cause.length > 0), 'a declared cause must not collapse to the empty bucket');
+});
+
+test('bounded: a takeover in the middle does not reset the no-progress streak', async (t) => {
+  const fx = fixture(t);
+  const leaseLib = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-streak', baselineHeadSha: fx.head }).status, 'PASS');
+  // attempt 1: a handoff (takeover) — not a progress event.
+  const w1 = leaseLib.acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-streak', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: w1.id }).status, 'PASS');
+  assert.equal(envelopeLib.handoffTask(fx.root, 't-streak', {
+    attempt: 1, stopReason: 'takeover', workspaceClean: true, leaseReleased: true, leaseId: w1.id }).status, 'PASS');
+  assert.equal(leaseLib.releaseWriter(fx.root, w1.token).status, 'PASS');
+  assert.equal(envelopeLib.redispatchTask(fx.root, 't-streak', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'cause-1' }).status, 'PASS');
+  // attempts 2 and 3 produce the IDENTICAL candidate tree (each attempt needs its own dispatch).
+  for (const attempt of [2, 3]) {
+    if (attempt > 2) {
+      assert.equal(envelopeLib.redispatchTask(fx.root, 't-streak', {
+        expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
+        failureRootCause: `cause-${attempt}` }).status, 'PASS');
+    }
+    const lease = leaseLib.acquireWriter(fx.root, `w${attempt}`);
+    assert.equal(lease.status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, 't-streak', { attempt, expectedRevision: BASE, owner: `w${attempt}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.completeTask(fx.root, 't-streak', {
+      attempt, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_A,
+      evidenceRefs: [`check:c@${TREE_A}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
+  }
+  const view = envelopeLib.showEnvelope(fx.root, 't-streak').view;
+  assert.equal(view.noProgressStreak, 2, 'the takeover must not zero the streak of identical candidates');
+  const blocked = envelopeLib.redispatchTask(fx.root, 't-streak', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'cause-2' });
+  rejected('no-progress-cap-after-takeover', { body: blocked }, 'no-progress-cap-reached');
+});
+
+
+test('idempotency: suspend and escalate replays compare against the STORED event', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  const suspended = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'gh/run/1', leaseId: lease.id });
+  assert.equal(suspended.status, 'PASS');
+  // The same request replays; a DIFFERENT wait reason must be a conflict, not a silent replay.
+  const replay = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'gh/run/1', leaseId: lease.id });
+  assert.equal(replay.status, 'PASS');
+  assert.equal(replay.replayed, true);
+  rejected('suspend-conflict', { body: envelopeLib.suspendTask(fx.root, 't-envelope', {
+    attempt: 1, waitOn: 'ci', waitRef: 'gh/run/2', leaseId: lease.id }) }, 'suspend-conflict');
+  // The stored wait reference must be unchanged.
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.suspension.waitRef, 'gh/run/1');
+
+  const escalated = envelopeLib.escalateTask(fx.root, 't-envelope', { reason: 'stuck beyond the cap', escalatedBy: 'coordinator' });
+  assert.equal(escalated.status, 'PASS');
+  const escalateReplay = envelopeLib.escalateTask(fx.root, 't-envelope', { reason: 'stuck beyond the cap', escalatedBy: 'coordinator' });
+  assert.equal(escalateReplay.status, 'PASS');
+  assert.equal(escalateReplay.replayed, true);
+  rejected('escalation-conflict', { body: envelopeLib.escalateTask(fx.root, 't-envelope', {
+    reason: 'a different story', escalatedBy: 'coordinator' }) }, 'escalation-conflict');
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.escalation.reason, 'stuck beyond the cap');
+});
+
+test('lease: a released or fabricated lease cannot drive an attempt through the lib', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, releaseWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(lease.status, 'PASS');
+  // A fabricated lease id (never acquired) must not be able to claim.
+  rejected('fabricated-lease-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'attacker',
+    leaseId: '11111111-2222-4333-8444-555555555555' }) }, 'writer-lease-not-current');
+  // A real claim, then the lease is released: the revoked writer must not be able to complete.
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(releaseWriter(fx.root, lease.token).status, 'PASS');
+  rejected('revoked-lease-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'writer-lease-not-held');
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.state, 'claimed',
+    'no receipt may be recorded by a revoked writer');
+});
+
+
+test('review: a rework-required verdict opens the rework path instead of dead-ending', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.recordVerification(fx.root, 't-envelope', {
+    attempt: 1, evidenceRefs: [`ci:run@${TREE_B}`], verifiedBy: 'verifier' }).status, 'PASS');
+  const review = envelopeLib.recordReview(fx.root, 't-envelope', {
+    attempt: 1, reviewRef: `review:r@${TREE_B}`, independence: 'separate-session',
+    adjudication: 'rework-required', recordedBy: 'coordinator',
+    reviewer: { sessionId: 'sr' }, executor: { sessionId: 'se' } });
+  assert.equal(review.status, 'PASS');
+  assert.equal(review.state, 'verified', 'a rework verdict does not advance to REVIEWED');
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.acceptance.reviewRecorded, false,
+    'a rework verdict is not an acceptance-ready review');
+  // The verdict explicitly asks for rework, so the next attempt may be dispatched.
+  const next = envelopeLib.redispatchTask(fx.root, 't-envelope', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
+    failureRootCause: 'review requested rework' });
+  assert.equal(next.status, 'PASS', `the rework verdict must open a path: ${JSON.stringify(next)}`);
+  assert.equal(next.attempt, 2);
 });

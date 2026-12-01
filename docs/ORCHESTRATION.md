@@ -54,7 +54,7 @@ flowchart TB
 3. **无进展检测**：同一 Goal 阶段连续两次返工（`--rework-count 2`）即 `stopAndEscalate`，禁止无界重试。
    - 验收：反例测试覆盖"空转循环"。
 4. **并行安全门**：只有 `hosts.json` 同时确认 `parallel-agents` 与 `isolated-workspace` 时才允许 `arena`/`swarm` 并行；否则顺序执行并在输出中声明降级。
-5. **路由器接线**（v0.3.8 已完成）：`arena`/`swarm`/`interrogate` 经 SKILL.md 按需加载条件引用接线，并行门由 `skill-gate` 确定性判定，SKILL.md 预算 ≤ 5.5 KB 保持。
+5. **路由器接线**（v0.3.8 已完成）：`arena`/`swarm`/`interrogate` 经 SKILL.md 按需加载条件引用接线；**并行门只管辖 `arena`/`swarm`**（`interrogate` 与信封的 `record-review` 不受并行门约束——缺少并行能力不等于缺少独立审查能力），判定由 `skill-gate` 确定性给出，SKILL.md 预算 ≤ 5.5 KB 保持。
 
 ## 5. v0.3.9 候选（必须先有反例）
 

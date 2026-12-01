@@ -55,20 +55,23 @@ stateDiagram-v2
 | 字段 | 含义 |
 |---|---|
 | `requiresIndependentReview` | 恒为 `true`：本协议的验收前提是独立审查 |
-| `ready` | `true` 仅当 `evidenceState === 'REVIEWED'`（有独立审查记录） |
+| `reviewRecorded` | `true` 仅当 `evidenceState === 'REVIEWED'`（有独立审查记录） |
+| `identityTrust` | 恒为 `'caller-declared'`（有审查时）或 `null`——**信任级别与标志同行** |
 | `evidenceState` | `EXECUTED` / `VERIFIED` / `REVIEWED` |
-| `basis` | 人类可读依据（缺 Reviewer / 已记录独立审查 / 尚无回执） |
+| `basis` | 人类可读依据（缺 Reviewer / 已记录但身份仅声明 / 尚无回执） |
 
-消费方在项目权威记录 ACCEPTED 前必须检查 `acceptance.ready`：`VERIFIED`（有确定性验证但无独立审查）时 `ready=false`，即**必要 Reviewer 缺失，必须拒绝验收**。`verify` 输出同样携带 `evidenceState`/`identityTrust`/`acceptance`，不会只给一个容易被误读的 PASS。
+**刻意没有裸布尔**：只读 `reviewRecorded` 的消费方会把"调用方声明的会话对"误读为"已核验的独立性"，因此信任级别必须与标志一起读。消费方在项目权威记录 ACCEPTED 前检查 `acceptance.reviewRecorded`：`VERIFIED`（有确定性验证但无独立审查）时为 `false`，即**必要 Reviewer 缺失，必须拒绝验收**；若消费方要求"已证明的独立性"，则还需 `identityTrust` 达到 attested（本协议尚无该来源，故永不可达）。`verify` 输出同样携带 `evidenceState`/`identityTrust`/`acceptance`。
 - 裁决 `rework-required` 同样不推进状态；它是有界执行的信号之一。
-- `verify` 对 verified/reviewed 引用做树绑定复核：候选树变化后旧证据判 `stale-verification` / `stale-review`。
+- `verify` 对 verified/reviewed 引用做树绑定复核：同一 attempt 内证据树与候选树不符（伪造或错绑）判 `stale-verification` / `stale-review`。跨 attempt 时不存在"沿用旧证据"——新 attempt 必须提交自己的回执与证据，旧 attempt 的证据不会被折叠进新视图。
 
 ## 有界执行（DS-04）
 
 - **返工上限**：create 时以 `--rework-cap`（1–10，默认 2）固化进 task.json 并纳入创建摘要；redispatch 重放不能悄悄放宽。
-- **同根因熔断**：redispatch 携带 `--failure-root-cause`；根因按 canonical 键比较（大小写/空白/标点变体视为同一根因），不声明根因的重派本身也是一类根因（空键）——两条路都计入上限，达到即 `rework-cap-reached`。
-- **无进展熔断**：进展只看候选树是否变化（明确不数 commit/模型调用/token）；相邻 executed 回执候选树相同的连击达到上限 → `no-progress-cap-reached`。
+- **同根因熔断**：redispatch 携带 `--failure-root-cause`；根因按 canonical 键比较（大小写/空白/标点变体视为同一根因；键为 Unicode 感知，中文根因不会全部塌缩到同一个桶），不声明根因的重派本身也是一类根因（空键）。
+- **无进展熔断**：进展只看候选树是否变化（明确不数 commit/模型调用/token）；相邻 executed 回执候选树相同的连击达到上限 → `no-progress-cap-reached`。**中途的接管（handoff）不是进展事件，也不会清零连击**——否则一次交接就能让死循环永远不被发现。
+- **全局返工预算**：除了按根因分桶，还有一个与标签无关的总预算——交替使用两个根因名（或给根因编号）不能把预算翻倍。三道闸按信息量排序：**同根因 → 无进展 → 全局预算**。
 - **安全停止**：`escalate` 可从任何活状态（含 suspended/reviewed/未领取）触发；升级后 redispatch 拒绝（`task-escalated`），结构上再派发会被 verify 判 `redispatch-after-escalation`。若工作必须继续，由人工以新 taskId 重建——不存在静默解锁。
+- **返工路径**：独立审查给出 `rework-required` 裁决时，下一次 redispatch 被允许（否则该裁决是死路）；未要求返工的 `verified`/`reviewed` 信封仍然拒绝再派发。
 - **挂起语义**：`suspend`（ci/approval/human + waitRef）后状态 suspended，不轮询；租约不自动续期；`resume` 恢复领取态。等待期 complete 被 `illegal-transition` 拒绝。
 
 ## 租约绑定
@@ -100,7 +103,8 @@ node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
 | `reconciliation-incomplete` | handoff 声明工作区不洁但无外部副作用引用 | 接管前对账 |
 | `previous-attempt-active` / `task-escalated` | 上一次 attempt 未终态 / 任务已升级停止 | 停止/对账后接管者才能继续；上限后安全停止 |
 | `lease-reused` | 跨 attempt 复用同一租约 id | 旧 Writer 租约隔离 |
-| `rework-cap-reached` / `no-progress-cap-reached` | 同根因达上限 / 候选树连击达上限 | 相同根因持续返工不得无限循环 |
+| `rework-cap-reached` / `no-progress-cap-reached` | 同根因或总返工数达上限 / 候选树连击达上限 | 相同根因持续返工不得无限循环 |
+| `writer-lease-not-held` / `writer-lease-not-current` | lib 层校验租约**当前仍被持有**（伪造或已释放的租约 id 一律拒绝） | 真实活动租约 |
 | `event-corrupt` / `task-header-invalid` | 独占名下出现外来污染内容 | fail-closed，人工清理 |
 
 证据引用格式：`<kind>:<identifier>@<40 位树 SHA>`（如 `review:reports/r1.json@abc…`），kind 即产生方式（review/ci/check/human）。complete/record-verified/record-review 的引用绑定树必须等于候选树——候选树只在 redispatch 后通过新 attempt 的新回执变化，因此"候选变化 ⇒ 旧证据对新 attempt 不再有效"由协议结构强制，而非约定。`completed` 回执不接受 `stopReason`（仅 `stopped` 接受），两条重放路径（视图比较与 EEXIST 冲突比较）因此逐字节一致。
