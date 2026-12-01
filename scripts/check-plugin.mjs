@@ -3,12 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactCheckPlugin } from "../lib/compact-output.mjs";
-import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
+import { ALLOWED_ROUTES, CURRENT_EVIDENCE_STATUSES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
 import { CRITICAL_TRIGGER_NAMES, ENGINEERING_TRIGGER_NAMES } from "../lib/model-policy.mjs";
-
-// The two statuses that mean "evidence speaks for the current plugin version"; lib/host-gates.mjs
-// keys the runtime parallel-currency gate off exactly this pair, so the validator must agree.
-const CURRENT_EVIDENCE_STATUSES = new Set(["VERIFIED_CURRENT", "PARTIAL_CURRENT"]);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
@@ -49,14 +45,19 @@ for (const { file, value } of manifests) {
 }
 
 const marketplace = readJsonFile(".claude-plugin/marketplace.json");
-const marketplacePlugin = marketplace?.plugins?.find((plugin) => plugin.name === canonical?.name);
-if (!marketplacePlugin) {
+// Compare EVERY entry carrying the canonical plugin name: a marketplace could otherwise park a
+// stale duplicate behind the first match and ship a different version to marketplaces.
+const marketplacePlugins = (marketplace?.plugins ?? []).filter((plugin) => plugin?.name === canonical?.name);
+if (!marketplacePlugins.length) {
   errors.push(".claude-plugin/marketplace.json: missing plugin entry for canonical plugin");
 } else {
-  for (const key of ["name", "version", "description"]) {
-    if (!marketplacePlugin[key]) errors.push(`.claude-plugin/marketplace.json: plugin entry missing ${key}`);
-    if (canonical?.[key] && marketplacePlugin[key] !== canonical[key]) {
-      errors.push(`.claude-plugin/marketplace.json: plugin ${key} differs from canonical manifest`);
+  for (const [entryIndex, marketplacePlugin] of marketplacePlugins.entries()) {
+    const label = marketplacePlugins.length > 1 ? `plugin entry #${entryIndex + 1}` : "plugin entry";
+    for (const key of ["name", "version", "description"]) {
+      if (!marketplacePlugin[key]) errors.push(`.claude-plugin/marketplace.json: ${label} missing ${key}`);
+      if (canonical?.[key] && marketplacePlugin[key] !== canonical[key]) {
+        errors.push(`.claude-plugin/marketplace.json: ${label} ${key} differs from canonical manifest`);
+      }
     }
   }
 }

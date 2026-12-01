@@ -105,7 +105,7 @@ test('version drift in any release manifest fails the contract', (t) => {
   mutate(path.join(dir2, '.claude-plugin/marketplace.json'), '"version": "0.3.8"', '"version": "0.3.7"');
   const marketplace = check(dir2);
   assert.equal(marketplace.code, 1);
-  assert.match(marketplace.text, /marketplace\.json: plugin version differs from canonical manifest/);
+  assert.match(marketplace.text, /marketplace\.json: plugin entry version differs from canonical manifest/);
 
   const dir3 = copyTree(t);
   mutate(path.join(dir3, 'package.json'), '"version": "0.3.8"', '"version": "0.3.8.1"');
@@ -183,4 +183,15 @@ test('evidence currency invariants: contradictory boundary, stale parallel confi
   const malformedResult = check(dir4);
   assert.equal(malformedResult.code, 1);
   assert.match(malformedResult.text, /pluginVersion must be three-segment SemVer/);
+});
+
+test('a stale duplicate marketplace entry cannot hide behind the first match', (t) => {
+  const dir = copyTree(t);
+  const file = path.join(dir, '.claude-plugin/marketplace.json');
+  const marketplace = JSON.parse(fs.readFileSync(file, 'utf8'));
+  marketplace.plugins.push({ ...marketplace.plugins[0], version: '0.1.0' });
+  fs.writeFileSync(file, `${JSON.stringify(marketplace, null, 2)}\n`);
+  const result = check(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.text, /plugin entry #2 version differs from canonical manifest/);
 });
