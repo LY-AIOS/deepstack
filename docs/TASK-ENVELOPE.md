@@ -1,4 +1,4 @@
-# 任务信封与接管合同（DS-01 / DS-02，v0.3.8）
+# 任务信封、接管合同与有界执行（DS-01 ~ DS-04，v0.3.8）
 
 任务信封是"派发—领取—执行—回执—交接"的**纯数据协议**：只存 id、git SHA、引用、时间戳与简短声明性文本（停止原因/下一步），不存任务内容、不存秘密（Writer token 走环境变量），不成为项目任务事实源。任务权威始终是项目已有的 CURRENT / Issue / Goal；信封只引用它（kind + ref + revision），因此不产生第二权威，也不引入双调度。
 
@@ -6,10 +6,15 @@
 
 ```
 <git-common-dir>/deepstack/envelopes/<taskId>/
-  task.json                 不可变身份：{schema, taskId, createdAt, authority{kind,ref}, createPayloadDigest}
-  <N>.dispatched.json       第 N 次派发（attempt 围栏的起点）
+  task.json                 不可变身份：{schema, taskId, createdAt, authority{kind,ref}, reworkCap, createPayloadDigest}
+  <N>.dispatched.json       第 N 次派发（attempt 围栏起点；redispatch 可携带 failureRootCause）
   <N>.claimed.json          第 N 次领取（引用 Writer 租约 id，绝不存 token）
   <N>.terminal.json         第 N 次的唯一终态事件：回执（terminal=executed）或交接（terminal=handoff）
+  <N>.verified.json         确定性验证记录（引用绑定候选树；验证者≠写者，无需租约）
+  <N>.reviewed.json         独立审查记录（会话/模型身份 + 独立性 + 裁决；每 attempt 一个评审槽位）
+  <N>.suspended.json        等待挂起（ci|approval|human；不轮询，租约保持持有）
+  <N>.resumed.json          恢复领取态
+  <N>.escalated.json        有界执行安全停止（此后不得再派发）
 ```
 
 与 `writer.lock` 同域（git common-dir），因此在 linked worktree 之间天然共享。
@@ -22,52 +27,80 @@
 stateDiagram-v2
   [*] --> dispatched_1: create（link 发布 task.json + 1.dispatched）
   dispatched_1 --> claimed_1: claim（校验 attempt/revision/授权未过期/持有租约）
+  claimed_1 --> suspended: suspend（等待 ci/approval/human，不轮询）
+  suspended --> claimed_1: resume（同一租约）
   claimed_1 --> executed_1: complete（回执：候选树+证据+结果；须持有当前租约）
   claimed_1 --> handed_off_1: handoff（停止原因+对账声明；须持有当前租约）
-  executed_1 --> dispatched_2: redispatch（attempt+1，新基线）
+  executed_1 --> verified_1: record-verified（确定性验证证据，绑定候选树）
+  verified_1 --> reviewed_1: record-review（独立审查：双会话 id 不同才构成独立）
+  executed_1 --> dispatched_2: redispatch（attempt+1，可带 failureRootCause）
   handed_off_1 --> dispatched_2: redispatch（接管者继续）
+  dispatched_1 --> escalated: escalate（安全停止；此后 redispatch 拒绝）
 ```
 
-同一信封内 attempt 单调递增；旧 attempt 的一切写入都被 `stale-attempt` 拒绝。derived 视图折叠全部有效事件；结构性违规（孤儿事件、attempt 断档、未终态就再派发、创建摘要不符）使 `verify` FAIL；仅含外来污染文件笔记时 UNKNOWN（退出码 3，只人工清理）。
+同一信封内 attempt 单调递增；旧 attempt 的一切写入都被 `stale-attempt` 拒绝。derived 视图折叠全部有效事件；结构性违规（孤儿事件、attempt 断档、未终态就再派发、升级后再派发、创建摘要不符）使 `verify` FAIL；仅含外来污染文件笔记时 UNKNOWN（退出码 3，只人工清理）。
+
+## 证据阶梯（DS-03）
+
+`EXECUTED → VERIFIED → REVIEWED` 由 terminal=executed 回执、verified 事件、reviewed 事件逐级构成；**ACCEPTED 是项目权威里的人工决定，DeepStack 永不存储**（与 goal `complete = EXECUTED only` 一致）。
+
+- 验证（verifier 角色，不同于写者，无需租约）：引用必须绑定候选树，否则 `evidence-tree-mismatch`；无证据 `evidence-required`。
+- 审查（每 attempt 一个评审槽位）：记录 reviewer/executor 的 `{sessionId, model, hostId}`——**仅在宿主提供可信信息时记录，否则留 null**。独立性判定：`separate-session` 要求**双方会话 id 在场且不同**；仅模型名不同不构成独立（`independence-unsupported`）。`same-session` 与 `unknown` 被诚实记录，但 **REVIEWED 永不可达**，视图停在 VERIFIED。
+- 裁决 `rework-required` 同样不推进状态；它是有界执行的信号之一。
+- `verify` 对 verified/reviewed 引用做树绑定复核：候选树变化后旧证据判 `stale-verification` / `stale-review`。
+
+## 有界执行（DS-04）
+
+- **返工上限**：create 时以 `--rework-cap`（1–10，默认 2）固化进 task.json 并纳入创建摘要；redispatch 重放不能悄悄放宽。
+- **同根因熔断**：redispatch 携带 `--failure-root-cause`；根因按 canonical 键比较（大小写/空白/标点变体视为同一根因），不声明根因的重派本身也是一类根因（空键）——两条路都计入上限，达到即 `rework-cap-reached`。
+- **无进展熔断**：进展只看候选树是否变化（明确不数 commit/模型调用/token）；相邻 executed 回执候选树相同的连击达到上限 → `no-progress-cap-reached`。
+- **安全停止**：`escalate` 可从任何活状态（含 suspended/reviewed/未领取）触发；升级后 redispatch 拒绝（`task-escalated`），结构上再派发会被 verify 判 `redispatch-after-escalation`。若工作必须继续，由人工以新 taskId 重建——不存在静默解锁。
+- **挂起语义**：`suspend`（ci/approval/human + waitRef）后状态 suspended，不轮询；租约不自动续期；`resume` 恢复领取态。等待期 complete 被 `illegal-transition` 拒绝。
 
 ## 租约绑定
 
-`claim`、`complete`、`handoff` 三个执行者命令都必须以 `DEEPSTACK_WRITER_TOKEN` 证明**当前仍持有**活动租约（CLI 先 `verifyWriter`，lib 再绑定 `leaseId === claimed 事件记录的租约 id`）。被撤销的 Writer 无法为其丢失的 attempt 补交回执或交接单；租约 id 单次使用（`lease-reused`），接管者必须以新获取的租约领取。旧锁未释放时接管者的 `acquire` 必然 BLOCKED——互斥由租约层结构性保证。
+`claim`、`complete`、`handoff`、`suspend`、`resume` 五个执行者命令都必须以 `DEEPSTACK_WRITER_TOKEN` 证明**当前仍持有**活动租约（CLI 先 `verifyWriter`，lib 再绑定 `leaseId === claimed 事件记录的租约 id`）。被撤销的 Writer 无法为其丢失的 attempt 补交回执或交接单；租约 id 单次使用（`lease-reused`），接管者必须以新获取的租约领取。旧锁未释放时接管者的 `acquire` 必然 BLOCKED——互斥由租约层结构性保证。`record-verified`/`record-review` 是验证者/审查者角色命令，刻意不要求写租约。
 
 ## 命令与失败语义
 
 ```bash
-node scripts/task-envelope.mjs create|claim|complete|handoff|redispatch|show|verify <repo> --task-id <id> [flags]
-# claim/complete/handoff 使用 DEEPSTACK_WRITER_TOKEN 环境变量证明租约持有（同 writer-lease）
+node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
+# claim/complete/handoff/suspend/resume 使用 DEEPSTACK_WRITER_TOKEN 环境变量证明租约持有（同 writer-lease）
 # 退出码：0=PASS，1=FAIL，3=UNKNOWN，2=用法错误
 ```
 
 | reason | 触发 | 简报验收项 |
 |---|---|---|
 | `duplicate-dispatch` | 同 taskId 不同载荷再次 create | 重复派发 |
-| （replayed:true） | 同载荷重放 create/claim/complete/handoff | 幂等重放、重复领取不产生重复副作用 |
+| （replayed:true） | 同载荷重放各命令 | 幂等重放、重复领取不产生重复副作用 |
 | `stale-attempt` | 旧 attempt 的 claim/complete/handoff | 旧回执被拒绝；旧 Writer 不破坏接管者 |
 | `revision-conflict` | expectedRevision 与派发基线不符 | CAS 冲突 |
 | `authorization-expired` | claim 时授权已过期 | 过期授权 |
-| `illegal-transition` | 未 claim 就 complete、executed 后 handoff 等 | 非法状态 |
+| `illegal-transition` | 未 claim 就 complete、suspended 期 complete 等 | 非法状态 |
 | `already-claimed` | 同 attempt 被其他 owner/lease 领取 | 重复领取不产生重复副作用 |
-| `writer-lease-not-current` | complete/handoff 出示的租约 id ≠ 领取记录 | 被撤销 Writer 不能补交 |
-| `writer-lease-not-held` | CLI 层 verifyWriter 失败（无活动租约） | 同上 |
-| `evidence-required` | complete 无 evidenceRefs | 无证据完成被拒绝 |
-| `evidence-tree-mismatch` | 证据引用绑定的树 ≠ 候选树 | 候选变化后旧审查证据必须重新核验 |
+| `writer-lease-not-current` / `writer-lease-not-held` | 出示的租约 id ≠ 领取记录 / CLI 层无活动租约 | 被撤销 Writer 不能补交 |
+| `evidence-required` / `evidence-tree-mismatch` | 无证据 / 引用树 ≠ 候选树 | 无证据完成被拒绝；候选变化后旧证据必须重新核验 |
 | `terminal-conflict` | 回执与交接竞争同一终态名，败者按载荷判定为冲突或同载荷重放 | 终态互斥（结构性保证） |
+| `receipt-required` / `verification-required` | 未回执就验证 / 未验证就评审 | 证据阶梯顺序 |
+| `independence-unsupported` | separate-session 缺少双方不同会话 id | 同会话自审不冒充独立；身份不可验证→UNKNOWN |
 | `reconciliation-incomplete` | handoff 声明工作区不洁但无外部副作用引用 | 接管前对账 |
-| `previous-attempt-active` | 上一次 attempt 未终态就 redispatch | 停止/对账后接管者才能继续 |
+| `previous-attempt-active` / `task-escalated` | 上一次 attempt 未终态 / 任务已升级停止 | 停止/对账后接管者才能继续；上限后安全停止 |
 | `lease-reused` | 跨 attempt 复用同一租约 id | 旧 Writer 租约隔离 |
+| `rework-cap-reached` / `no-progress-cap-reached` | 同根因达上限 / 候选树连击达上限 | 相同根因持续返工不得无限循环 |
 | `event-corrupt` / `task-header-invalid` | 独占名下出现外来污染内容 | fail-closed，人工清理 |
 
-证据引用格式：`<kind>:<identifier>@<40 位树 SHA>`（如 `review:reports/r1.json@abc…`），kind 即产生方式（review/ci/check/human）。complete 时引用绑定树必须等于候选树——候选树只在 redispatch 后通过新 attempt 的新回执变化，因此"候选变化 ⇒ 旧证据对新 attempt 不再有效"由协议结构强制，而非约定。`completed` 回执不接受 `stopReason`（仅 `stopped` 接受），两条重放路径（视图比较与 EEXIST 冲突比较）因此逐字节一致。
+证据引用格式：`<kind>:<identifier>@<40 位树 SHA>`（如 `review:reports/r1.json@abc…`），kind 即产生方式（review/ci/check/human）。complete/record-verified/record-review 的引用绑定树必须等于候选树——候选树只在 redispatch 后通过新 attempt 的新回执变化，因此"候选变化 ⇒ 旧证据对新 attempt 不再有效"由协议结构强制，而非约定。`completed` 回执不接受 `stopReason`（仅 `stopped` 接受），两条重放路径（视图比较与 EEXIST 冲突比较）因此逐字节一致。
+
+## 双模式基线（DS-03 验收，tests/evidence-baselines.test.mjs）
+
+针对 **main-only**（直接提交，基线=远端默认分支上的父提交）与 **branch-pr**（特性分支，基线=与远端默认分支的 merge-base）分别验证：可信起始基线、候选树绑定、策略弱化检测（`verification-policy-weakened` + `acceptance-criteria-modified` → BLOCKED）。合成项目用本地 bare remote 即可离线运行：`review-evidence` 在无 GitHub slug 但 remote 可达时进入**受限本地模式**（`restrictedLocalMode: true`，CI 诚实 UNKNOWN，源标注 `reachable-remote(ci-unknown)`），基线/候选树/策略判定照常完成；完全无 remote 时维持 `github-repo-unavailable` 拒绝。
 
 ## 验证
 
-- 单元与多进程反例：`tests/task-envelope.test.mjs`（真异步并发的恰一胜出、executed-vs-handoff 终态竞争、崩溃污染 fail-closed、worktree 共享、token 不落盘）。
-- `node scripts/verify.mjs` 与 `node --test tests/*.test.mjs` 为统一入口；Windows CI 显式清单含本测试文件。
+- 信封与有界执行反例：`tests/task-envelope.test.mjs`（23 例：并发恰一胜出、终态竞争、崩溃污染 fail-closed、worktree 共享、token 不落盘、自审不冒充、身份 UNKNOWN、双熔断、挂起恢复）。
+- 双模式基线 fixture：`tests/evidence-baselines.test.mjs`（2 例）。
+- `node scripts/verify.mjs` 与 `node --test tests/*.test.mjs` 为统一入口；Windows CI 显式清单含两个测试文件。
 
 ## 非目标
 
-不实现进程沙箱、跨主机分布式锁、Linux 用户派生（AIOS gate 的职责在宿主侧）；不轮询、不自动续期、不自动抢锁；不解析自由文本回执；不存储任务内容与秘密。DS-03 证据状态机（EXECUTED→VERIFIED→REVIEWED→ACCEPTED）与 DS-04 有界执行在后续批次挂接到本信封的 terminal 事件之上。
+不实现进程沙箱、跨主机分布式锁、Linux 用户派生（AIOS gate 的职责在宿主侧）；不轮询、不自动续期、不自动抢锁；不解析自由文本回执；不存储任务内容与秘密；不存储 ACCEPTED。
