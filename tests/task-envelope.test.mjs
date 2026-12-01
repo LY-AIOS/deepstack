@@ -357,13 +357,17 @@ test('envelope: real concurrent claims and receipts elect exactly one winner per
     ...[0, 1, 2].map(() => ['complete', winnerLease, TREE_B]),
     ...[0, 1].map(() => ['handoff', winnerLease, TREE_A]),
   ]);
-  // Identical losers legitimately replay (PASS + replayed); the other terminal kind always conflicts.
+  // Identical losers legitimately replay (PASS + replayed). A loser of the contending kind either
+  // lost the link race while the state was still claimed (terminal-conflict) or read the view after
+  // the winner published (illegal-transition) — both are honest protocol outcomes.
   const terminalPasses = terminals.filter((result) => result.status === 'PASS');
   const terminalKind = terminalPasses[0]?.state === 'executed' ? 'executed' : 'handoff';
   assert.ok(terminalPasses.length >= 2 && terminalPasses.length <= 3,
     `one winner plus identical replays: ${JSON.stringify(terminals)}`);
-  assert.equal(terminals.filter((result) => result.status === 'FAIL' && result.reason === 'terminal-conflict').length,
-    5 - terminalPasses.length, 'the contending terminal kind must conflict');
+  const terminalLosers = terminals.filter((result) => result.status === 'FAIL');
+  assert.equal(terminalPasses.length + terminalLosers.length, terminals.length, 'every contender resolved');
+  assert.ok(terminalLosers.every((result) => ['terminal-conflict', 'illegal-transition'].includes(result.reason)),
+    `loser reasons: ${JSON.stringify(terminalLosers.map((result) => result.reason))}`);
   const shown = envelope(fx.root, ['show', '.', '--task-id', 't-race']);
   assert.equal(shown.body.view.state, terminalKind === 'executed' ? 'executed' : 'handed-off',
     `terminal state recorded: ${shown.body.view.state}`);
