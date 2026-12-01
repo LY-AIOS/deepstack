@@ -46,6 +46,20 @@ stateDiagram-v2
 
 - 验证（verifier 角色，不同于写者，无需租约）：引用必须绑定候选树，否则 `evidence-tree-mismatch`；无证据 `evidence-required`。
 - 审查（每 attempt 一个评审槽位）：记录 reviewer/executor 的 `{sessionId, model, hostId}`——**仅在宿主提供可信信息时记录，否则留 null**。独立性判定：`separate-session` 要求**双方会话 id 在场且不同**；仅模型名不同不构成独立（`independence-unsupported`）。`same-session` 与 `unknown` 被诚实记录，但 **REVIEWED 永不可达**，视图停在 VERIFIED。
+- **身份是"声明"而非"已验证凭据"**：本协议没有宿主会话证明通道，会话 id 由调用方提供。视图因此显式给出 `review.identityTrust: 'caller-declared'` 与 `identityNote`——下游**不得**把 `independence: separate-session` 读成已核验的独立性凭据；仅模型名不同更不构成独立。
+
+### 验收门（Reviewer 缺失即禁止 ACCEPTED）
+
+`ACCEPTED` 是项目权威里的人工决定，DeepStack 永不存储；但协议必须让"必要 Reviewer 缺失"可被机器判定。派生字段 `acceptance` 即为此：
+
+| 字段 | 含义 |
+|---|---|
+| `requiresIndependentReview` | 恒为 `true`：本协议的验收前提是独立审查 |
+| `ready` | `true` 仅当 `evidenceState === 'REVIEWED'`（有独立审查记录） |
+| `evidenceState` | `EXECUTED` / `VERIFIED` / `REVIEWED` |
+| `basis` | 人类可读依据（缺 Reviewer / 已记录独立审查 / 尚无回执） |
+
+消费方在项目权威记录 ACCEPTED 前必须检查 `acceptance.ready`：`VERIFIED`（有确定性验证但无独立审查）时 `ready=false`，即**必要 Reviewer 缺失，必须拒绝验收**。`verify` 输出同样携带 `evidenceState`/`identityTrust`/`acceptance`，不会只给一个容易被误读的 PASS。
 - 裁决 `rework-required` 同样不推进状态；它是有界执行的信号之一。
 - `verify` 对 verified/reviewed 引用做树绑定复核：候选树变化后旧证据判 `stale-verification` / `stale-review`。
 

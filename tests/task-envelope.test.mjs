@@ -785,3 +785,43 @@ test('bounded: forged independence claims and orphan suspensions fail verificati
   assert.equal(verdict2.status, 'FAIL');
   assert.equal(verdict2.reason, 'suspended-without-claim:1');
 });
+
+test('identity: caller-declared session ids are recorded as DECLARED, never as verified credentials', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.recordVerification(fx.root, 't-envelope', {
+    attempt: 1, evidenceRefs: [`ci:run@${TREE_B}`], verifiedBy: 'verifier' }).status, 'PASS');
+  // Before any review: a required reviewer is missing, so acceptance must NOT be ready.
+  const before = envelopeLib.showEnvelope(fx.root, 't-envelope');
+  assert.equal(before.view.evidenceState, 'VERIFIED');
+  assert.equal(before.view.acceptance.requiresIndependentReview, true);
+  assert.equal(before.view.acceptance.ready, false, 'acceptance must not be ready without an independent review');
+  assert.match(before.view.acceptance.basis, /no independent review recorded/);
+
+  const reviewed = envelopeLib.recordReview(fx.root, 't-envelope', {
+    attempt: 1, reviewRef: `review:r@${TREE_B}`, independence: 'separate-session',
+    adjudication: 'no-blockers', recordedBy: 'coordinator',
+    reviewer: { sessionId: 'declared-r' }, executor: { sessionId: 'declared-e' } });
+  assert.equal(reviewed.status, 'PASS');
+  const after = envelopeLib.showEnvelope(fx.root, 't-envelope');
+  assert.equal(after.view.state, 'reviewed');
+  assert.equal(after.view.review.identityTrust, 'caller-declared',
+    'a caller-supplied session pair must never read as a verified credential');
+  assert.match(after.view.review.identityNote, /cannot attest/);
+  assert.equal(after.view.acceptance.ready, true);
+  assert.match(after.view.acceptance.basis, /caller-declared session ids/);
+
+  // The verify projection must carry the same honesty markers.
+  const verdict = envelopeLib.verifyTask(fx.root, 't-envelope');
+  assert.equal(verdict.status, 'PASS');
+  assert.equal(verdict.evidenceState, 'REVIEWED');
+  assert.equal(verdict.identityTrust, 'caller-declared');
+  assert.equal(verdict.acceptance.ready, true);
+});

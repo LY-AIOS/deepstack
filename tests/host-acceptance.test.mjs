@@ -422,6 +422,8 @@ test('skill-gate CLI: real registry declines pi-web parallel mode; unknown host 
   const body = JSON.parse(declined.stdout);
   assert.equal(body.parallelAllowed, false);
   assert.equal(body.decision, 'DECLINE', 'the decision vocabulary the router reads must be present');
+  assert.match(body.scope, /parallel-execution-only/,
+    'the gate must state that it governs parallel execution only, not sequential independent review');
   assert.ok(body.gates.every((gate) => gate.allowed === false));
   assert.ok(body.nextAction, 'a decline must say what to do instead');
   const bad = runCli(['skill-gate', 'no-such-host', '--compact']);
