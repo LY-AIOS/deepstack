@@ -413,9 +413,75 @@ test('a v0.3.7 plaintext member (schema 2) is fail-closed and recoverable throug
   const status = inspectWriter(repo);
   assert.equal(status.status, 'CORRUPT');
   assert.equal(status.id, 'unknown');
+  assert.match(status.hint, /pre-0\.3\.8/, 'the CORRUPT hint must warn about old binaries one-step breaking healthy leases');
   assert.equal(acquireWriter(repo, 'bystander').status, 'BLOCKED');
-  // The plaintext of a foreign-format lease is not honored as a credential.
+  // The plaintext of a foreign-format lease is not honored as a credential — not for verify,
+  // and not for release either: a holder that upgraded mid-lease can only recover through break.
   assert.equal(verifyWriter(repo, 'legacy-plaintext-secret').status, 'FAIL');
+  assert.equal(releaseWriter(repo, 'legacy-plaintext-secret').reason, 'writer-lease-not-held');
   assert.equal(recover(repo).broken, true);
   assert.equal(acquireWriter(repo, 'next-agent').status, 'PASS');
+});
+test('a mixed schema-2 + schema-3 directory recovers in two steps and never blindly deletes the valid lease', (t) => {
+  const { repo, dir } = fixture(t);
+  // A valid v0.3.8 lease, then a v0.3.7-style plaintext member lands next to it (mixed directory).
+  const held = acquireWriter(repo, 'v038-agent');
+  assert.equal(held.status, 'PASS');
+  const legacyId = '2a4e8c6b-4d5e-6f70-8a9b-0c1d2e3f4a5c';
+  fs.writeFileSync(path.join(dir, `${legacyId}.json`), JSON.stringify({
+    schema: 2, id: legacyId, owner: 'v037-agent', token: 'legacy-plaintext-secret', pid: 1, ppid: 1,
+    cwd: repo, acquiredAt: new Date().toISOString(), scope: 'local-git-common-dir',
+  }));
+  assert.equal(inspectWriter(repo).status, 'CORRUPT');
+  assert.equal(inspectWriter(repo).reason, 'multiple-lease-members');
+  // Step 1 (--expect-id unknown): only the foreign schema-2 member is removed; the valid lease
+  // survives and its real id surfaces for the human's second, inspected break.
+  const step1 = breakWriter(repo, { force: true, reason: 'mixed-version recovery step 1', expectId: 'unknown' });
+  assert.equal(step1.status, 'FAIL');
+  assert.equal(step1.reason, 'lease-changed-reinspect');
+  assert.equal(step1.id, held.id, 'step 1 must surface the surviving valid lease id');
+  assert.deepEqual(members(dir), [`${held.id}.json`], 'step 1 removes only the schema-2 member');
+  assert.equal(inspectWriter(repo).status, 'LOCKED');
+  assert.equal(verifyWriter(repo, held.token).status, 'PASS', 'the valid lease still verifies after step 1');
+  // Step 2: the human breaks exactly the id step 1 surfaced.
+  const step2 = breakWriter(repo, { force: true, reason: 'mixed-version recovery step 2', expectId: held.id });
+  assert.equal(step2.status, 'PASS');
+  assert.equal(step2.previousOwner, 'v038-agent');
+  assert.deepEqual(members(dir), []);
+  assert.equal(acquireWriter(repo, 'next-agent').status, 'PASS');
+});
+test('after a v0.3.7 release empties the directory, the current schema takes over with no plaintext residue', (t) => {
+  const { repo, dir } = fixture(t);
+  const legacyId = '3b5f9d7c-4d5e-6f70-8a9b-0c1d2e3f4a5d';
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, `${legacyId}.json`), JSON.stringify({
+    schema: 2, id: legacyId, owner: 'v037-agent', token: 'legacy-plaintext-secret', pid: 1, ppid: 1,
+    cwd: repo, acquiredAt: new Date().toISOString(), scope: 'local-git-common-dir',
+  }));
+  // The v0.3.7 release semantics: unlink the member, then rmdir when empty.
+  fs.rmSync(path.join(dir, `${legacyId}.json`));
+  fs.rmdirSync(dir);
+  const lease = acquireWriter(repo, 'post-upgrade-agent');
+  assert.equal(lease.status, 'PASS');
+  const [name] = members(dir);
+  const body = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+  assert.equal(body.schema, 3);
+  assert.equal('token' in body, false);
+  const deepstackDir = path.dirname(dir);
+  const files = [];
+  const stack = [deepstackDir];
+  while (stack.length) {
+    const current = stack.pop();
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      if (entry.isDirectory()) stack.push(path.join(current, entry.name));
+      else files.push(path.join(current, entry.name));
+    }
+  }
+  assert.ok(files.length >= 1, 'the deepstack state directory must exist after a schema-3 acquire');
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.equal(text.includes('legacy-plaintext-secret'), false, `${file} must not contain the legacy plaintext`);
+  }
+  assert.equal(verifyWriter(repo, lease.token).status, 'PASS');
+  assert.equal(releaseWriter(repo, lease.token).released, true);
 });

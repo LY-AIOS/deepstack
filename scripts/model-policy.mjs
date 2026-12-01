@@ -8,6 +8,7 @@ let stage = null;
 let gateFailed = false;
 let missingEvidence = false;
 let reworkCount = 0;
+let compact = false;
 const textParts = [];
 
 for (let index = 0; index < rawArgs.length; index += 1) {
@@ -50,6 +51,10 @@ for (let index = 0; index < rawArgs.length; index += 1) {
     gateFailed = true;
     continue;
   }
+  if (arg === "--compact") {
+    compact = true;
+    continue;
+  }
   if (arg === "--missing-evidence") {
     missingEvidence = true;
     continue;
@@ -88,4 +93,13 @@ const payload = evaluateModelPolicy(input, {
   reworkCount,
 });
 
-process.stdout.write(`${JSON.stringify(payload)}\n`);
+// A clear L0 verdict carries no decision value in its constant fields: no escalation, fixed
+// review fallback, boilerplate budget. The compact form keeps exactly what the router must
+// transcribe (tier, triggers, fallback); anything that escalated or left L0 keeps the full payload.
+const compactable = compact && preset === "default"
+  && payload.tier === "L0" && payload.baseRiskTier === "L0" && payload.escalation.reasons.length === 0;
+const output = compactable
+  ? { version: 1, tier: payload.tier, riskTier: payload.riskTier, triggers: payload.triggers, fallback: payload.fallback }
+  : payload;
+
+process.stdout.write(`${JSON.stringify(output)}\n`);

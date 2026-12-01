@@ -99,7 +99,7 @@ node scripts/quality-gate.mjs run /path/to/project --manifest /path/to/project/d
 node scripts/quality-gate.mjs run /path/to/project --manifest /path/to/project/deepstack-quality-gate.json --component backend --category test --compact
 ```
 
-> 除 `quality-gate.mjs` 与 `project-doctor.mjs` 外，`staged-check.mjs`、`ci-evidence.mjs`、`review-evidence.mjs`、`host-acceptance.mjs`、`goal-state.mjs`、`issue-governance.mjs`、`check-plugin.mjs` 也均支持 `--compact`：输出单行精简 JSON，并在失败/阻断时附带 `nextAction` 修复指引；不传 `--compact` 时保持完整默认输出不变。
+> 除 `quality-gate.mjs` 与 `project-doctor.mjs` 外，`staged-check.mjs`、`ci-evidence.mjs`、`review-evidence.mjs`、`host-acceptance.mjs`、`goal-state.mjs`、`issue-governance.mjs`、`check-plugin.mjs`、`model-policy.mjs`（清晰 L0 仅输出转录字段 tier/triggers/fallback，升档或非默认预设时保持全量）也均支持 `--compact`：输出单行精简 JSON，并在失败/阻断时附带 `nextAction` 修复指引；不传 `--compact` 时保持完整默认输出不变。
 
 执行器以 `spawnSync(executable, args, {shell:false})` 执行，拒绝相对工作目录越界、仓库外或未提交 manifest、与 HEAD 不一致的 manifest、动态覆盖和 shell wrapper。**manifest 是与源码同等可信的可执行配置**；目前只允许执行 HEAD 已提交且未被本地改写的 manifest。如果需要新增或修改 manifest，应先在项目正常代码审查流程中提交它，再使用新的授权命令。它授权的脚本仍可能改变文件或访问资源。`readonly` 仅限制指定的类别，不是操作系统只读沙箱。缺少命令不构成测试通过。
 

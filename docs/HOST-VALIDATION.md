@@ -1,13 +1,25 @@
 # 宿主验证记录
 
-这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针，以及 `2026-12-01` 的 `v0.3.8` 发布边界记录）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针、`2026-12-01` 的 `v0.3.8` 发布边界记录，以及同日的 `v0.3.9` 真实接力验收）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+
+## `v0.3.9` 验收记录（2026-12-01）
+
+**Pi Agent `1.7.0`（本机网关量化模型）完成 v0.3.9-RC 真实接力验收**（观测 `piagent-ds039-relay-20261201`，`scope: current`，`pluginVersion: 0.3.9`）：四个真实独立会话完成 `create → claim → handoff（中断交接）→ redispatch(attempt 2) → complete → record-verified → record-review` 全链；自审冒充探针被 `independence-unsupported` 拒绝、旧回执被 `writer-lease-not-held` 拒绝；回执与审查证据绑定同一候选树；信封状态全程存于 Git 目录。逐项证据见验收时的接力记录（保存于仓库外 `/tmp/ds039-relay/evidence/RELAY-RECORD.md` 的内容已誊录入发布说明）。
+
+边界如实记录：
+
+1. 这是**部分当前版本验证**（`PARTIAL_CURRENT`）：验证对象是 Writer 租约与任务信封协议机制，**未重新探测路由、模型策略与只读执行**；`pi-agent` 的 confirmed 能力仍来自历史观测，并行对保持 unknown，`skill-gate` 维持 DECLINE 顺序降级。
+2. 协调方式为**人工手动协调**（人类协调者驱动四个独立会话），不构成宿主原生自动派发已实现的声明。
+3. Reviewer/Verifier 身份为调用方声明（`identityTrust: caller-declared`），协议已如实标注，不是宿主认证身份。
+4. 其余 6 个宿主在本轮**未做当前版本实机验收**，`evidenceBoundary` 保持 `HISTORICAL_ONLY`；历史证据在本版起被币种门强制：`skill-gate` 对 `verifiedAtCurrentVersion=false` 的宿主不再放行并行，即使能力列表声称 confirmed。
+5. A/B/C 离线对照评测（Pi，同模型同任务，3 类任务 × 3 组 × 3 次）：C 组（v0.3.9）相对 B 组（v0.3.8）p50 耗时 T1 -6.9% / T2 -6.3%（**未达 30% 目标**），token T1 -43%；T3 高风险任务 C 组 3/3 标注风险且 token -74%，为唯一全过组。真实样本量与判据记录于评测产物，属小样本（n=3）指示性结果，不作为通用结论。
 
 ## `v0.3.8` 发布边界（2026-12-01）
 
 **`v0.3.8` 未做任何当前版本（0.3.8）的宿主实机验收**；发布时全部宿主的 `evidenceBoundary` 诚实降级为 `HISTORICAL_ONLY`，`v0.3.7` 及更早的 `scope: current` 观察全部改记 `historical`（[evals/hosts.json](../evals/hosts.json)）。三点如实记录：
 
 1. **RC 期实机探针不等于 0.3.8 验收**：v0.3.8 RC 期间 Pi Agent `1.7.0` 与 Claude Code `2.1.332` 的协议探针（信封判据从磁盘复核，非模型自述）运行在 RC 头 `e0d55dd`，证据在 RC 证据包；发布 HEAD 还包含其后的身份可信度/验收门提交与 PR #9（租约 token 摘要化）。**租约面在探针之后被 PR #9 改变（schema 2 → 3）**，探针对租约面的结论不随版本转移。
-2. **Pi Web 按 OPS-05-R1 实测记录**：`piweb-ops05r1-20261201` 是外部隔离环境（AIOS aios-dev-01）对 `v0.3.7` 安装的 11 项真实探针，保守确认只读/外部 CLI/质量门/会话恢复/hooks；`parallel-agents`/`isolated-workspace` 保持 unknown，`liveExecutionVerified: false`——不将 `0.3.7` 证据升级为 `0.3.8` 全量通过。
+2. **Pi Web 按 OPS-05-R1 实测记录**：`piweb-ops05r1-20261201` 是外部隔离环境（AIOS aios-dev-01）对 `v0.3.7` 安装的 11 项真实探针，保守确认只读/外部 CLI/质量门/会话恢复/hooks；`parallel-agents`/`isolated-workspace` 保持 unknown——不将 `0.3.7` 证据升级为 `0.3.8` 全量通过。
 3. **0.3.8 的宿主矩阵待补**：ZCode 受控探针项目仍未注册；Codex CLI 网关阻塞维持原状。补做当前版本验收时，按 `host-acceptance` 流程新增 `scope: current`、`pluginVersion: 0.3.8` 的观察后再将对应宿主升回 `PARTIAL_CURRENT`/`VERIFIED_CURRENT`。
 
 ## `v0.3.7` 实机探针（2026-11-30）

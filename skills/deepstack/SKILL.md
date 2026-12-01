@@ -28,7 +28,7 @@ user-invocable: true
 
 ## 模型策略与降级
 
-`$DEEPSTACK_ROOT` 按 `${CLAUDE_PLUGIN_ROOT}` → `${DEEPSTACK_ROOT}` → 本 `SKILL.md` 上两级根目录解析（不默认目标仓库含脚本）。若 `"$DEEPSTACK_ROOT/scripts/model-policy.mjs"` 可访问，先传入原始任务预检（只覆盖风险，不改主流程；不得降级脚本输出；`triggers` 为空只是未命中，不证明 `L0`）。默认 `independentReview: unknown` 时 `L2` 降级写 `未确认`，仅证实单模型或无独立上下文时写 `SAME_MODEL_REVIEW`。
+`$DEEPSTACK_ROOT` 按 `${CLAUDE_PLUGIN_ROOT}` → `${DEEPSTACK_ROOT}` → 本 `SKILL.md` 上两级根目录解析（不默认目标仓库含脚本）。若 `"$DEEPSTACK_ROOT/scripts/model-policy.mjs"` 可访问，先以 `--compact` 预检原始任务（只覆盖风险，不改主流程；不得降级脚本输出；`triggers` 为空只是未命中，不证明 `L0`）。默认 `independentReview: unknown` 时 `L2` 降级写 `未确认`，仅证实单模型或无独立上下文时写 `SAME_MODEL_REVIEW`。
 
 按最高风险分级（只读调查也可达 `L1`/`L2`）：
 - `L2`：生产/线上、数据迁移、高危删库/删数据、认证/权限变更、外部写入/部署或高代价回滚；缺独立审查时 `降级` 写 `SAME_MODEL_REVIEW` 并暂停外部写入，主模型不得自称独立审查。
@@ -52,7 +52,7 @@ user-invocable: true
 - 仅要求路由探针或只返回五字段时，**输出五字段后立即结束，不再读文件或调用工具**。
 - 离线验收用 `scripts/route-adjudicate.mjs` / `host-acceptance.mjs`（见 `../../docs/HOST-ACCEPTANCE.md`），不替模型选路由。
 
-非仅探针任务执行前补充不超过四行：
+L1/L2 或含写入的任务执行前补充不超过四行（L0 只读任务免）：
 
 ```text
 理由：<一句话>

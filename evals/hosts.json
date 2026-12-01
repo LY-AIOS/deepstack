@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "policy": "Single source for host capability truth in offline CI. Manual observations are not CI guarantees.",
+  "policy": "Single source for host capability truth in offline CI. Manual observations are not CI guarantees. Capability currency is governed by evidenceBoundary: parallel skills additionally require verifiedAtCurrentVersion at the released plugin version.",
   "capabilities": [
     "single-entry",
     "skill-loading",
@@ -33,11 +33,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
+        "currentPluginVersion": "0.3.9",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": true
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -175,11 +174,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
+        "currentPluginVersion": "0.3.9",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -270,11 +268,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
-        "verifiedAtCurrentVersion": false,
-        "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "currentPluginVersion": "0.3.9",
+        "verifiedAtCurrentVersion": true,
+        "latestObservationVersion": "0.3.9",
+        "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
         "single-entry",
@@ -371,6 +368,18 @@
             "session-recovery"
           ],
           "summary": "Two-turn --session-id round trip (3.3s) echoed the canary marker."
+        },
+        {
+          "id": "piagent-ds039-relay-20261201",
+          "recordedAt": "2026-12-01",
+          "pluginVersion": "0.3.9",
+          "hostVersion": "1.7.0",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "v0.3.9-RC 真实接力验收：四个独立 Pi 会话完成 create→claim→handoff→redispatch(attempt 2)→complete→record-verified→record-review 全链；自审冒充探针 independence-unsupported 被拒、旧回执 writer-lease-not-held 被拒；回执与审查证据绑定候选树 9b6a060f；信封状态全程存于 Git 目录（无任务数据库）。属协议/租约机制的部分当前版本验证，未重新探测路由与模型策略，能力币种保持保守。",
+          "capabilities": []
         }
       ]
     },
@@ -382,11 +391,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
+        "currentPluginVersion": "0.3.9",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -442,11 +450,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
+        "currentPluginVersion": "0.3.9",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "readonly-execution",
@@ -492,11 +499,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
+        "currentPluginVersion": "0.3.9",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -541,11 +547,10 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.8",
+        "currentPluginVersion": "0.3.9",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
-        "status": "HISTORICAL_ONLY",
-        "liveExecutionVerified": false
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",

@@ -1,12 +1,14 @@
 {
   "name": "deepstack",
-  "owner": { "name": "pwl1987" },
+  "owner": {
+    "name": "pwl1987"
+  },
   "description": "A single-entry engineering workflow plugin with evidence-based routing and project-aware quality gates.",
   "plugins": [
     {
       "name": "deepstack",
       "source": "./",
-      "version": "0.3.8",
+      "version": "0.3.9",
       "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
       "category": "developer-tools"
     }

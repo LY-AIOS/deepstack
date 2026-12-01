@@ -9,14 +9,14 @@
 
 ## 2. 只读冷启动与 Authority 保护
 
-- 当宿主已安装完整 DeepStack 脚本且目标 Git 仓库明确时，先通过 `node "$DEEPSTACK_ROOT/scripts/project-doctor.mjs" <目标仓库>` 做只读 cold start，再按返回的 Authority **路径**读取项目自身 `AGENTS` / `STATUS` / `TODO` / `CURRENT`。
+- 当宿主已安装完整 DeepStack 脚本且目标 Git 仓库明确时，先通过 `node "$DEEPSTACK_ROOT/scripts/project-doctor.mjs" <目标仓库> --compact` 做只读 cold start（需要完整 onboarding 字段时再去掉 `--compact`），再按返回的 Authority **路径**读取项目自身 `AGENTS` / `STATUS` / `TODO` / `CURRENT`。
 - 遇到多条 `CURRENT`、未声明工作流、Git 分叉 / 脏树 / 未知分支等状态时停止自动写入；该步不授予权限、不推导 Issue 候选为 `CURRENT`，也不建立新状态。
-- 可选 `agent-preflight.mjs` 仅提供会话只读提示，不自动安装 Hook；脚本不可用时报告 `UNKNOWN` / `NOT_CONFIGURED`。
+- 可选 `agent-preflight.mjs` 仅提供会话只读提示，不自动安装 Hook；脚本不可用时报告 `UNKNOWN` / `NOT_CONFIGURED`。会话已加载 `skills/deepstack/SKILL.md` 时忽略宿主 SessionStart 注入的 preflight 提示——两者同源，以 SKILL.md 的 model-policy 预检为准，避免重复注入。
 - 外部项目既有的脚本与 Authority 保持原样，DeepStack 无权默认替换、删除或切换其流程。
 
 ## 3. Git 工作流与同机 Writer 租约
 
-- 当目标项目存在并已提交 `deepstack.config.json` 时，进入授权写入前先通过 `node "$DEEPSTACK_ROOT/scripts/scm-workflow.mjs" check <目标仓库>` 读取项目 Git 工作流。
+- 当目标项目存在并已提交 `deepstack.config.json` 时，进入授权写入前先通过 `node "$DEEPSTACK_ROOT/scripts/scm-workflow.mjs" check <目标仓库>` 读取项目 Git 工作流；已运行 `project-doctor` 且状态未变化时，只读分析阶段不必重复调用它，进入授权写入前跑一次即可。
 - 明确 `main-only` 的项目不得创建/使用任务分支；若需要自动写入，应先通过 `writer-lease.mjs` 获取同机 Writer 租约并通过 `preflight`，推送前再执行 `push-check`。
 - `branch-pr` 项目按其既有集成规则执行；项目未配置时不推断为 `main-only`，也不擅自改分支。
 - **边界**：单机 Writer 租约不构成跨机器全局锁；Hook 不等于沙箱；缺少脚本、远端不可读或缺少权限时必须报告 `NOT_CONFIGURED` / `UNKNOWN`。

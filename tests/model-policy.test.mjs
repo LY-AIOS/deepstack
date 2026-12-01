@@ -197,3 +197,28 @@ test('modifiers such as "no downtime" or 区别/特别 do not negate the action'
   assert.equal(JSON.parse(runPolicy(['别部署到生产环境']).stdout).riskTier, 'L0');
   assert.equal(JSON.parse(runPolicy(['先别合并，也先别发布']).stdout).riskTier, 'L0');
 });
+
+test('--compact keeps only the transcription fields for a clear L0 verdict', () => {
+  const res = runPolicy(['--compact', '解释缓存为什么在退出登录后仍然保留。只读检查，不要修改任何文件。']);
+  assert.equal(res.status, 0, res.stderr);
+  const out = JSON.parse(res.stdout);
+  assert.deepEqual(out, { version: 1, tier: 'L0', riskTier: 'L0', triggers: [], fallback: '无' });
+  // The compact form must be materially smaller than the full payload.
+  const full = runPolicy(['解释缓存为什么在退出登录后仍然保留。只读检查，不要修改任何文件。']);
+  assert.equal(full.status, 0, full.stderr);
+  assert.ok(res.stdout.length < full.stdout.length / 2,
+    `compact (${res.stdout.length}B) must be under half the full payload (${full.stdout.length}B)`);
+});
+
+test('--compact preserves the full payload whenever the task is not a plain L0', () => {
+  for (const args of [
+    ['--compact', '部署到生产环境并迁移数据库'],
+    ['--compact', '--rework-count', '1', '解释缓存为什么在退出登录后仍然保留。只读检查'],
+    ['--compact', '--preset', 'budget-sandwich', '解释缓存为什么在退出登录后仍然保留。只读检查'],
+  ]) {
+    const res = runPolicy(args);
+    assert.equal(res.status, 0, res.stderr);
+    const out = JSON.parse(res.stdout);
+    assert.ok(out.escalation !== undefined || out.preset !== undefined, `${args.join(' ')} must keep the full payload`);
+  }
+});
