@@ -151,12 +151,29 @@ if (baselineRef) {
 }
 
 const slug = run('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], repo);
-if (slug.status !== 0 || !slug.stdout.trim()) result({ status: 'INCOMPLETE', reason: 'github-repo-unavailable', commitSha });
-const repository = slug.stdout.trim();
+let repository = null;
+let restrictedLocalMode = false;
+if (slug.status !== 0 || !slug.stdout.trim()) {
+  // Restricted-local acceptance (a non-GitHub but reachable remote): the git baseline protocol is
+  // fully checkable here, so adjudication proceeds with CI honestly UNKNOWN instead of collapsing
+  // the whole verdict into github-repo-unavailable. Without ANY reachable remote there is nothing
+  // to bind to and the old refusal stands.
+  const remoteName = typeof committedConfig?.git?.remote === 'string' && committedConfig.git.remote.trim()
+    ? committedConfig.git.remote.trim() : 'origin';
+  const remoteProbe = run('git', ['ls-remote', remoteName, 'HEAD'], repo);
+  if (remoteProbe.status !== 0) result({ status: 'INCOMPLETE', reason: 'github-repo-unavailable', commitSha });
+  restrictedLocalMode = true;
+  warnings.push('restricted-local-mode: no GitHub slug; CI evidence stays UNKNOWN');
+} else {
+  repository = slug.stdout.trim();
+}
+let ci;
+if (restrictedLocalMode) {
+  ci = { status: 'UNKNOWN', reason: 'restricted-local-mode' };
+} else {
 const query = run('gh', ['run', 'list', '-R', repository, '--commit', commitSha, '--limit', '100',
   '--json', 'databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,createdAt,updatedAt,attempt'], repo);
 if (query.status !== 0) result({ status: 'INCOMPLETE', reason: 'github-ci-unavailable', commitSha });
-let ci;
 try {
   const parsedRuns = JSON.parse(query.stdout);
   if (Array.isArray(parsedRuns)) {
@@ -198,6 +215,7 @@ try {
     : policy.requiredWorkflows;
   ci = judgeCiEvidence(commitSha, requiredWorkflows, parsedRuns);
 } catch { result({ status: 'INCOMPLETE', reason: 'github-ci-unparseable', commitSha }); }
+}
 
 const diff = baselineRef
   ? run('git', ['diff', '--name-only', '--no-renames', `${baselineRef}..${commitSha}`], repo)
@@ -218,8 +236,9 @@ const assessment = judgeReviewEvidence({
 printPayload({
   ...assessment, repository, ci, changedFiles, baselineRef, baselineSource,
   baseBranch: baseBranchUsed ?? committedBaseBranch ?? 'main',
+  restrictedLocalMode,
   warnings: [...warnings, ...(assessment.warnings || [])],
-  source: 'git-commit+committed-config+live-github-actions',
+  source: restrictedLocalMode ? 'git-commit+committed-config+reachable-remote(ci-unknown)' : 'git-commit+committed-config+live-github-actions',
   worktreeIndependent: true,
 });
 process.exitCode = assessment.status === 'READY_FOR_HUMAN_REVIEW' ? 0 : assessment.status === 'BLOCKED' ? 1 : 3;
