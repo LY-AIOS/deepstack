@@ -686,3 +686,86 @@ test('bounded: the CLI ladder reaches REVIEWED and the circuit breakers hold end
   const verdict = run(fx.root, ['verify', '.', '--task-id', 't-envelope']);
   assert.equal(JSON.parse(verdict.stdout).status, 'PASS');
 });
+
+test('bounded: root-cause variants and cause-less reworks all count toward the cap', async (t) => {
+  const fx = fixture(t);
+  const leaseLib = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, {
+    taskId: 't-variants', authorityKind: 'issue', authorityRef: '98', authorityRevision: 'i1',
+    expectedRevision: BASE, baselineHeadSha: fx.head, authorizationRef: 'auth:manual',
+    dispatchedBy: 'coordinator', reworkCap: 2 }).status, 'PASS');
+  const attempt = async (n, tree, cause) => {
+    const lease = leaseLib.acquireWriter(fx.root, `w${n}`);
+    assert.equal(lease.status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, 't-variants', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.completeTask(fx.root, 't-variants', {
+      attempt: n, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
+      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
+    if (cause === undefined) return { status: 'PASS' };
+    return envelopeLib.redispatchTask(fx.root, 't-variants', {
+      expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: cause });
+  };
+  // Casing, spacing and punctuation drift is the same root cause.
+  assert.equal((await attempt(1, TREE_A, 'Flaky E2E Suite!')).status, 'PASS');
+  assert.equal((await attempt(2, TREE_B, 'flaky  e2e  suite.')).status, 'PASS');
+  rejected('variant-cap-reached', { body: await attempt(3, HEAD_B, 'FLAKY-E2E-SUITE') }, 'rework-cap-reached');
+  // Omitting the reason is its own root-cause class and cannot dodge the cap either.
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-variants').view.rootCauses.filter((c) => c === 'flaky-e2e-suite').length, 2);
+  const causeLessTask = 't-causeless';
+  assert.equal(envelopeLib.createTask(fx.root, {
+    taskId: causeLessTask, authorityKind: 'issue', authorityRef: '99', authorityRevision: 'i1',
+    expectedRevision: BASE, baselineHeadSha: fx.head, authorizationRef: 'auth:manual',
+    dispatchedBy: 'coordinator', reworkCap: 2 }).status, 'PASS');
+  const causeless = async (n, tree) => {
+    const lease = leaseLib.acquireWriter(fx.root, `c${n}`);
+    assert.equal(lease.status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, causeLessTask, { attempt: n, expectedRevision: BASE, owner: `c${n}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.completeTask(fx.root, causeLessTask, {
+      attempt: n, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
+      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
+    return envelopeLib.redispatchTask(fx.root, causeLessTask, {
+      expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' });
+  };
+  assert.equal((await causeless(1, TREE_A)).status, 'PASS', 'first cause-less rework');
+  assert.equal((await causeless(2, TREE_B)).status, 'PASS', 'second cause-less rework');
+  rejected('cause-less-cap-reached', { body: await causeless(3, HEAD_B) }, 'rework-cap-reached', { cap: 2 });
+});
+
+test('bounded: forged independence claims and orphan suspensions fail verification', async (t) => {
+  const fx = fixture(t);
+  const leaseLib = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-forge2', baselineHeadSha: fx.head }).status, 'PASS');
+  const dir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-forge2');
+  // Schema-valid but self-inconsistent: separate-session with identical session ids.
+  fs.writeFileSync(path.join(dir, '1.claimed.json'), JSON.stringify({
+    schema: 1, attempt: 1, class: 'claimed', at: LATER, owner: 'w1',
+    leaseId: '00000000-0000-4000-8000-000000000001' }));
+  fs.writeFileSync(path.join(dir, '1.terminal.json'), JSON.stringify({
+    schema: 1, attempt: 1, class: 'terminal', at: LATER, terminal: 'executed',
+    candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`review:r@${TREE_B}`], resultStatus: 'completed', nextStep: null, stopReason: null }));
+  fs.writeFileSync(path.join(dir, '1.verified.json'), JSON.stringify({
+    schema: 1, attempt: 1, class: 'verified', at: LATER, verifiedBy: 'verifier',
+    evidenceRefs: [`ci:run@${TREE_B}`] }));
+  fs.writeFileSync(path.join(dir, '1.reviewed.json'), JSON.stringify({
+    schema: 1, attempt: 1, class: 'reviewed', at: LATER, reviewRef: `review:rpt@${TREE_B}`,
+    independence: 'separate-session', adjudication: 'no-blockers', recordedBy: 'coordinator',
+    reviewer: { sessionId: 'same', model: null, hostId: null },
+    executor: { sessionId: 'same', model: null, hostId: null } }));
+  const verdict = envelopeLib.verifyTask(fx.root, 't-forge2');
+  assert.equal(verdict.status, 'FAIL');
+  assert.equal(verdict.reason, 'independence-unattested:1');
+  const shown = envelopeLib.showEnvelope(fx.root, 't-forge2');
+  assert.equal(shown.view.state, 'verified', 'the fold must not grant REVIEWED from an unattested claim');
+  // An orphan suspension on a dispatched attempt without any claim is structural too.
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-forge3', baselineHeadSha: fx.head }).status, 'PASS');
+  fs.writeFileSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-forge3', '1.suspended.json'),
+    JSON.stringify({ schema: 1, attempt: 1, class: 'suspended', at: LATER, waitOn: 'ci', waitRef: 'run-1' }));
+  const verdict2 = envelopeLib.verifyTask(fx.root, 't-forge3');
+  assert.equal(verdict2.status, 'FAIL');
+  assert.equal(verdict2.reason, 'suspended-without-claim:1');
+});

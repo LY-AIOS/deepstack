@@ -52,7 +52,7 @@ stateDiagram-v2
 ## 有界执行（DS-04）
 
 - **返工上限**：create 时以 `--rework-cap`（1–10，默认 2）固化进 task.json 并纳入创建摘要；redispatch 重放不能悄悄放宽。
-- **同根因熔断**：redispatch 携带 `--failure-root-cause`；同一规范化根因出现次数达到上限 → `rework-cap-reached`。
+- **同根因熔断**：redispatch 携带 `--failure-root-cause`；根因按 canonical 键比较（大小写/空白/标点变体视为同一根因），不声明根因的重派本身也是一类根因（空键）——两条路都计入上限，达到即 `rework-cap-reached`。
 - **无进展熔断**：进展只看候选树是否变化（明确不数 commit/模型调用/token）；相邻 executed 回执候选树相同的连击达到上限 → `no-progress-cap-reached`。
 - **安全停止**：`escalate` 可从任何活状态（含 suspended/reviewed/未领取）触发；升级后 redispatch 拒绝（`task-escalated`），结构上再派发会被 verify 判 `redispatch-after-escalation`。若工作必须继续，由人工以新 taskId 重建——不存在静默解锁。
 - **挂起语义**：`suspend`（ci/approval/human + waitRef）后状态 suspended，不轮询；租约不自动续期；`resume` 恢复领取态。等待期 complete 被 `illegal-transition` 拒绝。
