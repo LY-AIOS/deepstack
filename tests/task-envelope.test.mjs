@@ -1006,3 +1006,24 @@ test('review: a rework-required verdict opens the rework path instead of dead-en
   assert.equal(next.status, 'PASS', `the rework verdict must open a path: ${JSON.stringify(next)}`);
   assert.equal(next.attempt, 2);
 });
+
+
+test('lease: a forged lock file cannot impersonate a live lease', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, releaseWriter } = await import(LEASE_URL);
+  const envelopeLib = await import(LIB_URL);
+  assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w1');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(releaseWriter(fx.root, lease.token).status, 'PASS');
+  // Re-create the lock member with only an id (no schema/owner/token): the lease layer's own
+  // validation must reject it, so the lib must not treat the revoked writer as live.
+  const lockDir = path.join(fx.root, '.git', 'deepstack', 'writer.lock');
+  fs.mkdirSync(lockDir, { recursive: true });
+  fs.writeFileSync(path.join(lockDir, `${lease.id}.json`), JSON.stringify({ id: lease.id }));
+  rejected('forged-lock-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'writer-lease-not-held');
+  assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.state, 'claimed',
+    'no receipt may be recorded against a forged lock');
+});

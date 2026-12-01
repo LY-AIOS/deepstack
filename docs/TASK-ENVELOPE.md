@@ -89,7 +89,7 @@ node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
 | reason | 触发 | 简报验收项 |
 |---|---|---|
 | `duplicate-dispatch` | 同 taskId 不同载荷再次 create | 重复派发 |
-| （replayed:true） | 同载荷重放各命令 | 幂等重放、重复领取不产生重复副作用 |
+| （replayed:true） | 同载荷重放各命令。**顺序要求**：回执/交接的重放必须在**释放租约之前**——租约释放后重放会被拒（`writer-lease-not-held`），这是撤销语义而非缺陷 | 幂等重放、重复领取不产生重复副作用 |
 | `stale-attempt` | 旧 attempt 的 claim/complete/handoff | 旧回执被拒绝；旧 Writer 不破坏接管者 |
 | `revision-conflict` | expectedRevision 与派发基线不符 | CAS 冲突 |
 | `authorization-expired` | claim 时授权已过期 | 过期授权 |
@@ -104,7 +104,7 @@ node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
 | `previous-attempt-active` / `task-escalated` | 上一次 attempt 未终态 / 任务已升级停止 | 停止/对账后接管者才能继续；上限后安全停止 |
 | `lease-reused` | 跨 attempt 复用同一租约 id | 旧 Writer 租约隔离 |
 | `rework-cap-reached` / `no-progress-cap-reached` | 同根因或总返工数达上限 / 候选树连击达上限 | 相同根因持续返工不得无限循环 |
-| `writer-lease-not-held` / `writer-lease-not-current` | lib 层校验租约**当前仍被持有**（伪造或已释放的租约 id 一律拒绝） | 真实活动租约 |
+| `writer-lease-not-held` / `writer-lease-not-current` | lib 层校验租约**当前仍被持有**（伪造、已释放或非当前持有的租约 id 一律拒绝；存活判定走租约层同一读取器，伪造锁文件无效） | 真实活动租约 |
 | `event-corrupt` / `task-header-invalid` | 独占名下出现外来污染内容 | fail-closed，人工清理 |
 
 证据引用格式：`<kind>:<identifier>@<40 位树 SHA>`（如 `review:reports/r1.json@abc…`），kind 即产生方式（review/ci/check/human）。complete/record-verified/record-review 的引用绑定树必须等于候选树——候选树只在 redispatch 后通过新 attempt 的新回执变化，因此"候选变化 ⇒ 旧证据对新 attempt 不再有效"由协议结构强制，而非约定。`completed` 回执不接受 `stopReason`（仅 `stopped` 接受），两条重放路径（视图比较与 EEXIST 冲突比较）因此逐字节一致。
