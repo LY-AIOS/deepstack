@@ -276,6 +276,27 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       errors.push(`evals/hosts.json: ${host.id} cannot confirm parallel-agents without isolated-workspace`);
     }
+  // skillGates must be declared and well-formed: an empty or malformed gate would otherwise read
+  // as "nothing is required" and could open the parallel door (Windows CI only runs check-plugin).
+  const skillGates = hostRegistry.skillGates;
+  if (!skillGates || typeof skillGates !== "object" || Array.isArray(skillGates)) {
+    errors.push("evals/hosts.json: skillGates must declare the parallel skill gates");
+  } else {
+    for (const skill of ["arena", "swarm"]) {
+      const required = skillGates[skill];
+      if (!Array.isArray(required) || required.length === 0) {
+        errors.push(`evals/hosts.json: skillGates.${skill} must be a non-empty capability list`);
+        continue;
+      }
+      for (const capability of required) {
+        if (!capabilitySet.has(capability)) errors.push(`evals/hosts.json: skillGates.${skill} references unknown capability ${capability}`);
+      }
+      if (!required.includes("parallel-agents") || !required.includes("isolated-workspace")) {
+        errors.push(`evals/hosts.json: skillGates.${skill} must require the full isolation pair`);
+      }
+    }
+  }
+
     const observedCapabilities = new Set();
     for (const observation of host.manualObservations || []) {
       if (!observation.id || !observation.recordedAt || !observation.summary) {

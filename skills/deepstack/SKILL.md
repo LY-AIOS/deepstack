@@ -74,7 +74,7 @@ user-invocable: true
 
 - **执行清单**：实际执行时读 `./playbooks/<主流程>.md`；完成后只报事实、证据、未验证项与剩余风险。
 - **治理与守卫**：涉及 `project-doctor.mjs` / `deepstack.config.json` / Writer 租约 / 质量门 / 暂存区 / CI 证据或 `readonly-guard.mjs` 时读 `./references/governance.md`。
-- **宿主与模型**：涉及并行代理、隔离工作区、原生 Goal 或宿主降级时读 `../../docs/HOST-CAPABILITIES.md` 与 `../../docs/MODEL-POLICY.md`；不猜能力。
-- **并行/对抗**：仅当 `skill-gate <host>` 判定 ALLOW（宿主确认 `parallel-agents` + `isolated-workspace`）时读 `../arena/SKILL.md` / `../swarm/SKILL.md` 并行；DECLINE 即顺序降级。独立审查读 `../interrogate/SKILL.md`。
+- **宿主与模型**：涉及并行代理、隔离工作区、原生 Goal 或宿主降级时读 `../../docs/HOST-CAPABILITIES.md` 与 `../../docs/MODEL-POLICY.md`。
+- **并行/对抗**：仅当 `host-acceptance.mjs skill-gate <host>` 返回 `decision: ALLOW` 时读 `../arena/SKILL.md` / `../swarm/SKILL.md` 并行；`DECLINE` 即顺序降级并声明。独立审查读 `../interrogate/SKILL.md`。
 - **复盘**：沉淀经验读 `../reflect/SKILL.md`。
 - **工程原则**：写入、架构或复杂审查按需读 `../principles/SKILL.md`；简单只读免读，原则不代证据。

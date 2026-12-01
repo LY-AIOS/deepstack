@@ -368,6 +368,29 @@ test('skill-gate adjudicates deterministically: full pair allows, partial declin
   }, 'split');
   assert.equal(inconsistent.parallelAllowed, false, 'confirmed+unknown must not open the parallel door');
   assert.deepEqual(inconsistent.gates[0].missing, ['parallel-agents']);
+  // An EMPTY gate list must not read as "nothing is required" — it would open the parallel door.
+  const empty = adjudicateSkillGates({ ...registry,
+    skillGates: { arena: [], swarm: [] } }, 'full');
+  assert.equal(empty.parallelAllowed, false, 'an empty gate must fail closed');
+  assert.equal(empty.gates[0].reason, 'malformed-gate');
+  // A malformed gate (not an array) must degrade, not throw.
+  const malformed = adjudicateSkillGates({ ...registry,
+    skillGates: { arena: 'parallel-agents' } }, 'full');
+  assert.equal(malformed.parallelAllowed, false);
+  assert.equal(malformed.gates[0].reason, 'malformed-gate');
+  // Admission is the second gate: an unverified or fixture host never runs parallel skills, even
+  // when its capability list says the pair is confirmed.
+  for (const admission of ['unverified', 'fixture']) {
+    const untrusted = adjudicateSkillGates({ ...registry,
+      hosts: [{ id: 'adm', acceptance: { admission }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+    assert.equal(untrusted.parallelAllowed, false, `admission ${admission} must not allow parallel`);
+    assert.equal(untrusted.admissionTrusted, false);
+    assert.equal(untrusted.decision, 'DECLINE');
+  }
+  const trusted = adjudicateSkillGates({ ...registry,
+    hosts: [{ id: 'adm', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+  assert.equal(trusted.parallelAllowed, true);
+  assert.equal(trusted.decision, 'ALLOW');
   // An unknown capability inside a gate must surface, not silently allow.
   const broken = adjudicateSkillGates({ ...registry,
     skillGates: { arena: ['parallel-agents', 'nonexistent-capability'] } }, 'full');
@@ -380,8 +403,11 @@ test('skill-gate CLI: real registry declines pi-web parallel mode; unknown host 
   assert.equal(declined.status, 0, 'a DECLINE is a correct adjudication and exits 0');
   const body = JSON.parse(declined.stdout);
   assert.equal(body.parallelAllowed, false);
+  assert.equal(body.decision, 'DECLINE', 'the decision vocabulary the router reads must be present');
   assert.ok(body.gates.every((gate) => gate.allowed === false));
+  assert.ok(body.nextAction, 'a decline must say what to do instead');
   const bad = runCli(['skill-gate', 'no-such-host', '--compact']);
   assert.notEqual(bad.status, 0);
   assert.equal(JSON.parse(bad.stdout).status, 'FAIL');
+  assert.equal(JSON.parse(bad.stdout).decision, 'DECLINE');
 });

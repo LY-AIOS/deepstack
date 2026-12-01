@@ -75,9 +75,41 @@ const MANDATORY = {
 };
 const covered = new Map();
 
+/** A rejected outcome must carry the SPECIFIC reason: a non-zero exit alone would also pass on
+ * any unrelated error. */
+function rejected(name, outcome, reason) {
+  assert.equal(outcome.body?.status, 'FAIL', `${name}: expected FAIL, got ${JSON.stringify(outcome.body)}`);
+  assert.equal(outcome.body.reason, reason, `${name}: wrong reason`);
+  if (outcome.child) assert.notEqual(outcome.child.status, 0, `${name}: FAIL must exit non-zero`);
+}
+
+/** Coverage is recorded BY the assertion, never beside it: deleting the check deletes the
+ * coverage site too, so the matrix test below fails instead of silently losing an outcome. */
+function coveredOutcome(key, actual, expected, note) {
+  assert.deepEqual(actual, expected, `outcome ${key} mismatch`);
+  covered.set(MANDATORY[key], note);
+}
+function coveredRejection(key, outcome, reason, note) {
+  rejected(note, outcome, reason);
+  covered.set(MANDATORY[key], note);
+}
+// Node's test runner may execute top-level tests concurrently, so the matrix test joins on an
+// explicit barrier: every archetype signals completion (pass or fail) and the matrix then judges
+// the coverage map. A failing archetype therefore leaves its outcome uncovered — and the matrix
+// fails, which is exactly the signal we want.
+const ARCHETYPE_COUNT = 3;
+let finishedArchetypes = 0;
+let releaseBarrier = () => {};
+const allArchetypesDone = new Promise((resolve) => { releaseBarrier = resolve; });
+const markArchetypeDone = () => {
+  finishedArchetypes += 1;
+  if (finishedArchetypes >= ARCHETYPE_COUNT) releaseBarrier();
+};
+
 // ---- Archetype ①: CURRENT 权威 + main-only + 单 Writer ------------------------------------
 
 test('archetype ① CURRENT + main-only: evidence ladder with lease discipline and unknown CI', async (t) => {
+  t.after(markArchetypeDone);
   const fx = baseRepo(t, 'a-current', { current: true, config: { git: { workflow: 'main-only', baseBranch: 'main', remote: 'origin' }, verification: { requiredWorkflows: ['conformance'], requiredLocalChecks: [{ component: 'v', category: 'all' }] } }, bare: true });
   const envelopeLib = await import(LIB_URL);
   const { acquireWriter, releaseWriter } = await import(LEASE_URL);
@@ -86,9 +118,7 @@ test('archetype ① CURRENT + main-only: evidence ladder with lease discipline a
   const noAuth = run(fx.root, ['create', '.', '--task-id', 't-noauth', '--authority-kind', 'current',
     '--authority-ref', 'CURRENT.md', '--authority-revision', 'r1', '--expected-revision', fx.head,
     '--baseline-head', fx.head, '--dispatched-by', 'coordinator']);
-  assert.equal(noAuth.body.status, 'FAIL');
-  assert.equal(noAuth.body.reason, 'invalid-authorization');
-  covered.set(MANDATORY.unauthorized, 'archetype ①');
+  coveredRejection('unauthorized', { body: noAuth.body, child: noAuth.child }, 'invalid-authorization', 'archetype ①');
 
   assert.equal(JSON.parse(run(fx.root, createArgs('t1', fx.head)).child.stdout).status, 'PASS');
   const lease = acquireWriter(fx.root, 'writer-1');
@@ -100,15 +130,15 @@ test('archetype ① CURRENT + main-only: evidence ladder with lease discipline a
   const secondOwner = run(fx.root, ['claim', '.', '--task-id', 't1', '--attempt', '1', '--expected-revision', fx.head, '--owner', 'writer-2'], { DEEPSTACK_WRITER_TOKEN: lease.token });
   assert.equal(secondOwner.body.status, 'FAIL');
   assert.equal(secondOwner.body.reason, 'already-claimed');
-  assert.equal(fs.readdirSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 't1')).filter((n) => n.endsWith('claimed.json')).length, 1, 'duplicate claim must not duplicate side effects');
-  covered.set(MANDATORY.duplicateClaim, 'archetype ①');
+  coveredOutcome('duplicateClaim',
+    fs.readdirSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 't1')).filter((n) => n.endsWith('claimed.json')).length,
+    1, 'archetype ①');
 
   // 无证据完成被拒绝.
   const noEvidence = run(fx.root, ['complete', '.', '--task-id', 't1', '--attempt', '1', '--expected-revision', fx.head,
     '--candidate-head', fx.head, '--candidate-tree', fx.tree, '--result-status', 'completed'], { DEEPSTACK_WRITER_TOKEN: lease.token });
   assert.equal(noEvidence.body.status, 'FAIL');
-  assert.equal(noEvidence.body.reason, 'evidence-required');
-  covered.set(MANDATORY.noEvidence, 'archetype ①');
+  coveredRejection('noEvidence', { body: noEvidence.body, child: noEvidence.child }, 'evidence-required', 'archetype ①');
 
   const done = run(fx.root, ['complete', '.', '--task-id', 't1', '--attempt', '1', '--expected-revision', fx.head,
     '--candidate-head', fx.head, '--candidate-tree', fx.tree, '--evidence-ref', `check:local@${fx.tree}`], { DEEPSTACK_WRITER_TOKEN: lease.token });
@@ -120,29 +150,27 @@ test('archetype ① CURRENT + main-only: evidence ladder with lease discipline a
     '--review-ref', `review:self@${fx.tree}`, '--independence', 'same-session', '--adjudication', 'no-blockers',
     '--recorded-by', 'coordinator', '--reviewer-session-id', 'sess-1', '--executor-session-id', 'sess-1']);
   assert.equal(selfReview.body.status, 'PASS');
-  assert.equal(selfReview.body.state, 'verified', 'same-session review must not advance to REVIEWED');
-  covered.set(MANDATORY.selfReview, 'archetype ①');
+  coveredOutcome('selfReview', selfReview.body.state, 'verified', 'archetype ①');
 
   // CI 未取得证据时返回 UNKNOWN (restricted-local mode keeps adjudication but marks ci UNKNOWN).
   const reviewRun = spawnSync(process.execPath, [REVIEW, fx.root, fx.head], { cwd: fx.root, encoding: 'utf8', shell: false, timeout: 60_000 });
   const reviewBody = JSON.parse(reviewRun.stdout || '{}');
   assert.equal(reviewBody.status, 'INCOMPLETE');
-  assert.equal(reviewBody.ci.status, 'UNKNOWN');
+  coveredOutcome('ciUnknown', reviewBody.ci.status, 'UNKNOWN', 'archetype ①');
   assert.equal(reviewBody.restrictedLocalMode, true);
-  covered.set(MANDATORY.ciUnknown, 'archetype ①');
 
   assert.equal(releaseWriter(fx.root, lease.token).status, 'PASS');
   // 不支持并行的宿主安全降级: the deterministic gate DECLINEs every host without the confirmed pair.
   const gate = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'host-acceptance.mjs'), 'skill-gate', 'pi-web', '--compact'], { encoding: 'utf8', shell: false, timeout: 30_000 });
   const gateBody = JSON.parse(gate.stdout);
   assert.equal(gateBody.status, 'PASS', 'a DECLINE is a correct adjudication');
-  assert.equal(gateBody.parallelAllowed, false, 'parallel stays gated off without confirmed isolation');
-  covered.set(MANDATORY.parallelDecline, 'archetype ①');
+  coveredOutcome('parallelDecline', gateBody.parallelAllowed, false, 'archetype ①');
 });
 
 // ---- Archetype ②: Issue 权威 + branch-pr + 接管与熔断 --------------------------------------
 
 test('archetype ② issue-primary + branch-pr: takeover fencing and rework-cap stop', async (t) => {
+  t.after(markArchetypeDone);
   const fx = baseRepo(t, 'b-issue', { config: { git: { workflow: 'branch-pr', baseBranch: 'main', remote: 'origin' }, verification: { requiredWorkflows: ['conformance'], requiredLocalChecks: [{ component: 'v', category: 'all' }] } }, bare: true });
   const envelopeLib = await import(LIB_URL);
   const leaseLib = await import(LEASE_URL);
@@ -163,8 +191,7 @@ test('archetype ② issue-primary + branch-pr: takeover fencing and rework-cap s
     attempt: 1, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
     evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w1.id });
   assert.equal(staleReceipt.status, 'FAIL');
-  assert.equal(staleReceipt.reason, 'stale-attempt');
-  covered.set(MANDATORY.staleReceipt, 'archetype ②');
+  coveredRejection('staleReceipt', { body: staleReceipt }, 'stale-attempt', 'archetype ②');
 
   // 旧 Writer 不破坏接管者租约: re-presenting the consumed lease identity is refused; the takeover
   // claim needs a freshly acquired lease, and the old writer cannot complete the new attempt.
@@ -175,11 +202,10 @@ test('archetype ② issue-primary + branch-pr: takeover fencing and rework-cap s
   assert.equal(w2.status, 'PASS');
   assert.notEqual(w2.id, w1.id);
   assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 2, expectedRevision: fx.head, owner: 'w2', leaseId: w2.id }).status, 'PASS');
-  assert.equal(envelopeLib.completeTask(fx.root, 'issue-98', {
+  coveredOutcome('oldWriterLease', envelopeLib.completeTask(fx.root, 'issue-98', {
     attempt: 2, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
-    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w2.id }).status, 'PASS');
+    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w2.id }).status, 'PASS', 'archetype ②');
   assert.equal(leaseLib.releaseWriter(fx.root, w2.token).status, 'PASS');
-  covered.set(MANDATORY.oldWriterLease, 'archetype ②');
 
   // 返工达到上限后安全停止: same canonical cause twice reaches the cap; escalate terminates.
   const rd2 = envelopeLib.redispatchTask(fx.root, 'issue-98', {
@@ -195,19 +221,19 @@ test('archetype ② issue-primary + branch-pr: takeover fencing and rework-cap s
   const rd3 = envelopeLib.redispatchTask(fx.root, 'issue-98', {
     expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'flaky suite' });
   assert.equal(rd3.status, 'FAIL');
-  assert.equal(rd3.reason, 'rework-cap-reached');
+  coveredOutcome('reworkCap', rd3.reason, 'rework-cap-reached', 'archetype ②');
   assert.equal(envelopeLib.escalateTask(fx.root, 'issue-98', {
     reason: 'same root cause reworked to cap', escalatedBy: 'coordinator' }).status, 'PASS');
   const afterEscalate = envelopeLib.redispatchTask(fx.root, 'issue-98', {
     expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' });
   assert.equal(afterEscalate.status, 'FAIL');
   assert.equal(afterEscalate.reason, 'task-escalated');
-  covered.set(MANDATORY.reworkCap, 'archetype ②');
 });
 
 // ---- Archetype ③: 不使用 GitHub 的本地 Git 项目 ---------------------------------------------
 
 test('archetype ③ local git without GitHub: full ladder runs offline with honest UNKNOWN CI', async (t) => {
+  t.after(markArchetypeDone);
   // "No GitHub" means no GitHub CI; the project still commits its own verification policy.
   const fx = baseRepo(t, 'c-local', { current: true, bare: true, config: { git: { workflow: 'main-only', baseBranch: 'main', remote: 'origin' }, verification: { requiredWorkflows: ['conformance'], requiredLocalChecks: [{ component: 'v', category: 'all' }] } } });
   const envelopeLib = await import(LIB_URL);
@@ -243,19 +269,27 @@ test('archetype ③ local git without GitHub: full ladder runs offline with hone
   assert.equal(reviewBody.policyAudit.baselineChecked, true);
   assert.equal(reviewBody.ci.status, 'UNKNOWN');
   assert.equal(reviewBody.restrictedLocalMode, true);
-  covered.set(MANDATORY.ciUnknown, `${covered.get(MANDATORY.ciUnknown)} + archetype ③`);
 });
 
-test('acceptance matrix: all nine mandatory outcomes have a registered archetype assertion', async () => {
-  // Top-level tests may interleave, so the matrix checks the static assertion registry instead of
-  // runtime ordering: every mandatory outcome must have a covered.set site (each site sits behind
-  // the concrete behavioral asserts inside its archetype test).
-  const source = fs.readFileSync(new URL(import.meta.url), 'utf8');
+test('acceptance matrix: all nine mandatory outcomes are asserted by a passing behavioral check', async () => {
+  // Runtime coverage, not a source scan: each archetype reaches its covered.set line only AFTER its
+  // behavioral assertions pass, so a removed or failing assertion leaves the map incomplete and this
+  // test fails. The barrier makes that deterministic regardless of test execution order.
+  await allArchetypesDone;
   for (const [key, label] of Object.entries(MANDATORY)) {
-    assert.ok(source.includes(`covered.set(MANDATORY.${key}`), `mandatory outcome not asserted: ${label}`);
+    // covered is keyed by the MANDATORY VALUE (the outcome label), not by the property name.
+    assert.ok(covered.has(MANDATORY[key]), `mandatory outcome not asserted by a passing check: ${label}`);
   }
-  assert.deepEqual(
-    Object.keys(MANDATORY).filter((key) => !source.includes(`covered.set(MANDATORY.${key}`)),
-    [],
-  );
+  assert.equal(covered.size, Object.keys(MANDATORY).length);
+  // The registry must still name every outcome: a deleted coverage site is a protocol regression.
+  const source = fs.readFileSync(new URL(import.meta.url), 'utf8');
+  for (const key of Object.keys(MANDATORY)) {
+    assert.ok(source.includes(`'${key}'`), `coverage site removed: ${key}`);
+  }
+  // The coverage helpers must still assert inside: without that, a coverage site could be reached
+  // without any check (the helper is shared, so this guards the single point of that risk).
+  const helperBody = source.slice(source.indexOf('function rejected'), source.indexOf('test('));
+  assert.match(helperBody, /assert\.deepEqual\(/, 'coveredOutcome must assert inside');
+  assert.match(helperBody, /assert\.equal\(/, 'the rejection helper must assert inside');
+  assert.match(helperBody, /rejected\(note, outcome, reason\)/, 'coveredRejection must go through the asserting helper');
 });
