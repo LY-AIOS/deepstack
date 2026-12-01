@@ -205,8 +205,14 @@ test('envelope: redispatch requires a terminal previous attempt', async (t) => {
     taskId: 't-live', authorityKind: 'external', authorityRef: 'ticket-42', authorityRevision: 'x-1',
     expectedRevision: BASE, baselineHeadSha: fx.head, authorizationRef: 'auth:manual', dispatchedBy: 'coordinator',
   }).status, 'PASS');
-  rejected('redispatch-dispatched', { body: envelopeLib.redispatchTask(fx.root, 't-live', {
-    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' }) }, 'previous-attempt-active', { state: 'dispatched' });
+  // An identical re-send while the target attempt is dispatched is the documented retry contract.
+  const retry = envelopeLib.redispatchTask(fx.root, 't-live', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' });
+  assert.equal(retry.status, 'PASS', `identical retry must replay: ${JSON.stringify(retry)}`);
+  assert.equal(retry.replayed, true);
+  assert.equal(retry.attempt, 1, 'retry must not open a new attempt');
+  rejected('redispatch-different-payload', { body: envelopeLib.redispatchTask(fx.root, 't-live', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', scopeRef: 'other-scope' }) }, 'dispatch-conflict');
   rejected('create-bad-scope', { body: envelopeLib.createTask(fx.root, {
     taskId: 't-scope', authorityKind: 'current', authorityRef: 'CURRENT.md', authorityRevision: 'r',
     expectedRevision: BASE, baselineHeadSha: fx.head, authorizationRef: 'auth:manual',
@@ -711,6 +717,9 @@ test('bounded: root-cause variants and cause-less reworks all count toward the c
   assert.equal((await attempt(1, TREE_A, 'Flaky E2E Suite!')).status, 'PASS');
   assert.equal((await attempt(2, TREE_B, 'flaky  e2e  suite.')).status, 'PASS');
   rejected('variant-cap-reached', { body: await attempt(3, HEAD_B, 'FLAKY-E2E-SUITE') }, 'rework-cap-reached');
+  // A rephrased cause at the cap on a NEW dispatch target stays honestly blocked.
+  rejected('rephrased-new-dispatch-blocked', { body: envelopeLib.redispatchTask(fx.root, 't-variants', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'flaky-e2e-suite' }) }, 'rework-cap-reached');
   // Omitting the reason is its own root-cause class and cannot dodge the cap either.
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-variants').view.rootCauses.filter((c) => c === 'flaky-e2e-suite').length, 2);
   const causeLessTask = 't-causeless';
@@ -729,7 +738,14 @@ test('bounded: root-cause variants and cause-less reworks all count toward the c
     return envelopeLib.redispatchTask(fx.root, causeLessTask, {
       expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' });
   };
-  assert.equal((await causeless(1, TREE_A)).status, 'PASS', 'first cause-less rework');
+  const firstRd = await causeless(1, TREE_A);
+  assert.equal(firstRd.status, 'PASS', 'first cause-less rework');
+  // Lost-response retry while the target attempt sits unclaimed: exact same payload → replay.
+  const retry = envelopeLib.redispatchTask(fx.root, causeLessTask, {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' });
+  assert.equal(retry.status, 'PASS', `retry must replay: ${JSON.stringify(retry)}`);
+  assert.equal(retry.replayed, true);
+  assert.equal(retry.attempt, 2, 'retry must not open a new attempt');
   assert.equal((await causeless(2, TREE_B)).status, 'PASS', 'second cause-less rework');
   rejected('cause-less-cap-reached', { body: await causeless(3, HEAD_B) }, 'rework-cap-reached', { cap: 2 });
 });
