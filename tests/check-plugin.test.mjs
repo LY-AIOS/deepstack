@@ -94,21 +94,35 @@ test('a missing manifest or a peer dependency fails the contract', (t) => {
   assert.match(peers.text, /peerDependencies must remain empty/);
 });
 
+// Version mutations must never hardcode the current release version: read it from the copied tree
+// so the counterexamples keep working across version bumps (they did not, once, and that failure
+// shipped — keep these derived from plugin.json).
+function canonicalVersionOf(dir) {
+  return JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')).version;
+}
+function mutateVersion(dir, file, nextVersion) {
+  const target = path.join(dir, file);
+  const manifest = JSON.parse(fs.readFileSync(target, 'utf8'));
+  if (manifest.plugins) manifest.plugins[0].version = nextVersion;
+  else manifest.version = nextVersion;
+  fs.writeFileSync(target, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
 test('version drift in any release manifest fails the contract', (t) => {
   const dir = copyTree(t);
-  mutate(path.join(dir, '.zcode-plugin/plugin.json'), '"version": "0.3.8"', '"version": "0.3.9"');
+  mutateVersion(dir, '.zcode-plugin/plugin.json', '9.9.9');
   const zcode = check(dir);
   assert.equal(zcode.code, 1);
   assert.match(zcode.text, /\.zcode-plugin\/plugin\.json: version differs from canonical manifest/);
 
   const dir2 = copyTree(t);
-  mutate(path.join(dir2, '.claude-plugin/marketplace.json'), '"version": "0.3.8"', '"version": "0.3.7"');
+  mutateVersion(dir2, '.claude-plugin/marketplace.json', '0.0.1');
   const marketplace = check(dir2);
   assert.equal(marketplace.code, 1);
   assert.match(marketplace.text, /marketplace\.json: plugin entry version differs from canonical manifest/);
 
   const dir3 = copyTree(t);
-  mutate(path.join(dir3, 'package.json'), '"version": "0.3.8"', '"version": "0.3.8.1"');
+  mutateVersion(dir3, 'package.json', `${canonicalVersionOf(dir3)}.1`);
   const pkg = check(dir3);
   assert.equal(pkg.code, 1);
   assert.match(pkg.text, /package\.json: version differs from canonical manifest/);
@@ -116,7 +130,7 @@ test('version drift in any release manifest fails the contract', (t) => {
 
 test('a non-three-segment canonical version fails the contract', (t) => {
   const dir = copyTree(t);
-  mutate(path.join(dir, 'plugin.json'), '"version": "0.3.8"', '"version": "0.3.8.1"');
+  mutateVersion(dir, 'plugin.json', `${canonicalVersionOf(dir)}.1`);
   const result = check(dir);
   assert.equal(result.code, 1);
   assert.match(result.text, /three-segment SemVer/);
@@ -124,13 +138,15 @@ test('a non-three-segment canonical version fails the contract', (t) => {
 
 test('a stale evidenceBoundary.currentPluginVersion fails; historical observation versions do not', (t) => {
   const dir = copyTree(t);
+  const canonical = canonicalVersionOf(dir);
   const hostsFile = path.join(dir, 'evals/hosts.json');
   const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
-  hosts.hosts.find((host) => host.id === 'claude-code').evidenceBoundary.currentPluginVersion = '0.3.7';
+  const staleVersion = canonical === '0.0.9' ? '0.0.8' : '0.0.9';
+  hosts.hosts.find((host) => host.id === 'claude-code').evidenceBoundary.currentPluginVersion = staleVersion;
   fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
   const staleResult = check(dir);
   assert.equal(staleResult.code, 1);
-  assert.match(staleResult.text, /evidenceBoundary\.currentPluginVersion "0\.3\.7" must equal the canonical version 0\.3\.8/);
+  assert.match(staleResult.text, new RegExp(`evidenceBoundary\\.currentPluginVersion "${staleVersion}" must equal the canonical version ${canonical.replace(/\./g, '\\.')}`));
 
   // Historical observations legitimately keep old pluginVersion values; they are not drift.
   const dir2 = copyTree(t);
