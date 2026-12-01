@@ -10,7 +10,8 @@ function usage() {
   console.error('  create: --authority-kind current|issue|goal|external --authority-ref <ref> --authority-revision <id>');
   console.error('          --expected-revision <40-hex> --baseline-head <40-hex> --authorization-ref <ref> --dispatched-by <owner>');
   console.error('          [--authorization-expires-at <iso>] [--scope-ref <ref>]');
-  console.error('  claim:  --attempt <n> --expected-revision <40-hex> --owner <owner>   (uses DEEPSTACK_WRITER_TOKEN)');
+  console.error('Executor commands (claim/complete/handoff) prove the live writer lease via DEEPSTACK_WRITER_TOKEN:');
+  console.error('  claim:  --attempt <n> --expected-revision <40-hex> --owner <owner>');
   console.error('  complete: --attempt <n> --expected-revision <40-hex> --candidate-head <40-hex> --candidate-tree <40-hex>');
   console.error('          --evidence-ref <kind:id@40-hex-tree>... [--result-status completed|stopped] [--next-step <text>] [--stop-reason <text>]');
   console.error('  handoff: --attempt <n> --stop-reason <text> --workspace-clean true|false --lease-released true|false [--external-effects-ref <ref>]');
@@ -52,6 +53,17 @@ function emit(result) {
   if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
 }
 
+/** Executor commands act only while their claim lease is still live; the lease id binds the action
+ * to the attempt's claim, so a revoked writer cannot finish (or hand off) an attempt it lost. */
+function liveLease(repo) {
+  const lease = verifyWriter(repo, process.env.DEEPSTACK_WRITER_TOKEN);
+  if (lease.status !== 'PASS') {
+    emit({ status: 'FAIL', reason: 'writer-lease-not-held', lease });
+    process.exit(1);
+  }
+  return lease.id;
+}
+
 try {
   if (command === 'create') {
     const flags = parseArgs(rest, new Set(['task-id', 'authority-kind', 'authority-ref', 'authority-revision',
@@ -70,20 +82,17 @@ try {
     }));
   } else if (command === 'claim') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'owner']));
-    const lease = verifyWriter(repo, process.env.DEEPSTACK_WRITER_TOKEN);
-    if (lease.status !== 'PASS') {
-      emit({ status: 'FAIL', reason: 'writer-lease-not-held', lease });
-    } else {
-      emit(claimTask(repo, flags.one('task-id'), {
-        attempt: Number(flags.one('attempt')),
-        expectedRevision: flags.one('expected-revision'),
-        owner: flags.one('owner'),
-        leaseId: lease.id,
-      }));
-    }
+    const leaseId = liveLease(repo);
+    emit(claimTask(repo, flags.one('task-id'), {
+      attempt: Number(flags.one('attempt')),
+      expectedRevision: flags.one('expected-revision'),
+      owner: flags.one('owner'),
+      leaseId,
+    }));
   } else if (command === 'complete') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'candidate-head', 'candidate-tree',
       'evidence-ref', 'result-status', 'next-step', 'stop-reason']), new Set(['evidence-ref']));
+    const leaseId = liveLease(repo);
     emit(completeTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       expectedRevision: flags.one('expected-revision'),
@@ -93,15 +102,18 @@ try {
       resultStatus: flags.one('result-status') ?? 'completed',
       nextStep: flags.one('next-step'),
       stopReason: flags.one('stop-reason'),
+      leaseId,
     }));
   } else if (command === 'handoff') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'stop-reason', 'workspace-clean', 'external-effects-ref', 'lease-released']));
+    const leaseId = liveLease(repo);
     emit(handoffTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       stopReason: flags.one('stop-reason'),
       workspaceClean: truthyFlag(flags.one('workspace-clean'), 'workspace-clean'),
       externalEffectsRef: flags.one('external-effects-ref'),
       leaseReleased: truthyFlag(flags.one('lease-released'), 'lease-released'),
+      leaseId,
     }));
   } else if (command === 'redispatch') {
     const flags = parseArgs(rest, new Set(['task-id', 'expected-revision', 'baseline-head', 'dispatched-by',
