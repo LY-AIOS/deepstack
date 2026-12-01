@@ -6,6 +6,10 @@ import { compactCheckPlugin } from "../lib/compact-output.mjs";
 import { ALLOWED_ROUTES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
 import { CRITICAL_TRIGGER_NAMES, ENGINEERING_TRIGGER_NAMES } from "../lib/model-policy.mjs";
 
+// The two statuses that mean "evidence speaks for the current plugin version"; lib/host-gates.mjs
+// keys the runtime parallel-currency gate off exactly this pair, so the validator must agree.
+const CURRENT_EVIDENCE_STATUSES = new Set(["VERIFIED_CURRENT", "PARTIAL_CURRENT"]);
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
 const errors = [];
@@ -31,6 +35,10 @@ const manifests = REQUIRED_MANIFESTS
 if (!manifests.length) errors.push("no plugin manifest found");
 
 const canonical = manifests[0]?.value;
+// Releases are three-segment SemVer only: a "0.3.8.1" style version would silently break tag/manifest agreement.
+if (canonical?.version && !/^\d+\.\d+\.\d+$/.test(canonical.version)) {
+  errors.push(`plugin.json: version "${canonical.version}" must be three-segment SemVer (MAJOR.MINOR.PATCH)`);
+}
 for (const { file, value } of manifests) {
   for (const key of ["name", "version", "description"]) {
     if (!value[key]) errors.push(`${file}: missing ${key}`);
@@ -291,6 +299,13 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
       if (!["historical", "current"].includes(observation.scope)) {
         errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs scope historical|current`);
       }
+      // Historical observations may cite any older plugin version — that is what "historical"
+      // means — but a scope=current observation must target the released canonical version.
+      if (typeof observation.pluginVersion !== "string" || !/^\d+\.\d+\.\d+$/.test(observation.pluginVersion)) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} pluginVersion must be three-segment SemVer`);
+      } else if (observation.scope === "current" && canonical?.version && observation.pluginVersion !== canonical.version) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} scope=current observation must target the canonical version ${canonical.version}`);
+      }
       if (observation.ciAsserts) errors.push(`evals/hosts.json: ${host.id}/${observation.id} manual observation must not set ciAsserts`);
       // A confirmed capability must name the observation that actually exercised it.
       if (!Array.isArray(observation.capabilities) || observation.capabilities.some((c) => !capabilitySet.has(c))) {
@@ -307,6 +322,15 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     const boundary = host.evidenceBoundary;
     if (!boundary || !HOST_EVIDENCE_STATUSES.has(boundary.status) || typeof boundary.verifiedAtCurrentVersion !== "boolean") {
       errors.push(`evals/hosts.json: ${host.id} needs valid evidenceBoundary`);
+    } else if (canonical?.version && boundary.currentPluginVersion !== canonical.version) {
+      // The boundary's currentPluginVersion declares which plugin version this host's evidence
+      // speaks for; a stale value must fail the gate instead of blessing claims for the release.
+      errors.push(`evals/hosts.json: ${host.id} evidenceBoundary.currentPluginVersion ${JSON.stringify(boundary.currentPluginVersion)} must equal the canonical version ${canonical.version}`);
+    } else if (CURRENT_EVIDENCE_STATUSES.has(boundary.status) !== boundary.verifiedAtCurrentVersion) {
+      // status is the summary of verifiedAtCurrentVersion, not an independent opinion: a
+      // VERIFIED_CURRENT boundary with verifiedAtCurrentVersion=false (or the reverse) is a
+      // contradictory claim, and contradictions must fail CI instead of picking a side.
+      errors.push(`evals/hosts.json: ${host.id} evidenceBoundary.status ${boundary.status} contradicts verifiedAtCurrentVersion=${boundary.verifiedAtCurrentVersion}`);
     } else if (boundary.verifiedAtCurrentVersion) {
       const hasCurrentObs = (host.manualObservations || []).some(
         (obs) => obs.scope === "current" && obs.pluginVersion === canonical?.version,
@@ -314,6 +338,15 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
       if (!hasCurrentObs) {
         errors.push(`evals/hosts.json: ${host.id} verifiedAtCurrentVersion=true lacks current-version observation`);
       }
+    }
+    // CI mirror of the runtime currency gate (lib/host-gates.mjs): confirming the parallel pair
+    // is only allowed while the boundary states current-version verification, so stale confirmations
+    // can never re-enter the registry through a data edit alone.
+    const confirmsParallel = (host.confirmed || []).some(
+      (capability) => capability === "parallel-agents" || capability === "isolated-workspace",
+    );
+    if (confirmsParallel && boundary && boundary.verifiedAtCurrentVersion !== true) {
+      errors.push(`evals/hosts.json: ${host.id} confirms parallel capabilities while verifiedAtCurrentVersion=${boundary.verifiedAtCurrentVersion}`);
     }
     if (host.id === "pi-web" && confirmed.size > 0 && !(host.manualObservations || []).length) {
       errors.push("evals/hosts.json: pi-web cannot confirm capabilities without its own observation");

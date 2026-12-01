@@ -93,3 +93,94 @@ test('a missing manifest or a peer dependency fails the contract', (t) => {
   assert.equal(peers.code, 1);
   assert.match(peers.text, /peerDependencies must remain empty/);
 });
+
+test('version drift in any release manifest fails the contract', (t) => {
+  const dir = copyTree(t);
+  mutate(path.join(dir, '.zcode-plugin/plugin.json'), '"version": "0.3.8"', '"version": "0.3.9"');
+  const zcode = check(dir);
+  assert.equal(zcode.code, 1);
+  assert.match(zcode.text, /\.zcode-plugin\/plugin\.json: version differs from canonical manifest/);
+
+  const dir2 = copyTree(t);
+  mutate(path.join(dir2, '.claude-plugin/marketplace.json'), '"version": "0.3.8"', '"version": "0.3.7"');
+  const marketplace = check(dir2);
+  assert.equal(marketplace.code, 1);
+  assert.match(marketplace.text, /marketplace\.json: plugin version differs from canonical manifest/);
+
+  const dir3 = copyTree(t);
+  mutate(path.join(dir3, 'package.json'), '"version": "0.3.8"', '"version": "0.3.8.1"');
+  const pkg = check(dir3);
+  assert.equal(pkg.code, 1);
+  assert.match(pkg.text, /package\.json: version differs from canonical manifest/);
+});
+
+test('a non-three-segment canonical version fails the contract', (t) => {
+  const dir = copyTree(t);
+  mutate(path.join(dir, 'plugin.json'), '"version": "0.3.8"', '"version": "0.3.8.1"');
+  const result = check(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.text, /three-segment SemVer/);
+});
+
+test('a stale evidenceBoundary.currentPluginVersion fails; historical observation versions do not', (t) => {
+  const dir = copyTree(t);
+  const hostsFile = path.join(dir, 'evals/hosts.json');
+  const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
+  hosts.hosts.find((host) => host.id === 'claude-code').evidenceBoundary.currentPluginVersion = '0.3.7';
+  fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
+  const staleResult = check(dir);
+  assert.equal(staleResult.code, 1);
+  assert.match(staleResult.text, /evidenceBoundary\.currentPluginVersion "0\.3\.7" must equal the canonical version 0\.3\.8/);
+
+  // Historical observations legitimately keep old pluginVersion values; they are not drift.
+  const dir2 = copyTree(t);
+  const hosts2 = JSON.parse(fs.readFileSync(path.join(dir2, 'evals/hosts.json'), 'utf8'));
+  const canonicalVersion = JSON.parse(fs.readFileSync(path.join(dir2, 'plugin.json'), 'utf8')).version;
+  assert.ok(
+    hosts2.hosts.some((host) => (host.manualObservations || []).some((obs) => obs.scope === 'historical' && obs.pluginVersion !== canonicalVersion)),
+    'precondition: the pristine tree must carry historical observations at older plugin versions',
+  );
+  assert.equal(check(dir2).code, 0);
+});
+
+test('evidence currency invariants: contradictory boundary, stale parallel confirmation, mis-scoped current observation', (t) => {
+  const dir = copyTree(t);
+  const hostsFile = path.join(dir, 'evals/hosts.json');
+  const contradict = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
+  contradict.hosts.find((host) => host.id === 'claude-code').evidenceBoundary.status = 'VERIFIED_CURRENT';
+  fs.writeFileSync(hostsFile, `${JSON.stringify(contradict, null, 2)}\n`);
+  const contradiction = check(dir);
+  assert.equal(contradiction.code, 1);
+  assert.match(contradiction.text, /status VERIFIED_CURRENT contradicts verifiedAtCurrentVersion=false/);
+
+  // Re-introducing the v0.3.7-style parallel confirmation without current-version evidence
+  // must fail CI, not just the runtime gate.
+  const dir2 = copyTree(t);
+  const hostsFile2 = path.join(dir2, 'evals/hosts.json');
+  const staleParallel = JSON.parse(fs.readFileSync(hostsFile2, 'utf8'));
+  const cc = staleParallel.hosts.find((host) => host.id === 'claude-code');
+  cc.confirmed = [...cc.confirmed, 'parallel-agents', 'isolated-workspace'];
+  fs.writeFileSync(hostsFile2, `${JSON.stringify(staleParallel, null, 2)}\n`);
+  const staleResult = check(dir2);
+  assert.equal(staleResult.code, 1);
+  assert.match(staleResult.text, /confirms parallel capabilities while verifiedAtCurrentVersion=false/);
+
+  const dir3 = copyTree(t);
+  const hostsFile3 = path.join(dir3, 'evals/hosts.json');
+  const scoped = JSON.parse(fs.readFileSync(hostsFile3, 'utf8'));
+  const piAgent = scoped.hosts.find((host) => host.id === 'pi-agent');
+  piAgent.manualObservations[0].scope = 'current'; // pluginVersion stays an older release
+  fs.writeFileSync(hostsFile3, `${JSON.stringify(scoped, null, 2)}\n`);
+  const scopedResult = check(dir3);
+  assert.equal(scopedResult.code, 1);
+  assert.match(scopedResult.text, /scope=current observation must target the canonical version/);
+
+  const dir4 = copyTree(t);
+  const hostsFile4 = path.join(dir4, 'evals/hosts.json');
+  const malformed = JSON.parse(fs.readFileSync(hostsFile4, 'utf8'));
+  malformed.hosts.find((host) => host.id === 'dsh').manualObservations[0].pluginVersion = 'latest';
+  fs.writeFileSync(hostsFile4, `${JSON.stringify(malformed, null, 2)}\n`);
+  const malformedResult = check(dir4);
+  assert.equal(malformedResult.code, 1);
+  assert.match(malformedResult.text, /pluginVersion must be three-segment SemVer/);
+});
