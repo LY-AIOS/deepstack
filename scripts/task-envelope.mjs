@@ -1,21 +1,34 @@
 #!/usr/bin/env node
 import { verifyWriter } from '../lib/writer-lease.mjs';
-import { createTask, claimTask, completeTask, handoffTask, redispatchTask, verifyTask, showEnvelope } from '../lib/task-envelope.mjs';
+import { createTask, claimTask, completeTask, handoffTask, redispatchTask, verifyTask, showEnvelope,
+  recordVerification, recordReview, suspendTask, resumeTask, escalateTask } from '../lib/task-envelope.mjs';
 
-const COMMANDS = new Set(['create', 'claim', 'complete', 'handoff', 'redispatch', 'show', 'verify']);
+const COMMANDS = new Set(['create', 'claim', 'complete', 'handoff', 'redispatch', 'record-verified',
+  'record-review', 'suspend', 'resume', 'escalate', 'show', 'verify']);
 const [command, repo, ...rest] = process.argv.slice(2);
 
 function usage() {
-  console.error('Usage: node scripts/task-envelope.mjs <create|claim|complete|handoff|redispatch|show|verify> <repo> --task-id <id> [flags]');
+  console.error('Usage: node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]');
   console.error('  create: --authority-kind current|issue|goal|external --authority-ref <ref> --authority-revision <id>');
   console.error('          --expected-revision <40-hex> --baseline-head <40-hex> --authorization-ref <ref> --dispatched-by <owner>');
-  console.error('          [--authorization-expires-at <iso>] [--scope-ref <ref>]');
-  console.error('Executor commands (claim/complete/handoff) prove the live writer lease via DEEPSTACK_WRITER_TOKEN:');
+  console.error('          [--authorization-expires-at <iso>] [--scope-ref <ref>] [--rework-cap <1-10>]');
+  console.error('Executor commands (claim/complete/handoff/suspend/resume) prove the live writer lease via DEEPSTACK_WRITER_TOKEN:');
   console.error('  claim:  --attempt <n> --expected-revision <40-hex> --owner <owner>');
   console.error('  complete: --attempt <n> --expected-revision <40-hex> --candidate-head <40-hex> --candidate-tree <40-hex>');
   console.error('          --evidence-ref <kind:id@40-hex-tree>... [--result-status completed|stopped] [--next-step <text>] [--stop-reason <text>]');
   console.error('  handoff: --attempt <n> --stop-reason <text> --workspace-clean true|false --lease-released true|false [--external-effects-ref <ref>]');
-  console.error('  redispatch: --expected-revision <40-hex> --baseline-head <40-hex> --dispatched-by <owner> [--authorization-ref <ref>] [--authorization-expires-at <iso>] [--scope-ref <ref>] [--authority-revision <id>]');
+  console.error('  suspend: --attempt <n> --wait-on ci|approval|human --wait-ref <ref>');
+  console.error('  resume:  --attempt <n>');
+  console.error('Verifier/reviewer commands (no writer lease: distinct roles):');
+  console.error('  record-verified: --attempt <n> --evidence-ref <kind:id@40-hex-tree>... --verified-by <owner>');
+  console.error('  record-review: --attempt <n> --review-ref <kind:id@40-hex-tree> --independence separate-session|same-session|unknown');
+  console.error('          --adjudication no-blockers|rework-required --recorded-by <owner>');
+  console.error('          [--reviewer-session-id <id> --reviewer-model <id> --reviewer-host <id>]');
+  console.error('          [--executor-session-id <id> --executor-model <id>]');
+  console.error('Coordination:');
+  console.error('  redispatch: --expected-revision <40-hex> --baseline-head <40-hex> --dispatched-by <owner>');
+  console.error('          [--failure-root-cause <text>] [--authorization-ref <ref>] [--authorization-expires-at <iso>] [--scope-ref <ref>] [--authority-revision <id>]');
+  console.error('  escalate: --reason <text> --escalated-by <owner>');
   console.error('  show:   (view only)   verify: [--expected-tree <40-hex>]');
   console.error('Exit codes: 0 PASS, 1 FAIL, 3 UNKNOWN.');
   process.exit(2);
@@ -67,7 +80,8 @@ function liveLease(repo) {
 try {
   if (command === 'create') {
     const flags = parseArgs(rest, new Set(['task-id', 'authority-kind', 'authority-ref', 'authority-revision',
-      'expected-revision', 'baseline-head', 'authorization-ref', 'authorization-expires-at', 'scope-ref', 'dispatched-by']));
+      'expected-revision', 'baseline-head', 'authorization-ref', 'authorization-expires-at', 'scope-ref',
+      'dispatched-by', 'rework-cap']));
     emit(createTask(repo, {
       taskId: flags.one('task-id'),
       authorityKind: flags.one('authority-kind'),
@@ -79,6 +93,7 @@ try {
       authorizationExpiresAt: flags.one('authorization-expires-at'),
       scopeRef: flags.one('scope-ref'),
       dispatchedBy: flags.one('dispatched-by'),
+      reworkCap: flags.one('rework-cap') === undefined ? undefined : Number(flags.one('rework-cap')),
     }));
   } else if (command === 'claim') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'owner']));
@@ -117,15 +132,58 @@ try {
     }));
   } else if (command === 'redispatch') {
     const flags = parseArgs(rest, new Set(['task-id', 'expected-revision', 'baseline-head', 'dispatched-by',
-      'authorization-ref', 'authorization-expires-at', 'scope-ref', 'authority-revision']));
+      'failure-root-cause', 'authorization-ref', 'authorization-expires-at', 'scope-ref', 'authority-revision']));
     emit(redispatchTask(repo, flags.one('task-id'), {
       expectedRevision: flags.one('expected-revision'),
       baselineHeadSha: flags.one('baseline-head'),
       dispatchedBy: flags.one('dispatched-by'),
+      failureRootCause: flags.one('failure-root-cause'),
       authorizationRef: flags.one('authorization-ref'),
       authorizationExpiresAt: flags.one('authorization-expires-at'),
       scopeRef: flags.one('scope-ref'),
       authorityRevision: flags.one('authority-revision'),
+    }));
+  } else if (command === 'record-verified') {
+    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'evidence-ref', 'verified-by']), new Set(['evidence-ref']));
+    emit(recordVerification(repo, flags.one('task-id'), {
+      attempt: Number(flags.one('attempt')),
+      evidenceRefs: flags.many('evidence-ref'),
+      verifiedBy: flags.one('verified-by'),
+    }));
+  } else if (command === 'record-review') {
+    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'review-ref', 'independence', 'adjudication',
+      'recorded-by', 'reviewer-session-id', 'reviewer-model', 'reviewer-host',
+      'executor-session-id', 'executor-model', 'executor-host']));
+    emit(recordReview(repo, flags.one('task-id'), {
+      attempt: Number(flags.one('attempt')),
+      reviewRef: flags.one('review-ref'),
+      independence: flags.one('independence'),
+      adjudication: flags.one('adjudication'),
+      recordedBy: flags.one('recorded-by'),
+      reviewer: { sessionId: flags.one('reviewer-session-id'), model: flags.one('reviewer-model'), hostId: flags.one('reviewer-host') },
+      executor: { sessionId: flags.one('executor-session-id'), model: flags.one('executor-model'), hostId: flags.one('executor-host') },
+    }));
+  } else if (command === 'suspend') {
+    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'wait-on', 'wait-ref']));
+    const leaseId = liveLease(repo);
+    emit(suspendTask(repo, flags.one('task-id'), {
+      attempt: Number(flags.one('attempt')),
+      waitOn: flags.one('wait-on'),
+      waitRef: flags.one('wait-ref'),
+      leaseId,
+    }));
+  } else if (command === 'resume') {
+    const flags = parseArgs(rest, new Set(['task-id', 'attempt']));
+    const leaseId = liveLease(repo);
+    emit(resumeTask(repo, flags.one('task-id'), {
+      attempt: Number(flags.one('attempt')),
+      leaseId,
+    }));
+  } else if (command === 'escalate') {
+    const flags = parseArgs(rest, new Set(['task-id', 'reason', 'escalated-by']));
+    emit(escalateTask(repo, flags.one('task-id'), {
+      reason: flags.one('reason'),
+      escalatedBy: flags.one('escalated-by'),
     }));
   } else if (command === 'verify') {
     const flags = parseArgs(rest, new Set(['task-id', 'expected-tree']));
