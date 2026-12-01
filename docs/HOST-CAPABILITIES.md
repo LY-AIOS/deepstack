@@ -22,7 +22,12 @@ DeepStack 的内部步骤不能凭宿主名称或配置文件猜测能力。每�
 1. `arena` 需要 `parallel-agents`、`isolated-workspace` 和独立评审证据；缺一项就顺序降级。
 2. `swarm` 需要 `parallel-agents` 和 `isolated-workspace`（与 `hosts.json` 的 `skillGates` 一致）；缺失时按依赖顺序执行，不得把"明确的文件边界"当成隔离工作区的替代。
 
-判定是确定性的，不需要模型判断：`node scripts/host-acceptance.mjs skill-gate <hostId>` 直接读 `evals/hosts.json` 的 `skillGates` 与该宿主 `confirmed` 能力，输出 `parallelAllowed`。`DECLINE`（缺任一能力）是**正确结论而非错误**：此时按顺序执行，并在输出中声明降级。`skillGates` 缺失、引用未登记的能力或宿主不存在时判定 FAIL——不会因为"没配"就默认放行并行。
+判定是确定性的，不需要模型判断：`node scripts/host-acceptance.mjs skill-gate <hostId>` 直接读 `evals/hosts.json` 的 `skillGates` 与该宿主 `confirmed` 能力，输出 `decision`（`ALLOW`/`DECLINE`）、`parallelAllowed`、`admission` 与逐 gate 的 `reason`。
+
+- **FAIL**：宿主 id 不在注册表，或 `skillGates` 缺失/畸形（宿主不存在、门没有声明）。
+- **DECLINE**：gate 为空或非数组、引用未登记的能力、能力未 confirmed（或同时被列为 unknown）、`admission` 不可信（白名单仅 `experimental`/`verified`）——**任何不确定输入都判 DECLINE**，绝不因"没配"就放行并行。
+
+`DECLINE` 是**正确结论而非错误**：此时按顺序执行，并在输出中声明降级。
 3. `interrogate` 需要独立上下文或独立模型证据；不可用时使用单模型多视角，并标记降级。
 4. `quality-gate` 只在 `quality-gate` 已确认且项目入口实际存在时运行；否则标记 `NOT_CONFIGURED`。
 5. 任何只读承诺都需要 `readonly-execution` 证据；仅有宿主名称、模式名称或配置文件不能算确认。
