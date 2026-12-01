@@ -360,6 +360,14 @@ test('skill-gate adjudicates deterministically: full pair allows, partial declin
   assert.equal(unknown.status, 'FAIL');
   assert.equal(unknown.reason, 'unknown-host');
   assert.equal(adjudicateSkillGates({ capabilities: [], hosts: [] }, 'x').reason, 'skill-gates-missing');
+  // An inconsistent registry (the same capability confirmed AND unknown) must fail closed.
+  const inconsistent = adjudicateSkillGates({
+    ...registry,
+    hosts: [{ id: 'split', acceptance: { admission: 'unverified' },
+      confirmed: ['parallel-agents', 'isolated-workspace'], unknown: ['parallel-agents'] }],
+  }, 'split');
+  assert.equal(inconsistent.parallelAllowed, false, 'confirmed+unknown must not open the parallel door');
+  assert.deepEqual(inconsistent.gates[0].missing, ['parallel-agents']);
   // An unknown capability inside a gate must surface, not silently allow.
   const broken = adjudicateSkillGates({ ...registry,
     skillGates: { arena: ['parallel-agents', 'nonexistent-capability'] } }, 'full');

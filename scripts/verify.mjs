@@ -128,8 +128,16 @@ function runHostsNegativeChecks() {
       if (observation.ciAsserts) fail(`hosts:${host.id}:manual-ci`, "manual observation cannot set ciAsserts");
     }
     const confirmed = new Set(host.confirmed || []);
+    const unknown = new Set(host.unknown || []);
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       fail(`hosts:${host.id}:arena-gate`, "parallel-agents confirmed without isolated-workspace");
+    }
+    // A capability cannot be confirmed and unknown at the same time: the parallel gate reads both
+    // sets, and an inconsistent registry would otherwise fail open.
+    for (const capability of confirmed) {
+      if (unknown.has(capability)) {
+        fail(`hosts:${host.id}:capability-conflict`, `${capability} is both confirmed and unknown`);
+      }
     }
   }
   // skillGates must be declared (docs reference them), well-formed, and gate the parallel pair.
