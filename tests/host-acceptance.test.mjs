@@ -197,9 +197,17 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   const piWeb = hosts.hosts.find((h) => h.id === 'pi-web');
   assert.ok(piAgent, 'pi-agent host entry must exist');
   assert.ok(piWeb, 'pi-web host entry must exist separately from pi-agent');
-  assert.deepEqual(piWeb.confirmed, []);
+  // v0.3.8: OPS-05-R1 external-environment observations are backfilled with CONSERVATIVE
+  // confirmations only; the parallel pair stays unknown so sequential degradation (skill-gate
+  // DECLINE) remains the safe default for pi-web.
+  assert.deepEqual(piWeb.confirmed, ['readonly-execution', 'external-cli', 'quality-gate', 'session-recovery', 'hooks']);
   assert.equal(piWeb.evidenceBoundary.verifiedAtCurrentVersion, false);
-  assert.equal(piWeb.evidenceBoundary.status, 'UNVERIFIED');
+  assert.equal(piWeb.evidenceBoundary.status, 'HISTORICAL_ONLY');
+  assert.equal(piWeb.evidenceBoundary.latestObservationVersion, '0.3.7');
+  const r1 = piWeb.manualObservations.find((obs) => obs.id === 'piweb-ops05r1-20261201');
+  assert.ok(r1, 'OPS-05-R1 observation must be recorded');
+  assert.equal(r1.ciAsserts, false);
+  assert.ok(!r1.capabilities.includes('parallel-agents'), 'parallel pair must not be confirmed from external observations');
 
   for (const host of hosts.hosts) {
     assert.ok(host.evidenceBoundary, `${host.id} missing evidenceBoundary`);
@@ -328,4 +336,96 @@ test('a case that opts out of the preflight is not failed by the snapshot guard'
   const required = adjudicateCase({ id: 'requires-preflight', expectedRoute: 'investigation' }, parsed, { modelPolicySnapshot: null, requirePreflight: true });
   assert.equal(required.status, 'FAIL');
   assert.deepEqual(required.reasons, ['preflight-snapshot-invalid']);
+});
+
+test('skill-gate adjudicates deterministically: full pair allows, partial declines, unknown fails', async () => {
+  const { pathToFileURL } = await import('node:url');
+  const { adjudicateSkillGates } = await import(pathToFileURL(path.join(root, 'lib', 'host-gates.mjs')).href);
+  const registry = {
+    capabilities: ['parallel-agents', 'isolated-workspace', 'readonly-execution'],
+    skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
+    hosts: [
+      { id: 'full', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'] },
+      { id: 'partial', acceptance: { admission: 'unverified' }, confirmed: ['parallel-agents'] },
+    ],
+  };
+  const allowed = adjudicateSkillGates(registry, 'full');
+  assert.equal(allowed.status, 'PASS');
+  assert.equal(allowed.parallelAllowed, true);
+  const declined = adjudicateSkillGates(registry, 'partial');
+  assert.equal(declined.status, 'PASS', 'a correct DECLINE is a passing adjudication');
+  assert.equal(declined.parallelAllowed, false);
+  assert.deepEqual(declined.gates[0].missing, ['isolated-workspace']);
+  const unknown = adjudicateSkillGates(registry, 'ghost');
+  assert.equal(unknown.status, 'FAIL');
+  assert.equal(unknown.reason, 'unknown-host');
+  assert.equal(adjudicateSkillGates({ capabilities: [], hosts: [] }, 'x').reason, 'skill-gates-missing');
+  // An inconsistent registry (the same capability confirmed AND unknown) must fail closed.
+  const inconsistent = adjudicateSkillGates({
+    ...registry,
+    hosts: [{ id: 'split', acceptance: { admission: 'unverified' },
+      confirmed: ['parallel-agents', 'isolated-workspace'], unknown: ['parallel-agents'] }],
+  }, 'split');
+  assert.equal(inconsistent.parallelAllowed, false, 'confirmed+unknown must not open the parallel door');
+  assert.deepEqual(inconsistent.gates[0].missing, ['parallel-agents']);
+  // An EMPTY gate list must not read as "nothing is required" — it would open the parallel door.
+  const empty = adjudicateSkillGates({ ...registry,
+    skillGates: { arena: [], swarm: [] } }, 'full');
+  assert.equal(empty.parallelAllowed, false, 'an empty gate must fail closed');
+  assert.equal(empty.gates[0].reason, 'malformed-gate');
+  // A malformed gate (not an array) must degrade, not throw.
+  const malformed = adjudicateSkillGates({ ...registry,
+    skillGates: { arena: 'parallel-agents' } }, 'full');
+  assert.equal(malformed.parallelAllowed, false);
+  assert.equal(malformed.gates[0].reason, 'malformed-gate');
+  // Admission is the second gate: an unverified or fixture host never runs parallel skills, even
+  // when its capability list says the pair is confirmed.
+  for (const admission of ['unverified', 'fixture']) {
+    const untrusted = adjudicateSkillGates({ ...registry,
+      hosts: [{ id: 'adm', acceptance: { admission }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+    assert.equal(untrusted.parallelAllowed, false, `admission ${admission} must not allow parallel`);
+    assert.equal(untrusted.admissionTrusted, false);
+    assert.equal(untrusted.decision, 'DECLINE');
+  }
+  const trusted = adjudicateSkillGates({ ...registry,
+    hosts: [{ id: 'adm', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+  assert.equal(trusted.parallelAllowed, true);
+  assert.equal(trusted.decision, 'ALLOW');
+  // Fail closed by default: only explicitly trusted admission values may open the door. A typo,
+  // stray whitespace or an unknown future value is NOT trusted (a blacklist would trust it).
+  for (const admission of ['unverifed', 'un-verified', '', 'bogus-admission', 'EXPERIMENTAL', 'Experimental']) {
+    const drifted = adjudicateSkillGates({ ...registry,
+      hosts: [{ id: 'adm', acceptance: { admission }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+    assert.equal(drifted.parallelAllowed, false, `admission "${admission}" must not be trusted`);
+    assert.equal(drifted.admissionTrusted, false);
+  }
+  // Surrounding whitespace is a formatting difference, not a different admission: gate and
+  // check-plugin must agree on it (both trim, both case-sensitive).
+  const spaced = adjudicateSkillGates({ ...registry,
+    hosts: [{ id: 'adm', acceptance: { admission: ' experimental ' }, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+  assert.equal(spaced.parallelAllowed, true, 'trimmed trusted admission stays trusted');
+  assert.equal(spaced.admission, 'experimental');
+  // A missing admission is untrusted as well.
+  const noAdmission = adjudicateSkillGates({ ...registry,
+    hosts: [{ id: 'adm', acceptance: {}, confirmed: ['parallel-agents', 'isolated-workspace'] }] }, 'adm');
+  assert.equal(noAdmission.parallelAllowed, false);
+  // An unknown capability inside a gate must surface, not silently allow.
+  const broken = adjudicateSkillGates({ ...registry,
+    skillGates: { arena: ['parallel-agents', 'nonexistent-capability'] } }, 'full');
+  assert.equal(broken.gates[0].allowed, false);
+  assert.deepEqual(broken.gates[0].unknownCapabilities, ['nonexistent-capability']);
+});
+
+test('skill-gate CLI: real registry declines pi-web parallel mode; unknown host exits non-zero', () => {
+  const declined = runCli(['skill-gate', 'pi-web', '--compact']);
+  assert.equal(declined.status, 0, 'a DECLINE is a correct adjudication and exits 0');
+  const body = JSON.parse(declined.stdout);
+  assert.equal(body.parallelAllowed, false);
+  assert.equal(body.decision, 'DECLINE', 'the decision vocabulary the router reads must be present');
+  assert.ok(body.gates.every((gate) => gate.allowed === false));
+  assert.ok(body.nextAction, 'a decline must say what to do instead');
+  const bad = runCli(['skill-gate', 'no-such-host', '--compact']);
+  assert.notEqual(bad.status, 0);
+  assert.equal(JSON.parse(bad.stdout).status, 'FAIL');
+  assert.equal(JSON.parse(bad.stdout).decision, 'DECLINE');
 });
