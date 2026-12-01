@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -374,4 +375,47 @@ test('six processes churning acquire/verify/release never share the lease', asyn
   assert.ok(samples > 10, 'observer must actually sample during the churn');
   assert.equal(maxMembers, 1, 'two live lease members were observed at once');
   assert.deepEqual(inspectWriter(repo), { status: 'UNLOCKED', held: false });
+});
+test('token at rest: the lock member holds only a SHA-256 digest, never the raw token', (t) => {
+  const { repo, dir } = fixture(t);
+  const lease = acquireWriter(repo, 'digest-agent');
+  assert.equal(lease.status, 'PASS');
+  const [name] = members(dir);
+  const body = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+  // The raw token exists only in the acquire result; a disk read must not yield a usable credential.
+  assert.equal('token' in body, false);
+  assert.equal(body.schema, 3);
+  assert.match(body.tokenHash, /^[0-9a-f]{64}$/);
+  assert.equal(body.tokenHash, crypto.createHash('sha256').update(lease.token).digest('hex'));
+});
+test('a disk-only reader cannot impersonate the writer: the digest is not a credential', (t) => {
+  const { repo, dir } = fixture(t);
+  const lease = acquireWriter(repo, 'honest-agent');
+  const [name] = members(dir);
+  const diskBody = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+  // Everything an independent same-UID session can obtain is on disk; none of it verifies,
+  // while the real token (environment only) does.
+  assert.equal(verifyWriter(repo, diskBody.tokenHash).status, 'FAIL');
+  assert.equal(verifyWriter(repo, diskBody.id).status, 'FAIL');
+  assert.equal(verifyWriter(repo, JSON.stringify(diskBody)).status, 'FAIL');
+  assert.equal(releaseWriter(repo, diskBody.tokenHash).status, 'FAIL');
+  assert.equal(verifyWriter(repo, lease.token).status, 'PASS');
+  assert.equal(releaseWriter(repo, lease.token).status, 'PASS');
+});
+test('a v0.3.7 plaintext member (schema 2) is fail-closed and recoverable through break', (t) => {
+  const { repo, dir } = fixture(t);
+  const legacyId = '1b3f9c2a-4d5e-6f70-8a9b-0c1d2e3f4a5b';
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(dir, `${legacyId}.json`), JSON.stringify({
+    schema: 2, id: legacyId, owner: 'v037-agent', token: 'legacy-plaintext-secret', pid: 1, ppid: 1,
+    cwd: repo, acquiredAt: new Date().toISOString(), scope: 'local-git-common-dir',
+  }));
+  const status = inspectWriter(repo);
+  assert.equal(status.status, 'CORRUPT');
+  assert.equal(status.id, 'unknown');
+  assert.equal(acquireWriter(repo, 'bystander').status, 'BLOCKED');
+  // The plaintext of a foreign-format lease is not honored as a credential.
+  assert.equal(verifyWriter(repo, 'legacy-plaintext-secret').status, 'FAIL');
+  assert.equal(recover(repo).broken, true);
+  assert.equal(acquireWriter(repo, 'next-agent').status, 'PASS');
 });
