@@ -33,7 +33,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -174,7 +174,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -268,9 +268,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.9",
+        "latestObservationVersion": "0.3.10",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -375,11 +375,27 @@
           "pluginVersion": "0.3.9",
           "hostVersion": "1.7.0",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "summary": "v0.3.9-RC 真实接力验收：四个独立 Pi 会话完成 create→claim→handoff→redispatch(attempt 2)→complete→record-verified→record-review 全链；自审冒充探针 independence-unsupported 被拒、旧回执 writer-lease-not-held 被拒；回执与审查证据绑定候选树 9b6a060f；信封状态全程存于 Git 目录（无任务数据库）。属协议/租约机制的部分当前版本验证，未重新探测路由与模型策略，能力币种保持保守。",
           "capabilities": []
+        },
+        {
+          "recordedAt": "2026-12-02",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "id": "piagent-ds0310-relay-20261202",
+          "pluginVersion": "0.3.10",
+          "hostVersion": "1.7.0 (local gateway, strata-a quantized model)",
+          "summary": "Candidate-tree real-host run: a pure-bash external coordinator auto-launched three pi headless sessions (`pi -p --session-id`) that completed dispatch -> claim -> handoff -> redispatch -> complete -> record-verified -> record-review to REVIEWED on an isolated /tmp repo using the candidate scripts; a separate compliant T1 probe read the candidate SKILL.md, emitted the verbatim five-field block and left the workspace clean (3/6 samples followed the contract on this small local model; non-compliant samples answered the task without the block). Honest limits: model-policy script preflight was not exercised in the no-bash probe set; parallel pair remains unknown.",
+          "capabilities": [
+            "skill-loading",
+            "readonly-execution",
+            "external-cli"
+          ]
         }
       ]
     },
@@ -391,7 +407,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -450,9 +466,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.9",
+        "latestObservationVersion": "0.3.10",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -495,11 +511,29 @@
           "pluginVersion": "0.3.9",
           "hostVersion": "0.20.0 (AIOS aios-dev-01, pi-web.service port 30141)",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "summary": "Real Pi-Web session on AIOS aios-dev-01: the host's bash tool executed the v0.3.9 task-envelope.mjs show CLI in an isolated /tmp git repo and returned the PASS JSON; a two-turn canary recall in the same session succeeded; the envelope digest and git worktree were unchanged. Necessary host-surface evidence only: skill-loading, routing, quality-gate, hooks, parallel agents and write-path were NOT re-verified at 0.3.9; confirmed capabilities remain historical except external-cli and session-recovery.",
           "capabilities": [
+            "external-cli",
+            "session-recovery"
+          ]
+        },
+        {
+          "recordedAt": "2026-12-02",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "id": "piweb-ds0310-accept-20261202",
+          "pluginVersion": "0.3.10",
+          "hostVersion": "0.15.0 (web) on pi engine 1.5.0, macOS 27 arm64, local gateway model",
+          "summary": "First Pi Web acceptance against the candidate over browser-driven real sessions (UI automation, ground truth read back from disk/envelope): P1 read the candidate SKILL.md, produced the verbatim five-field block and ran scripts/model-policy.mjs --compact plus git via the host bash tool with the workspace clean before/after; P2 (separate session) read back project facts from source of truth only; a three-session relay (executors A/B, reviewer C, distinct session ids recorded in ~/.pi/agent/sessions) drove task-envelope create->claim->handoff->redispatch->claim->complete->record-verified->record-review to REVIEWED with evidence bound to the candidate tree. Honest limits: single-entry NOT claimed (the installed global skill copy is stale pending user authorization); parallel-agents/isolated-workspace remain unknown (subagent panel exists but no observed parallel workers); hooks not installed; quality-gate NOT_CONFIGURED in the scratch project.",
+          "capabilities": [
+            "skill-loading",
+            "model-policy",
+            "readonly-execution",
             "external-cli",
             "session-recovery"
           ]
@@ -514,7 +548,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
@@ -562,7 +596,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.9",
+        "currentPluginVersion": "0.3.10",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"

@@ -8,7 +8,7 @@
     {
       "name": "deepstack",
       "source": "./",
-      "version": "0.3.9",
+      "version": "0.3.10",
       "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
       "category": "developer-tools"
     }

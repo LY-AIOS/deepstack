@@ -2,6 +2,22 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.10] — 2026-12-02
+
+### Added
+
+- 逐项当前证据门（DS-0310-B）：`skill-gate` 并行准入不再只看宿主整体 `evidenceBoundary` 印章——每个必需能力必须由 `scope=current`、`outcome=PASS`、`pluginVersion` 等于 `evidenceBoundary.currentPluginVersion` 且 `capabilities` 点名该能力的观察记录背书；历史/失败/版本漂移/未点名的确认一律 DECLINE（新增 reason `capabilities-not-current` 与逐 gate `stale` 字段）。`check-plugin` 镜像同一逐项规则为 CI 不变量，并封闭观察 `outcome` 词表为 `PASS|PARTIAL|BLOCKED`。v0.3.9 基线上以 B01/B02/B03/B05/B06/B07 反例复现，修复后 10 例全过；独立反方审查复现的"缺失锚点通配"退化（P2-1）同步修复并加反例。
+- 真实宿主验收证据（DS-0310-E/F）：Pi Web `0.15.0`（pi 引擎 `1.5.0`）首次获得候选版本实机观察 `piweb-ds0310-accept-20261202`（技能加载、模型策略脚本预检、只读承诺、外部 CLI、独立会话读回，三独立会话接力至 REVIEWED），`evidenceBoundary` 升为 `PARTIAL_CURRENT`；`piagent-ds0310-relay-20261202` 记录纯 bash 外部协调者经 `pi -p --session-id` 自动拉起三个 headless 会话完成全链接力（F-RELAY-PASS）。单入口能力因 `~/.pi` 全局技能副本陈旧暂未声明。
+
+### Changed
+
+- 文档表述：`evidenceBoundary` 的"证据币种"改为"证据时效性"（README 中英与 docs），并同步逐项证据规则；README 测试命令复核为 `node --test tests/*.test.mjs`（无多余反斜杠，NOT_A_BUG）。
+
+### Verified
+
+- Task Envelope C01–C07 与 Writer v0.3.7↔v0.3.10 互操作经反例审计确认按契约成立（挂起不轮询且每 attempt 单槽、等待不消耗返工预算、授权过期只门控入场、terminal 竞态折叠容忍、旧客户端对 schema-3 读 CORRUPT 且 break 一步删除为文档化协作式危害），新增针对性边界测试，无产品状态机改动。
+- T1 小样本成本对照（pi CLI、本地量化模型、n=3–6、含缓存 token 记录）：v0.3.8 p50 112s / v0.3.9 p50 44s / 候选 p50 38–66s（合规运行口径），原生 p50 14s；候选与 v0.3.9 的提示词字节面完全一致（本轮修复不触碰 SKILL 预算），残余治理成本的主导项是小模型的路由回合与探索而非确定性门禁；`路由器状态` 契约合规率在该本地模型上约 50–67%，30% 耗时目标仍未达成，如实记录。
+
 ## [0.3.9] — 2026-12-01
 
 ### Added
