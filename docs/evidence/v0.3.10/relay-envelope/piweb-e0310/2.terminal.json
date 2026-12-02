@@ -1,0 +1,1 @@
+{"schema":1,"attempt":2,"class":"terminal","at":"2026-12-02T03:18:48.340Z","terminal":"executed","candidateHeadSha":"78d6a5273413c3062d5c21dabf0f2934641d3efc","candidateTreeSha":"2e76152240ec68ab33af7ecc807e510a95670d44","evidenceRefs":["ci:scratch@2e76152240ec68ab33af7ecc807e510a95670d44"],"resultStatus":"completed","nextStep":null,"stopReason":null}
