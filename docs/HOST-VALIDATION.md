@@ -11,7 +11,7 @@
 1. 这是**部分当前版本验证**（`PARTIAL_CURRENT`）：验证对象是 Writer 租约与任务信封协议机制，**未重新探测路由、模型策略与只读执行**；`pi-agent` 的 confirmed 能力仍来自历史观测，并行对保持 unknown，`skill-gate` 维持 DECLINE 顺序降级。
 2. 协调方式为**人工手动协调**（人类协调者驱动四个独立会话），不构成宿主原生自动派发已实现的声明。
 3. Reviewer/Verifier 身份为调用方声明（`identityTrust: caller-declared`），协议已如实标注，不是宿主认证身份。
-4. 其余 6 个宿主在本轮**未做当前版本实机验收**，`evidenceBoundary` 保持 `HISTORICAL_ONLY`；历史证据在本版起被币种门强制：`skill-gate` 对 `verifiedAtCurrentVersion=false` 的宿主不再放行并行，即使能力列表声称 confirmed。
+4. 其余 6 个宿主在本轮**未做当前版本实机验收**，`evidenceBoundary` 保持 `HISTORICAL_ONLY`；历史证据在本版起被证据时效门强制：`skill-gate` 对 `verifiedAtCurrentVersion=false` 的宿主不再放行并行，即使能力列表声称 confirmed。
 5. A/B/C 离线对照评测（Pi，同模型同任务，3 类任务 × 3 组 × 3 次）：C 组（v0.3.9）相对 B 组（v0.3.8）p50 耗时 T1 -6.9% / T2 -6.3%（**未达 30% 目标**），token T1 -43%；T3 高风险任务 C 组 3/3 标注风险且 token -74%，为唯一全过组。真实样本量与判据记录于评测产物，属小样本（n=3）指示性结果，不作为通用结论。
 
 ## `v0.3.8` 发布边界（2026-12-01）

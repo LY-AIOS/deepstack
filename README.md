@@ -85,7 +85,7 @@ https://github.com/pwl1987/deepstack.git
 
 宿主能力的单一事实源是 [evals/hosts.json](evals/hosts.json)（探测协议见 [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md)）。要点：
 
-- **历史证据不自动等于当前版本通过**：每个宿主的 `evidenceBoundary` 声明证据币种；并行准入要求 `verifiedAtCurrentVersion=true`。
+- **历史证据不自动等于当前版本通过**：每个宿主的 `evidenceBoundary` 声明证据时效性；并行准入要求 `verifiedAtCurrentVersion=true`，且每个必需能力各有当前版本 PASS 证据（DS-0310-B）。
 - 未经确认的能力一律顺序降级——`skill-gate` 返回 `DECLINE` 是正确结论而非错误。
 - 各版本实机验证范围、阻塞与限制见 [docs/HOST-VALIDATION.md](docs/HOST-VALIDATION.md)；本仓库只对其中记录的宿主做过实机验收，未列出的宿主不得宣称已支持。
 

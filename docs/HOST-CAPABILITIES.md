@@ -27,7 +27,7 @@ DeepStack 的内部步骤不能凭宿主名称或配置文件猜测能力。每�
 该门只管**并行执行**，与顺序独立审查无关：`DECLINE` 时 `arena`/`swarm` 顺序执行（并声明降级），而 `interrogate` 与信封的 `record-review` 仍可在**独立会话**中顺序进行——缺少并行能力不是缺少审查能力。
 
 - **FAIL**：宿主 id 不在注册表，或 `skillGates` 缺失/畸形（宿主不存在、门没有声明）。
-- **DECLINE**：gate 为空或非数组、引用未登记的能力、能力未 confirmed（或同时被列为 unknown）、`admission` 不可信（白名单仅 `experimental`/`verified`）、宿主整体证据不 current（`evidenceBoundary` 缺失或畸形、`verifiedAtCurrentVersion=false`、status 不在 `VERIFIED_CURRENT`/`PARTIAL_CURRENT`——历史版本确认不自动放行）、**或任一必需能力缺少逐项当前证据**（DS-0310-B：必须存在 `scope=current`、`outcome=PASS`、`pluginVersion` 等于 `evidenceBoundary.currentPluginVersion` 且 `capabilities` 点名该能力的观察记录；宿主整体 PARTIAL_CURRENT 印章不能为历史/失败/版本漂移的能力确认背书）——**任何不确定输入都判 DECLINE**，绝不因"没配"就放行并行。`check-plugin` 把同一逐项币种规则镜像为 CI 不变量：不带当前版本 PASS 观察就 confirm 并行门能力直接报错，观察 `outcome` 词表封闭为 `PASS|PARTIAL|BLOCKED`。
+- **DECLINE**：gate 为空或非数组、引用未登记的能力、能力未 confirmed（或同时被列为 unknown）、`admission` 不可信（白名单仅 `experimental`/`verified`）、宿主整体证据不 current（`evidenceBoundary` 缺失或畸形、`verifiedAtCurrentVersion=false`、status 不在 `VERIFIED_CURRENT`/`PARTIAL_CURRENT`——历史版本确认不自动放行）、**或任一必需能力缺少逐项当前证据**（DS-0310-B：必须存在 `scope=current`、`outcome=PASS`、`pluginVersion` 等于 `evidenceBoundary.currentPluginVersion` 且 `capabilities` 点名该能力的观察记录；宿主整体 PARTIAL_CURRENT 印章不能为历史/失败/版本漂移的能力确认背书）——**任何不确定输入都判 DECLINE**，绝不因"没配"就放行并行。`check-plugin` 把同一逐项时效规则镜像为 CI 不变量：不带当前版本 PASS 观察就 confirm 并行门能力直接报错，观察 `outcome` 词表封闭为 `PASS|PARTIAL|BLOCKED`。
 
 `DECLINE` 是**正确结论而非错误**：此时按顺序执行，并在输出中声明降级。
 3. `interrogate` 的独立审查要求**独立上下文**（不同会话），不是"不同模型"：模型不同只是同名上下文换了模型，按 ORCHESTRATION 的「多模型 ≠ 独立审查」不构成独立。宿主无独立上下文时，三个 persona 可**顺序**在同一会话内执行并标注降级（`SAME_MODEL_REVIEW`）——这类审查永远不满足"需要独立 Reviewer"的验收要求。

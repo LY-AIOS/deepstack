@@ -61,7 +61,7 @@ The model starts its final answer with a verbatim five-field route, then execute
 
 [evals/hosts.json](evals/hosts.json) is the single source of truth for host capabilities (probe protocol: [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md)).
 
-- Historical evidence never equals current-version verification: each host's `evidenceBoundary` states its currency, and parallel admission requires `verifiedAtCurrentVersion=true`.
+- Historical evidence never equals current-version verification: each host's `evidenceBoundary` states its evidence freshness, parallel admission requires `verifiedAtCurrentVersion=true`, and every required parallel capability needs its own current-version PASS observation (DS-0310-B).
 - Unconfirmed capabilities always degrade to sequential execution — `DECLINE` from the skill gate is a correct outcome, not an error.
 - Per-version live validation records and limits: [docs/HOST-VALIDATION.md](docs/HOST-VALIDATION.md) (Chinese). Only hosts recorded there have been live-verified; do not claim support for anything else.
 
