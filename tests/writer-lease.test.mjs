@@ -485,3 +485,40 @@ test('after a v0.3.7 release empties the directory, the current schema takes ove
   assert.equal(verifyWriter(repo, lease.token).status, 'PASS');
   assert.equal(releaseWriter(repo, lease.token).released, true);
 });
+
+test('DS-0310-D: the real v0.3.7 client never steals a healthy schema-3 lease and its break deletes it (documented upgrade hazard)', async (t) => {
+  // The old binary is not simulated: this imports the frozen v0.3.7 library itself.
+  const old = await import(pathToFileURL(path.join(ROOT, 'fixtures', 'writer-lease-v0.3.7.mjs')).href);
+  const { repo, dir } = fixture(t);
+
+  // A v0.3.7-style release empties the directory, then the current client takes over cleanly.
+  const legacy = old.acquireWriter(repo, 'v037-agent');
+  assert.equal(legacy.status, 'PASS');
+  assert.match(fs.readFileSync(path.join(dir, `${legacy.id}.json`), 'utf8'), /"token"/, 'v0.3.7 wrote the plaintext token member');
+  assert.equal(old.releaseWriter(repo, legacy.token).status, 'PASS');
+  const current = acquireWriter(repo, 'v0310-agent');
+  assert.equal(current.status, 'PASS', 'the current schema takes over after a clean v0.3.7 release');
+
+  // While the current client holds the lease, the old client sees CORRUPT (never UNLOCKED),
+  // cannot verify or release, and cannot steal.
+  assert.equal(old.inspectWriter(repo).status, 'CORRUPT', 'the old reader must fail closed on a schema-3 member, not read it as free');
+  assert.equal(old.verifyWriter(repo, current.token).status, 'FAIL', 'the old client cannot act as the new writer');
+  assert.equal(old.releaseWriter(repo, current.token).status, 'FAIL', 'the old client cannot release the new lease');
+  const steal = old.acquireWriter(repo, 'v037-late');
+  assert.equal(steal.status, 'BLOCKED', 'the old client must not steal the held directory');
+  assert.equal(verifyWriter(repo, current.token).status, 'PASS', 'the failed old acquire left the healthy lease untouched');
+
+  // The one documented hazard: the old break treats the healthy schema-3 lease as corruption
+  // and removes it in a single step — hence the upgrade precondition "no active writer,
+  // all collaborators upgraded", not a code guarantee.
+  const broken = old.breakWriter(repo, { force: true, reason: 'old client broke the new lease', expectId: 'unknown' });
+  assert.equal(broken.status, 'PASS');
+  assert.equal(inspectWriter(repo).status, 'UNLOCKED', 'the old break deleted the healthy lease: cooperative hazard, not fail-open');
+
+  // Rollback direction: a schema-3 member present when the old client acquires reads as corruption.
+  const again = acquireWriter(repo, 'rollback-check');
+  assert.equal(again.status, 'PASS');
+  const oldState = old.inspectWriter(repo);
+  assert.equal(oldState.status, 'CORRUPT', 'after rollback the old client sees the leftover lease honestly: corrupt, never free-without-a-break');
+  assert.equal(releaseWriter(repo, again.token).status, 'PASS');
+});
