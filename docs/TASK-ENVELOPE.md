@@ -72,7 +72,7 @@ stateDiagram-v2
 - **全局返工预算**：除了按根因分桶，还有一个与标签无关的总预算——交替使用两个根因名（或给根因编号）不能把预算翻倍。三道闸按信息量排序：**同根因 → 无进展 → 全局预算**。
 - **安全停止**：`escalate` 可从任何活状态（含 suspended/reviewed/未领取）触发；升级后 redispatch 拒绝（`task-escalated`），结构上再派发会被 verify 判 `redispatch-after-escalation`。若工作必须继续，由人工以新 taskId 重建——不存在静默解锁。
 - **返工路径**：独立审查给出 `rework-required` 裁决时，下一次 redispatch 被允许（否则该裁决是死路）；未要求返工的 `verified`/`reviewed` 信封仍然拒绝再派发。
-- **挂起语义**：`suspend`（ci/approval/human + waitRef）后状态 suspended，不轮询；租约不自动续期；`resume` 恢复领取态。等待期 complete 被 `illegal-transition` 拒绝。
+- **挂起语义**：`suspend`（ci/approval/human + waitRef）后状态 suspended，不轮询；租约不自动续期；`resume` 恢复领取态。等待期 complete 被 `illegal-transition` 拒绝。每个 attempt 只有一个挂起槽（`<N>.suspended`）：不同载荷的再次挂起被 `suspend-conflict` 拒绝，同载荷是幂等重放（resume 后视图仍 claimed，不会“再挂起”）；多次业务等待若要继续，须以 handoff→redispatch 走新 attempt（计入全局返工预算）。resume 只恢复协议状态，等待条件本身（CI 真绿、审批完成）由调用方经 waitRef 在外部核实——协议不轮询。授权过期只门控入场（claim/redispatch 的 `authorization-expired`）；attempt 中途过期不搁置回执（执行凭据是活动租约），但过期授权会被 redispatch 继承并在下一次 claim 处强制重新授权。terminal 之后到达的 suspend 被拒；竞态丢失而多出的 suspended 事件被折叠容忍（terminal 恒胜出，verify 不 FAIL）。
 
 ## 租约绑定
 

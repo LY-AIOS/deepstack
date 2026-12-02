@@ -1147,3 +1147,72 @@ test('handoff: the long-wait relay — A hands off and releases, B redispatches 
   // A suspend/resume cycle never consumed an attempt: only the explicit redispatch moved to 2.
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.attempt, 2);
 });
+
+
+test('DS-0310-C: waiting slots, rework budget, authorization expiry and terminal interleaving boundaries', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, releaseWriter } = await import(LEASE_URL);
+  const env = await import(LIB_URL);
+
+  // One suspension SLOT per attempt: a second wait with a different payload must not silently
+  // replace the recorded wait; the identical payload is an honest replay (view stays claimed).
+  assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-wait', baselineHeadSha: fx.head }).status, 'PASS');
+  const l1 = acquireWriter(fx.root, 'w1');
+  assert.equal(env.claimTask(fx.root, 't-wait', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: l1.id }).status, 'PASS');
+  assert.equal(env.suspendTask(fx.root, 't-wait', { attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id }).status, 'PASS');
+  // Normal waiting must not spend the rework budget: no redispatch happened.
+  assert.equal(env.showEnvelope(fx.root, 't-wait').view.reworkCount, 0, 'suspend must not consume the rework budget');
+  assert.equal(env.resumeTask(fx.root, 't-wait', { attempt: 1, leaseId: l1.id }).status, 'PASS');
+  rejected('second-distinct-wait-in-one-attempt', { body: env.suspendTask(fx.root, 't-wait', {
+    attempt: 1, waitOn: 'approval', waitRef: 'mr-2', leaseId: l1.id }) }, 'suspend-conflict');
+  const resuspendReplay = env.suspendTask(fx.root, 't-wait', { attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id });
+  assert.equal(resuspendReplay.status, 'PASS');
+  assert.equal(resuspendReplay.replayed, true, 'the same wait payload replays against the STORED event');
+  assert.equal(env.showEnvelope(fx.root, 't-wait').view.state, 'claimed', 'a replayed suspend must not pretend to re-suspend a resumed attempt');
+  assert.equal(env.showEnvelope(fx.root, 't-wait').view.reworkCount, 0, 'resume/replay loops must not consume the rework budget either');
+
+  // C07: terminal wins structurally. A suspend arriving after the receipt is rejected; even a
+  // strayed-in suspended event (lost-race interleaving) cannot flip the folded state or fail verify.
+  const done = env.completeTask(fx.root, 't-wait', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l1.id });
+  assert.equal(done.status, 'PASS');
+  rejected('suspend-after-terminal', { body: env.suspendTask(fx.root, 't-wait', {
+    attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id }) }, 'illegal-transition', { state: 'executed' });
+  assert.equal(releaseWriter(fx.root, l1.token).status, 'PASS');
+
+  // C06: expiry gates ENTRY (claim); once claimed, the live lease governs the attempt. An
+  // authorization expiring mid-attempt neither strands the receipt nor carries into attempt 2
+  // without re-authorization.
+  assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-expiry', baselineHeadSha: fx.head,
+    authorizationExpiresAt: new Date(Date.now() + 300).toISOString() }).status, 'PASS');
+  const l2 = acquireWriter(fx.root, 'w2');
+  assert.equal(env.claimTask(fx.root, 't-expiry', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: l2.id }).status, 'PASS');
+  const busyUntil = Date.now() + 400;
+  while (Date.now() < busyUntil) { /* deterministic busy sleep so the authorization expires mid-attempt */ }
+  const midExpiry = env.completeTask(fx.root, 't-expiry', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l2.id });
+  assert.equal(midExpiry.status, 'PASS', 'an authorization that expired mid-attempt must not strand the receipt (the lease is the execution credential)');
+  assert.equal(releaseWriter(fx.root, l2.token).status, 'PASS');
+  assert.equal(env.redispatchTask(fx.root, 't-expiry', { expectedRevision: BASE, baselineHeadSha: HEAD_B, dispatchedBy: 'coordinator' }).status, 'PASS');
+  const l3 = acquireWriter(fx.root, 'w3');
+  rejected('claim-after-inherited-expiry', { body: env.claimTask(fx.root, 't-expiry', { attempt: 2, expectedRevision: BASE, owner: 'w3', leaseId: l3.id }) }, 'authorization-expired');
+  assert.equal(releaseWriter(fx.root, l3.token).status, 'PASS');
+
+  // The tolerated lost-race interleaving itself: a valid suspended event appearing under an
+  // already-executed attempt keeps verify PASS and the fold on the terminal state.
+  assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-stray', baselineHeadSha: fx.head }).status, 'PASS');
+  const l4 = acquireWriter(fx.root, 'w4');
+  assert.equal(env.claimTask(fx.root, 't-stray', { attempt: 1, expectedRevision: BASE, owner: 'w4', leaseId: l4.id }).status, 'PASS');
+  assert.equal(env.completeTask(fx.root, 't-stray', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l4.id }).status, 'PASS');
+  const strayDir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-stray');
+  fs.writeFileSync(path.join(strayDir, '1.suspended.json'), JSON.stringify(
+    { schema: 1, attempt: 1, class: 'suspended', waitOn: 'ci', waitRef: 'run-lost-race', at: new Date().toISOString() }));
+  assert.equal(env.verifyTask(fx.root, 't-stray').status, 'PASS', 'a tolerated interleaving must not fail verify');
+  assert.equal(env.showEnvelope(fx.root, 't-stray').view.state, 'executed', 'the terminal receipt wins the fold over a stray suspension');
+  rejected('resume-over-terminal-stray', { body: env.resumeTask(fx.root, 't-stray', { attempt: 1, leaseId: l4.id }) }, 'not-suspended');
+  assert.equal(releaseWriter(fx.root, l4.token).status, 'PASS');
+});
