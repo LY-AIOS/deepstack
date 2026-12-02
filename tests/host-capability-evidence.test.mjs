@@ -87,6 +87,19 @@ test('B04: both required capabilities with credible current PASS evidence allow 
   assert.equal(untrusted.decision, 'DECLINE');
 });
 
+test('B08(review CE1b): a boundary without a declared plugin version anchors nothing as current', () => {
+  const anchorless = gate({
+    id: 'h',
+    acceptance: { admission: 'experimental' },
+    confirmed: ['parallel-agents', 'isolated-workspace'],
+    unknown: ['session-recovery'],
+    // Hand-edited registry: no currentPluginVersion anywhere — undefined must not wildcard-match.
+    evidenceBoundary: { verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' },
+    manualObservations: [obs('cur-pair', 'current', 'PASS', undefined, ['parallel-agents', 'isolated-workspace'])],
+  });
+  assert.equal(anchorless.decision, 'DECLINE', 'a missing anchor is not a wildcard: no observation can be current');
+});
+
 test('B05: a current observation with empty capabilities confirms nothing', () => {
   const declined = gate(host({
     manualObservations: [

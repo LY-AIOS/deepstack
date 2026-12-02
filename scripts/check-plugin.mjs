@@ -361,11 +361,11 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     // gated capability is admitted parallel only on a scope=current PASS observation that names
     // it and targets the boundary plugin version. Historical, failed, drifted or unnamed evidence
     // must not survive a registry data edit, whatever the host-wide boundary stamp says.
+    const mirrorAnchor = boundary?.currentPluginVersion;
     for (const capability of gatedCaps) {
       if (!confirmed.has(capability)) continue;
-      const anchor = boundary?.currentPluginVersion;
-      const live = (host.manualObservations || []).some((observation) => observation.scope === "current"
-        && observation.outcome === "PASS" && observation.pluginVersion === anchor
+      const live = typeof mirrorAnchor === "string" && (host.manualObservations || []).some((observation) => observation.scope === "current"
+        && observation.outcome === "PASS" && observation.pluginVersion === mirrorAnchor
         && Array.isArray(observation.capabilities) && observation.capabilities.includes(capability));
       if (!live) {
         errors.push(`evals/hosts.json: ${host.id} confirms ${capability} (a parallel-gated capability) without a current-version PASS observation covering it`);
