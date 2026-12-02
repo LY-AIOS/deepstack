@@ -341,12 +341,15 @@ test('a case that opts out of the preflight is not failed by the snapshot guard'
 test('skill-gate adjudicates deterministically: full pair allows, partial declines, unknown fails', async () => {
   const { pathToFileURL } = await import('node:url');
   const { adjudicateSkillGates } = await import(pathToFileURL(path.join(root, 'lib', 'host-gates.mjs')).href);
+  // DS-0310-B: an ALLOW fixture now needs current-version PASS evidence naming each gated capability.
+  const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
+  const currentBoundary = { currentPluginVersion: '0.3.9', verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' };
   const registry = {
     capabilities: ['parallel-agents', 'isolated-workspace', 'readonly-execution'],
     skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
     hosts: [
       { id: 'full', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'],
-        evidenceBoundary: { verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' } },
+        evidenceBoundary: currentBoundary, manualObservations: pairObs },
       { id: 'partial', acceptance: { admission: 'unverified' }, confirmed: ['parallel-agents'] },
     ],
   };
@@ -390,7 +393,7 @@ test('skill-gate adjudicates deterministically: full pair allows, partial declin
   }
   const trusted = adjudicateSkillGates({ ...registry,
     hosts: [{ id: 'adm', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'],
-      evidenceBoundary: { verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' } }] }, 'adm');
+      evidenceBoundary: currentBoundary, manualObservations: pairObs }] }, 'adm');
   assert.equal(trusted.parallelAllowed, true);
   assert.equal(trusted.decision, 'ALLOW');
   // Fail closed by default: only explicitly trusted admission values may open the door. A typo,
@@ -405,7 +408,7 @@ test('skill-gate adjudicates deterministically: full pair allows, partial declin
   // check-plugin must agree on it (both trim, both case-sensitive).
   const spaced = adjudicateSkillGates({ ...registry,
     hosts: [{ id: 'adm', acceptance: { admission: ' experimental ' }, confirmed: ['parallel-agents', 'isolated-workspace'],
-      evidenceBoundary: { verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' } }] }, 'adm');
+      evidenceBoundary: currentBoundary, manualObservations: pairObs }] }, 'adm');
   assert.equal(spaced.parallelAllowed, true, 'trimmed trusted admission stays trusted');
   assert.equal(spaced.admission, 'experimental');
   // A missing admission is untrusted as well.
@@ -426,11 +429,13 @@ test('skill-gate requires current-version evidence: stale confirmations never op
     capabilities: ['parallel-agents', 'isolated-workspace'],
     skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
   };
-  const host = (boundary) => ({
+  const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
+  const host = (boundary, manualObservations = []) => ({
     id: 'h',
     acceptance: { admission: 'experimental' },
     confirmed: ['parallel-agents', 'isolated-workspace'],
     ...(boundary === undefined ? {} : { evidenceBoundary: boundary }),
+    ...(manualObservations.length ? { manualObservations } : {}),
   });
   // v0.3.7-era confirmations on an old plugin version must not authorize a current-version host:
   // a trusted admission and a fully confirmed pair still decline when the evidence is historical.
@@ -452,13 +457,19 @@ test('skill-gate requires current-version evidence: stale confirmations never op
     assert.equal(declined.evidenceCurrency, false);
   }
   const current = adjudicateSkillGates(
-    { ...base, hosts: [host({ verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' })] }, 'h');
+    { ...base, hosts: [host({ currentPluginVersion: '0.3.9', verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' }, pairObs)] }, 'h');
   assert.equal(current.parallelAllowed, true);
   assert.equal(current.evidenceCurrency, true);
   assert.equal(current.decision, 'ALLOW');
   const partial = adjudicateSkillGates(
-    { ...base, hosts: [host({ verifiedAtCurrentVersion: true, status: 'PARTIAL_CURRENT' })] }, 'h');
+    { ...base, hosts: [host({ currentPluginVersion: '0.3.9', verifiedAtCurrentVersion: true, status: 'PARTIAL_CURRENT' }, pairObs)] }, 'h');
   assert.equal(partial.parallelAllowed, true, 'PARTIAL_CURRENT with a true verified flag still gates on current evidence');
+  // DS-0310-B: a current host-wide stamp with NO per-capability observation is not enough —
+  // host-wide currency must never bless a confirmed pair without named current evidence.
+  const stampOnly = adjudicateSkillGates(
+    { ...base, hosts: [host({ currentPluginVersion: '0.3.9', verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' })] }, 'h');
+  assert.equal(stampOnly.parallelAllowed, false, 'a host-wide current stamp without named capability evidence must decline');
+  assert.equal(stampOnly.gates[0].reason, 'capabilities-not-current');
 });
 
 test('skill-gate CLI: real registry declines pi-web parallel mode; unknown host exits non-zero', () => {

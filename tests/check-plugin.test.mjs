@@ -76,6 +76,38 @@ test('a confirmed capability without a covering observation fails', (t) => {
   assert.equal(result.code, 1);
   assert.match(result.text, /confirms hooks-extra without an observation that covers it/);
 });
+test('a confirmed parallel-gated capability without current-version PASS evidence fails the mirror (DS-0310-B)', (t) => {
+  const dir = copyTree(t);
+  const hostsFile = path.join(dir, 'evals/hosts.json');
+  const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
+  const piAgent = hosts.hosts.find((host) => host.id === 'pi-agent');
+  // pi-agent's only current-version observation names no capability, yet its host-wide stamp is
+  // PARTIAL_CURRENT: confirming the parallel pair on top of that stamp must fail the mirror.
+  piAgent.confirmed.push('parallel-agents', 'isolated-workspace');
+  piAgent.unknown = piAgent.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
+  const stale = check(dir);
+  assert.equal(stale.code, 1);
+  assert.match(stale.text, /confirms parallel-agents \(a parallel-gated capability\) without a current-version PASS observation/);
+  assert.match(stale.text, /confirms isolated-workspace \(a parallel-gated capability\) without a current-version PASS observation/);
+  // The mirror is satisfiable, not a blanket ban: naming the pair in a current PASS observation passes.
+  const liveObs = piAgent.manualObservations.find((observation) => observation.scope === 'current'
+    && observation.outcome === 'PASS' && observation.pluginVersion === piAgent.evidenceBoundary.currentPluginVersion);
+  liveObs.capabilities = ['parallel-agents', 'isolated-workspace'];
+  fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
+  const live = check(dir);
+  assert.equal(live.code, 0, live.text);
+});
+test('an observation outcome outside the closed vocabulary fails CI', (t) => {
+  const dir = copyTree(t);
+  const hostsFile = path.join(dir, 'evals/hosts.json');
+  const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
+  hosts.hosts[0].manualObservations[0].outcome = 'LGTM';
+  fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
+  const result = check(dir);
+  assert.equal(result.code, 1);
+  assert.match(result.text, /outcome must be PASS\|PARTIAL\|BLOCKED/);
+});
 
 test('a missing manifest or a peer dependency fails the contract', (t) => {
   const dir = copyTree(t);

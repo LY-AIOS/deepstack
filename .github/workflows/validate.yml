@@ -45,7 +45,7 @@ jobs:
       - name: suites (scm, staged, gates, acceptance)
         if: always()
         timeout-minutes: 10
-        run: node --test --test-timeout=180000 tests/host-acceptance.test.mjs tests/quality-gate-mixed.test.mjs tests/scm-workflow.test.mjs tests/staged-check.test.mjs
+        run: node --test --test-timeout=180000 tests/host-acceptance.test.mjs tests/host-capability-evidence.test.mjs tests/quality-gate-mixed.test.mjs tests/scm-workflow.test.mjs tests/staged-check.test.mjs
       - name: suites (v0.3.8 concurrency and contracts)
         if: always()
         timeout-minutes: 10

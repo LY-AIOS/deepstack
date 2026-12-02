@@ -269,6 +269,9 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
   errors.push("evals/hosts.json: expected version 2, capabilities, and hosts");
 } else {
   const capabilitySet = new Set(hostRegistry.capabilities);
+  // Capabilities the runtime parallel gates (skillGates) require; mirror kept in sync with
+  // lib/host-gates.mjs per-capability currency below.
+  const gatedCaps = new Set(Object.values(hostRegistry.skillGates || {}).flatMap((v) => (Array.isArray(v) ? v : [])));
   const hostIds = new Set();
   for (const host of hostRegistry.hosts) {
     if (!host.id || hostIds.has(host.id)) errors.push("evals/hosts.json: duplicate or missing host id");
@@ -308,6 +311,11 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
         errors.push(`evals/hosts.json: ${host.id}/${observation.id} scope=current observation must target the canonical version ${canonical.version}`);
       }
       if (observation.ciAsserts) errors.push(`evals/hosts.json: ${host.id}/${observation.id} manual observation must not set ciAsserts`);
+      // The runtime per-capability gate (lib/host-gates.mjs) trusts only outcome=PASS as live
+      // evidence, so the vocabulary is closed here: an unvalidated string can never read as PASS.
+      if (!["PASS", "PARTIAL", "BLOCKED"].includes(observation.outcome)) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} outcome must be PASS|PARTIAL|BLOCKED`);
+      }
       // A confirmed capability must name the observation that actually exercised it.
       if (!Array.isArray(observation.capabilities) || observation.capabilities.some((c) => !capabilitySet.has(c))) {
         errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs a capabilities array of known capabilities`);
@@ -348,6 +356,20 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     );
     if (confirmsParallel && boundary && boundary.verifiedAtCurrentVersion !== true) {
       errors.push(`evals/hosts.json: ${host.id} confirms parallel capabilities while verifiedAtCurrentVersion=${boundary.verifiedAtCurrentVersion}`);
+    }
+    // DS-0310-B mirror of the runtime per-capability currency (lib/host-gates.mjs): a confirmed
+    // gated capability is admitted parallel only on a scope=current PASS observation that names
+    // it and targets the boundary plugin version. Historical, failed, drifted or unnamed evidence
+    // must not survive a registry data edit, whatever the host-wide boundary stamp says.
+    for (const capability of gatedCaps) {
+      if (!confirmed.has(capability)) continue;
+      const anchor = boundary?.currentPluginVersion;
+      const live = (host.manualObservations || []).some((observation) => observation.scope === "current"
+        && observation.outcome === "PASS" && observation.pluginVersion === anchor
+        && Array.isArray(observation.capabilities) && observation.capabilities.includes(capability));
+      if (!live) {
+        errors.push(`evals/hosts.json: ${host.id} confirms ${capability} (a parallel-gated capability) without a current-version PASS observation covering it`);
+      }
     }
     if (host.id === "pi-web" && confirmed.size > 0 && !(host.manualObservations || []).length) {
       errors.push("evals/hosts.json: pi-web cannot confirm capabilities without its own observation");
