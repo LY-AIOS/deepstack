@@ -1,6 +1,30 @@
 # 宿主验证记录
 
-这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针、`2026-12-01` 的 `v0.3.8` 发布边界记录与 `v0.3.9` 真实接力验收，以及 `2026-12-02` 的 `v0.3.10` Pi Web 验收与自动接力）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针、`2026-12-01` 的 `v0.3.8` 发布边界记录与 `v0.3.9` 真实接力验收、`2026-12-02` 的 `v0.3.10` Pi Web 验收与自动接力，以及 `2026-12-04` 的 `v0.3.8` **正式部署宿主**（pi-web 30144）逐能力验证）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+
+## 部署宿主验证（2026-12-04，DS `0.3.8` @ pi-web `30144`）
+
+**验证对象是正式部署版**：`pi-web-ds37.service`（30144 端口，landlock 包裹）实际装配的 DeepStack 为 `/srv/aios/ds-r1/deepstack` 的 **`0.3.8`**（package.json/plugin.json 双确认；该目录非 git 仓）；宿主 `@agegr/pi-web` **`0.20.0`**。Mac 仓 HEAD `254dbaf`（package `0.3.10` + DS-PAR-1~4）**未部署**——package 绑定/claim 复核等新拒绝码不在宿主上，未验也不记为已验。经 pi-web HTTP API 用 7 个真实探针会话（id 见下方锚点）+ 直接 CLI 反例完成逐能力验证；原始观察存于宿主 `/srv/aios/dev-sandbox/workspace/ds-verify-20261204/`，注册表新增观察 `piweb-ds038-hostverify-20261204`（`pluginVersion: 0.3.8`，`scope: historical`，capabilities 6 项）。
+
+| 能力 | 结论 | 一句证据 |
+|---|---|---|
+| 多工作区隔离 | PASS | P1a/P1b 并行会话 pwd 各自正确，`ws-a.txt`/`ws-b.txt` 分别落在两个 cwd，互不见对方文件（会话 `01a23e00-5991-…a3b6`、`01a23e00-5e25-…0588`） |
+| 跨会话接力 | PASS | 会话 A 写 `relay-state.json`(stage=A-done) → **新会话** B 仅凭文件续作 stage=B-done、finishedBy=B（`01a23e01-d38b-…ac24` → `01a23e04-20ef-…dd06a`） |
+| AGENTS.md 冻结 | PASS（冻结于会话创建） | 会话 JSONL 首条 system 消息快照 `<project_instructions path=…/AGENTS.md>` 内嵌 canary V1；磁盘改 V2 后同会话需显式工具重读才见 V2，新会话直接见 V2（`01a23e01-d78e-…5881` / `01a23e03-e2d3-…d4fc`） |
+| git 身份绑定 | 不强制、可配置（caller-declared） | 默认提交作者=服务用户全局配置 `AIOS Writer <aios-w01@aios.local>`；`git -c user.name=ProbeOverride` 覆写提交成功（`01a23e02-183c-…1b6b`，仓 probe-5 提交 `545f9d5`/`cdab01c`） |
+| 过期证据/租约拒绝 | PASS（CLI 级） | 伪造 token 与释放后旧 token 均 FAIL `writer-lease-not-held`；过期授权 claim FAIL `authorization-expired`；合法租约+有效授权 claim PASS（leaseId 绑定）；重复 claim FAIL `already-claimed`（deployed `scripts/writer-lease.mjs`/`task-envelope.mjs`，/tmp 探针仓 HEAD `cea9a7b0`） |
+| 会话内子代理委派 | **DECLINE** | 工具 schema 声明 `ReportAgentTools`（8 种 persona），真实调用 2 次（含去参数复测）均 `Tool ReportAgentTools not found`——声明与运行时不一致；`PI_CODEMODE_MAX_WORKERS=8` 仅为环境变量 |
+| 单入口/技能加载/模型策略 | PASS（0.3.8 面） | 普通问题自动触发 DS 路由：会话读部署树 `skills/deepstack/SKILL.md` 并实跑 `scripts/model-policy.mjs` 预检，输出"已路由/investigation/L0/35 模型" |
+
+边界如实记录：
+
+1. **部署版 ≠ 仓 HEAD**：30144 跑 0.3.8；`254dbaf` 的 DS-PAR（package-binding、integration-right 分离、transfer 接力）不在宿主上。矩阵 2 的"接力"是**文件级接力语义**（事实源文件），不是 DS-PAR 的 transfer 事件协议。
+2. **重启恢复 NOT_EXERCISABLE**：不动正式服务；本轮 session-recovery 证据限于同会话多轮上下文保持（P1a×3 轮、P3×2 轮），跨进程重启恢复未测。
+3. **quality-gate / hooks 未行使**：探针目录无测试入口（NOT_CONFIGURED）；profile settings 无 hooks 配置。二者的 confirmed 状态仍来自 `piweb-ops05r1-20261201`（0.3.7 安装）与 `piweb-ds0310-accept-20261202`（0.3.10 候选，Mac 本机），**不随本次部署验证转移**。
+4. **parallel-agents / isolated-workspace 维持 unknown**：宿主级多会话并行已实证（API 并发创建/运行/各自回读），但会话内委派 DECLINE；且 landlock `AIOS_LL_ALLOW` 含整个 `/tmp`，cwd 隔离是"绑定+相对路径"级而非强制访问控制。注册表 confirmed/unknown/evidenceBoundary 刻意未动（DS-0310-B 时效规则：非 current 版观察不得升级 confirmed）。
+5. **部署漂移两处**：profile `settings.json` 默认模型 `zai-coding-cn/glm-5.3-flash` 不在 `models.json`，默认参数建会话 500（本轮改用显式 `magpie/group/gm`）；pi-web system prompt 自称 "Claude Sonnet 4.6" 而实际 `PI_MODEL=group/gm`（标签不一致，未影响验证）。
+6. 探针现场：`/tmp/ds-verify-probe-1..6`（1-3、5 为会话 cwd 带产物；4 为 AGENTS.md 冻结场；6 为租约/envelope 反例 git 仓），未清理，清单在 SUMMARY.md。
+
 
 ## `v0.3.10` 验收记录（2026-12-02）
 

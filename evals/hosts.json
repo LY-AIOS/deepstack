@@ -541,6 +541,25 @@
             "external-cli",
             "session-recovery"
           ]
+        },
+        {
+          "id": "piweb-ds038-hostverify-20261204",
+          "recordedAt": "2026-12-04",
+          "pluginVersion": "0.3.8",
+          "hostVersion": "0.20.0 (web @agegr/pi-web, AIOS aios-dev-01, pi-web-ds37.service port 30144, landlock wrapped; DS installed at /srv/aios/ds-r1/deepstack, not a git checkout)",
+          "kind": "host-manual",
+          "scope": "historical",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Deployed formal host (30144) verified against its installed DS 0.3.8 via 7 real pi-web API sessions plus direct CLI counterexamples (evidence: /srv/aios/dev-sandbox/workspace/ds-verify-20261204). PASS: parallel sessions in distinct cwds stayed isolated (pwd/write/ls triple evidence, ws-a.txt vs ws-b.txt landed separately); cross-session file relay A->B completed (relay-state.json stage A-done -> B-done, finishedBy=B); AGENTS.md is snapshotted into the session system prompt at creation (canary V1 frozen; same session only saw V2 after an explicit tool re-read; a new session saw V2); git commits default to the service-user global identity (AIOS Writer <aios-w01@aios.local>) and accept explicit -c override (identity caller-declared, never enforced); writer-lease/task-envelope CLI rejected a forged token and a post-release stale token (writer-lease-not-held) and an expired authorization (authorization-expired) while a valid lease+authorization claim PASSed (leaseId bound) and a duplicate claim was refused (already-claimed); in-session DS routing auto-fired on a plain question and executed the deployed model-policy.mjs preflight (L0, 35 models listed). DECLINE: the session tool schema declares ReportAgentTools (persona subagents: auditor/consulting/csi/explorer/preparator/redteam/security/synthesis) but two real invocations both returned \"Tool ReportAgentTools not found\" - in-session subagent delegation is unavailable on this deployment (PI_CODEMODE_MAX_WORKERS=8 exists as env only). NOT_EXERCISED: service-restart session recovery (formal service untouched), quality-gate (probe dirs have no test entries), hooks (no hooks config in the profile settings). Drift recorded: profile settings defaultModel zai-coding-cn/glm-5.3-flash is absent from models.json so default-parameter ensure_session returns 500 (probes used explicit magpie/group/gm); landlock AIOS_LL_ALLOW includes all of /tmp so workspace isolation is cwd-binding level, not mandatory access control. Deployment lag: repo HEAD 254dbaf (package 0.3.10 + DS-PAR-1~4) is NOT deployed - package-binding/claim-fold rejection codes are absent from the host and stay unverified. Capabilities listed stay historical (0.3.8): confirmed/unknown/evidenceBoundary intentionally unchanged per the DS-0310-B currency rule; pi-web PARTIAL_CURRENT continues to rest on the Mac-local 0.3.10 acceptance, not on this deployment.",
+          "capabilities": [
+            "single-entry",
+            "skill-loading",
+            "readonly-execution",
+            "external-cli",
+            "session-recovery",
+            "model-policy"
+          ]
         }
       ]
     },
