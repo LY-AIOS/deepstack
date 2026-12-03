@@ -28,3 +28,11 @@ node --test tests/*.test.mjs
 3. **5-field route output contract**: Changes to `skills/deepstack/SKILL.md` must preserve the verbatim 5-field block (`路由器状态`, `路由`, `模型策略`, `降级`, `可用模型`), its enum vocabularies, and the progressive disclosure budgets (`skills/deepstack/SKILL.md` <= 5632 bytes, `skills/goal/SKILL.md` <= 2200 bytes); `check-plugin.mjs` enforces all three.
 4. **Honest capability & CI claims**: Never fabricate live host results, set `ciAsserts: true` on `manualObservations` in `evals/hosts.json`, or claim unexecuted gates passed.
 5. **Opt-in boundaries**: Never auto-install Git/host hooks or mutate `~/.claude`, `~/.codex`, `~/.pi`, or external project Authorities without explicit authorization.
+
+## Multi-Executor Parallelism (DS-PAR, 2026-12-03)
+
+Parallel capability is expressed through the existing Writer lease + Task Envelope protocols; DeepStack remains a protocol/toolkit, never a distributed scheduler or a second project authority.
+
+- Multi-executor identity and authorization boundaries, workspace-vs-integration-right separation, cross-workspace handoff and evidence verification, and current-version host parallel-capability verification are compiled as tracked issues (DS-PAR series). Design targets must not be claimed as implemented capabilities anywhere.
+- Host parallel admission requires per-capability current-version PASS evidence (DS-0310-B); unconfirmed capabilities degrade to sequential execution.
+- This repository stays free of any single downstream project's internals: networks, credentials, private contracts, server paths, and raw run records never enter this public repo.

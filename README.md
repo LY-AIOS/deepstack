@@ -23,14 +23,14 @@ DeepStack 是一个跨宿主、证据驱动的 AI 工程治理插件：用户只
 ### Claude Code
 
 ```text
-/plugin marketplace add pwl1987/deepstack
+/plugin marketplace add LY-AIOS/deepstack
 /plugin install deepstack@deepstack
 ```
 
 ### Codex CLI
 
 ```text
-codex plugin marketplace add pwl1987/deepstack
+codex plugin marketplace add LY-AIOS/deepstack
 codex plugin add deepstack@deepstack
 ```
 
@@ -39,7 +39,7 @@ codex plugin add deepstack@deepstack
 在插件市场添加本仓库并安装 `deepstack`，或用 Git URL 导入：
 
 ```text
-https://github.com/pwl1987/deepstack.git
+https://github.com/LY-AIOS/deepstack.git
 ```
 
 ### MiniMax Code
@@ -77,6 +77,7 @@ https://github.com/pwl1987/deepstack.git
 | 质量门 | 只用项目已有入口（scripts/Makefile/manifest 授权命令），不自动安装工具 |
 | Writer 租约 | 同 Git common-dir 协作式互斥锁；token 只存 SHA-256 摘要；恢复走人工 `break` |
 | 任务信封 | dispatch→claim→execute→verify→review 全链事件、attempt 粘性与旧回执拒绝、`suspend`/`handoff`/`escalate` 有界执行（当前为人工/宿主协调的协议，不是自动调度器） |
+| 并行执行协议 | 多执行单元身份与授权边界、独立工作区与集成权分离、跨工作区交接与证据验证（DS-PAR 目标能力，按 Issue 跟踪，未实现前不宣称）；宿主并行准入逐项当前版本证据（DS-0310-B） |
 | 证据链 | 提交 parent/tree、暂存一致性、exact-SHA CI 对账（`review-evidence.mjs` / `ci-evidence.mjs`） |
 | 目标模式 | 优先宿主原生 Goal/会话恢复；仅在明确需要跨会话恢复时用 `.deepstack/goal.md` 回退 |
 | 开放标准 | `skills/*/SKILL.md` 遵循 Agent Skills frontmatter；仓库根目录提供 [AGENTS.md](AGENTS.md) |

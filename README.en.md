@@ -15,20 +15,20 @@ More models, more agents, and more commands are not treated as quality. The defa
 ### Claude Code
 
 ```text
-/plugin marketplace add pwl1987/deepstack
+/plugin marketplace add LY-AIOS/deepstack
 /plugin install deepstack@deepstack
 ```
 
 ### Codex CLI
 
 ```text
-codex plugin marketplace add pwl1987/deepstack
+codex plugin marketplace add LY-AIOS/deepstack
 codex plugin add deepstack@deepstack
 ```
 
 ### ZCode / MiniMax Code / other Agent Skills hosts
 
-Import the repository (`https://github.com/pwl1987/deepstack.git`) through the host's plugin/skill import, or install `skills/` into the host's skill directory and call `/deepstack` (or `$deepstack`). Hosts without skill commands can load `skills/deepstack/SKILL.md` as a project rule entry.
+Import the repository (`https://github.com/LY-AIOS/deepstack.git`) through the host's plugin/skill import, or install `skills/` into the host's skill directory and call `/deepstack` (or `$deepstack`). Hosts without skill commands can load `skills/deepstack/SKILL.md` as a project rule entry.
 
 > The manifest version is the `version` field of [plugin.json](plugin.json). If a stale version is shown, disable and reinstall; results from a cached old copy may only be recorded as `ROUTER_UNVERIFIED`.
 
@@ -55,6 +55,7 @@ The model starts its final answer with a verbatim five-field route, then execute
 - **Quality gates** — project-declared entry points only (scripts, Makefile, manifest-authorized commands); nothing auto-installed.
 - **Writer lease** — cooperative mutual exclusion across one Git common dir; the token is persisted only as a SHA-256 digest; recovery is a human `break`.
 - **Task envelope** — dispatch→claim→execute→verify→review event chain, sticky attempts, stale receipts rejected, `suspend`/`handoff`/`escalate` bounded execution (a protocol for human/host-coordinated relays, not an automatic scheduler).
+- **Parallel-execution protocol (DS-PAR)** — multi-executor identity/authorization boundaries, workspace-vs-integration-right separation, cross-workspace handoff with evidence verification (design targets tracked in issues; never claimed as implemented); host parallel admission requires per-capability current-version evidence (DS-0310-B).
 - **Evidence chain** — commit parent/tree, staging consistency, and exact-SHA CI reconciliation.
 
 ## Supported Hosts & Verification Boundaries
