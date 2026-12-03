@@ -6,10 +6,11 @@
 
 ```
 <git-common-dir>/deepstack/envelopes/<taskId>/
-  task.json                 不可变身份：{schema, taskId, createdAt, authority{kind,ref}, reworkCap, createPayloadDigest}
+  task.json                 不可变身份：{schema, taskId, createdAt, authority{kind,ref}, reworkCap, package?, createPayloadDigest}
   <N>.dispatched.json       第 N 次派发（attempt 围栏起点；redispatch 可携带 failureRootCause）
-  <N>.claimed.json          第 N 次领取（引用 Writer 租约 id，绝不存 token）
+  <N>.claimed.json          第 N 次领取（引用 Writer 租约 id，绝不存 token；记录领取时的执行包绑定）
   <N>.terminal.json         第 N 次的唯一终态事件：回执（terminal=executed）或交接（terminal=handoff）
+  <N>.transfer.json         跨工作区接力（DS-PAR-3）：候选树 + 绑定该树的证据 + 目标执行包/工作区
   <N>.verified.json         确定性验证记录（引用绑定候选树；验证者≠写者，无需租约）
   <N>.reviewed.json         独立审查记录（会话/模型身份 + 独立性 + 裁决；每 attempt 一个评审槽位）
   <N>.suspended.json        等待挂起（ci|approval|human；不轮询，租约保持持有）
@@ -26,11 +27,12 @@
 ```mermaid
 stateDiagram-v2
   [*] --> dispatched_1: create（link 发布 task.json + 1.dispatched）
-  dispatched_1 --> claimed_1: claim（校验 attempt/revision/授权未过期/持有租约）
+  dispatched_1 --> claimed_1: claim（校验 attempt/revision/授权未过期/持有租约/执行包绑定）
   claimed_1 --> suspended: suspend（等待 ci/approval/human，不轮询）
   suspended --> claimed_1: resume（同一租约）
   claimed_1 --> executed_1: complete（回执：候选树+证据+结果；须持有当前租约）
   claimed_1 --> handed_off_1: handoff（停止原因+对账声明；须持有当前租约）
+  handed_off_1 --> handed_off_1: transfer（DS-PAR-3 跨工作区接力：候选树+证据+目标执行包）
   executed_1 --> verified_1: record-verified（确定性验证证据，绑定候选树）
   verified_1 --> reviewed_1: record-review（独立审查：双会话 id 不同才构成独立）
   executed_1 --> dispatched_2: redispatch（attempt+1，可带 failureRootCause）
@@ -86,7 +88,7 @@ stateDiagram-v2
 
 ```bash
 node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
-# claim/complete/handoff/suspend/resume 使用 DEEPSTACK_WRITER_TOKEN 环境变量证明租约持有（同 writer-lease）
+# claim/complete/handoff/transfer/suspend/resume 使用 DEEPSTACK_WRITER_TOKEN 环境变量证明租约持有（同 writer-lease）
 # 退出码：0=PASS，1=FAIL，3=UNKNOWN，2=用法错误
 ```
 
@@ -110,6 +112,16 @@ node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
 | `rework-cap-reached` / `no-progress-cap-reached` | 同根因或总返工数达上限 / 候选树连击达上限 | 相同根因持续返工不得无限循环 |
 | `writer-lease-not-held` / `writer-lease-not-current` | lib 层校验租约**当前仍被持有**（伪造、已释放或非当前持有的租约 id 一律拒绝；存活判定走租约层同一读取器，伪造锁文件无效） | 真实活动租约 |
 | `event-corrupt` / `task-header-invalid` | 独占名下出现外来污染内容 | fail-closed，人工清理 |
+| `package-undeclared` / `package-unbound` / `package-mismatch` | 执行包未声明 / 任务未声明包而租约声明了 / 跨包冒用 | 多执行单元身份边界（DS-PAR-1） |
+| `package-role-undeclared` / `package-role-unauthorized` | 租约未声明角色 / 角色不在授权集合内 | 角色级授权边界 |
+| `workspace-undeclared` / `workspace-mismatch` | 租约未声明工作区 / 工作区不匹配 | 工作区绑定 |
+| `package-expired` | 执行包授权窗口过期 | 过期包不得入场或开新 attempt |
+| `invalid-package-*` | 创建时包块字段非法 | 包块形状校验 |
+| `integration-right-claimed` | 载荷/事件/任务身份声称 push/合并等正式集成权 | 信封永不授予集成权（DS-PAR-2） |
+| `transfer-source-mismatch` | 接力声明的来源包/工作区与当前绑定不符 | 伪造接力被拒绝（DS-PAR-3） |
+| `transfer-conflict` / `transfer-not-a-relay` / `transfer-workspace-required` | 同 attempt 第二个不同接力 / 接力未移动工作 / 未声明目标工作区 | 接力槽位与语义 |
+| `stale-transfer-evidence` / `transfer-source-mismatch:<n>` | 接力文件的证据树 ≠ 被交接候选树 / 来源被手改 | 结构校验 fail-closed |
+| `parallel-scenario-missing` | 宿主注册表未声明并行场景能力集合 | 注册表不变量（DS-PAR-4） |
 
 证据引用格式：`<kind>:<identifier>@<40 位树 SHA>`（如 `review:reports/r1.json@abc…`），kind 即产生方式（review/ci/check/human）。complete/record-verified/record-review 的引用绑定树必须等于候选树——候选树只在 redispatch 后通过新 attempt 的新回执变化，因此"候选变化 ⇒ 旧证据对新 attempt 不再有效"由协议结构强制，而非约定。`completed` 回执不接受 `stopReason`（仅 `stopped` 接受），两条重放路径（视图比较与 EEXIST 冲突比较）因此逐字节一致。
 
@@ -119,22 +131,106 @@ node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
 
 ## 验证
 
-- 信封与有界执行反例：`tests/task-envelope.test.mjs`（23 例：并发恰一胜出、终态竞争、崩溃污染 fail-closed、worktree 共享、token 不落盘、自审不冒充、身份 UNKNOWN、双熔断、挂起恢复）。
+- 信封与有界执行反例：`tests/task-envelope.test.mjs`（37 例：并发恰一胜出、终态竞争、崩溃污染 fail-closed、worktree 共享、token 不落盘、自审不冒充、身份 UNKNOWN、双熔断、挂起恢复）。
+- 多执行单元并行反例：`tests/ds-par.test.mjs`（18 例：执行包绑定与跨包冒用、过期包、集成权声明一律拒绝、跨工作区接力与伪造接力、旧 attempt 补交被拒、宿主并行场景矩阵的历史/失败/版本漂移/未点名反例、CLI 端到端）。
+- 宿主并行准入逐能力证据反例：`tests/host-capability-evidence.test.mjs`（DS-0310-B 历史/失败/漂移/未点名）+ `tests/host-acceptance.test.mjs`。
 - 双模式基线 fixture：`tests/evidence-baselines.test.mjs`（2 例）。
-- `node scripts/verify.mjs` 与 `node --test tests/*.test.mjs` 为统一入口；Windows CI 显式清单含两个测试文件。
+- `node scripts/verify.mjs` 与 `node --test tests/*.test.mjs` 为统一入口；Windows CI 显式清单含这些测试文件（清单漂移由 verify 判定）。
 
 ## 非目标
 
 不实现进程沙箱、跨主机分布式锁、Linux 用户派生（AIOS gate 的职责在宿主侧）；不轮询、不自动续期、不自动抢锁；不解析自由文本回执；不存储任务内容与秘密；不存储 ACCEPTED。
 
-## 并行执行目标协议（DS-PAR，2026-12-03 编译）
+## 并行执行协议（DS-PAR-1~4，**已实现**）
 
-以下目标能力来自真实多执行包并行研发需求，编译为独立任务跟踪（本仓库 Issues 的 DS-PAR 系列）。现有 Writer 租约与 Task Envelope 语义优先复用，无依据不重写协议；目标落地前不得在任何输出中把它们表述为已实现能力。
+本节描述**已经实现并有反例测试**的能力（`tests/ds-par.test.mjs`）。协议仍然只是协议：多执行单元由外部协调者派发，DeepStack 不做自动调度、不产生第二事实源，正式集成权始终在项目权威侧。
 
-- **多执行单元身份与授权边界**：执行包（attempt/run）与持有租约的会话身份绑定可核验。身份仍是"声明"而非已验证凭据（见证据阶梯）；需要更强保证时以独立验证证据或宿主会话证明通道另行评审，不由本协议虚构。
-- **独立工作区与正式集成权分离**：每个执行包持久化独立工作区；集成（push/合并正式主线）权始终与开发权分离，由项目权威侧唯一集成者行使。Envelope 只引用任务权威并记录候选树，不存储也不授予集成权。
-- **候选 SHA/tree 与 attempt/run 绑定**：已由证据树绑定、stale-attempt/stale-verification 结构保证；跨工作区接力不得弱化树绑定校验。
-- **跨工作区任务交接及证据验证**：跨 git common-dir 的接力经外部协调者完成；目标是以可核验事件序列表达接力（handoff→transfer→redispatch 或等价语义），保证旧 attempt 写入仍被拒绝、重复事件幂等、证据仍绑定候选树。
-- **损坏租约、过期回执及重复事件处理**：现有语义（CORRUPT/EMPTY fail-closed、authorization-expired、重放幂等、terminal 恒胜出）继续适用；relay 场景补充对账与去重约定。
-- **多执行包权威识别**：同一候选树上多个执行包并存时的权威识别与冲突拒绝，依赖项目权威侧的任务合同；协议层只提供事件与绑定，不产生第二权威。
-- **当前版本宿主并行能力验证**：并行准入逐项依赖当前版本 PASS 证据（DS-0310-B）；宿主并行实测矩阵按 DS-PAR 任务逐宿主补齐，历史证据不自动等同当前版本。
+### DS-PAR-1 多执行单元身份与授权边界（执行包绑定）
+
+信封任务身份可携带**可选的执行包块**（`task.json`）：
+
+```json
+{
+  "package": {
+    "packageId": "pkg-a",
+    "roles": ["implementer", "reviewer"],
+    "issuer": "coordinator",
+    "workspace": "workspace-a",
+    "expiresAt": "2037-01-01T00:00:00.000Z"
+  }
+}
+```
+
+Writer 租约在获取时**可选地**绑定同一组标识（`scripts/writer-lease.mjs acquire <repo> <owner> --package-id <id> --role <role> --workspace <ws>`）。绑定随租约成员落盘（只有 token 摘要，token 仍只在环境变量），因此**领取动作比对的是"当前租约实际绑定的包"，而不是调用方自述的包**。
+
+领取（claim）是授权边界，判定顺序与稳定 reason 码：
+
+| reason | 触发 |
+|---|---|
+| `package-undeclared` | 任务声明了执行包，但当前租约未声明包 |
+| `package-unbound` | 租约声明了包，但任务未声明任何包 |
+| `package-mismatch` | 租约的包 ≠ 当前 attempt 的绑定包（跨包冒用） |
+| `package-role-undeclared` | 租约未声明角色 |
+| `package-role-unauthorized` | 租约角色不在任务授权角色集合内 |
+| `workspace-undeclared` | 任务绑定了工作区，但租约未声明工作区 |
+| `workspace-mismatch` | 租约工作区 ≠ 任务绑定工作区 |
+| `package-expired` | 任务包授权窗口已过期（claim 与 redispatch 处拦截） |
+| `invalid-package-id` / `invalid-package-roles` / `invalid-package-issuer` / `invalid-package-workspace` / `invalid-package-expiry` | 创建时包块字段非法 |
+
+- **身份仍是"声明"而非已验证凭据**：视图显式给出 `package.identityTrust: 'caller-declared'` 与 `binding.identityTrust`，与 `review.identityTrust` 同一语义；本协议没有宿主会话证明通道，不虚构。
+- `package` 块进入创建摘要（`createPayloadDigest`），因此换一个包重放同一个 taskId 是 `duplicate-dispatch` 而不是"换人执行"。未声明包的任务沿用旧摘要形状，旧信封不受影响。
+- 领取事件（`<N>.claimed.json`）记录领取时的 `packageId`/`role`/`workspace`，因此绑定关系**可复核**；派生视图 `view.claim`、`view.binding`、`view.package` 给出当前 attempt 的生效绑定及其来源（`task` 或 `transfer`）。
+- 结构校验（`foldView`）对被手工改写的绑定同样 fail-closed：`claim-package-mismatch:<n>`、`claim-workspace-mismatch:<n>`、`claim-role-unauthorized:<n>`。
+
+### DS-PAR-2 工作区与正式集成权分离
+
+**信封只记录候选与证据，从不授予 push/合并等正式集成权**。这是可机检的判定，不是文档承诺：
+
+- 任何载荷中出现集成授权字段（`integration`、`integrationRight(s)`、`integrationGrant`、`mergeRight(s)`、`mayMerge`、`canMerge`、`pushRight(s)`、`mayPush`、`canPush`、`integrator` 等）时，**所有写操作一律拒绝**：`integration-right-claimed`。
+- 已落盘的事件或任务身份若携带此类字段：事件不再是合法事件（`validateEvent` 拒绝），任务身份不再合法（`task-header-invalid`），`verify` 判 `FAIL`（`integration-right-claimed[:<n>]`），写操作 fail-closed 拒绝。
+- 派生视图给出显式声明：`view.integration = { rights: 'none', granted: false, authority: 'project-authority-side-integrator', note: ... }`。**集成权由项目权威侧的唯一集成者行使；协议层既不表达也不授予。**
+
+### DS-PAR-3 跨工作区交接与证据验证（transfer 事件）
+
+接力语义固定为 **handoff → transfer → redispatch**。`transfer` 是独立事件类 `<N>.transfer.json`，与其它事件一样走"临时文件 → fsync → `link()`"的原子独占发布：
+
+```
+{ fromPackageId, fromWorkspace, toPackageId, toWorkspace,
+  candidateHeadSha, candidateTreeSha, evidenceRefs, transferRef, transferredBy }
+```
+
+- **同载荷重放幂等**：相同载荷再次 `transfer` 返回 `replayed: true`，不产生第二个事件文件；不同载荷 → `transfer-conflict`（每个 attempt 只有一个接力槽位）。
+- **旧 attempt 写入仍被拒绝**：接力并 redispatch 之后，旧 attempt 的补交回执或补发接力都是 `stale-attempt`。
+- **候选树绑定不被弱化**：接力携带的证据必须绑定被交接的候选树，否则 `evidence-tree-mismatch`；证据与候选树不符的接力文件在 `verify` 阶段判 `stale-transfer-evidence:<n>`。
+- **来源不可伪造**：`fromPackageId`/`fromWorkspace` 由协议从当前绑定推导，调用方声明与之不符 → `transfer-source-mismatch`；手改文件同样被 `foldView` 判 `transfer-source-mismatch:<n>`。
+- **目标包/工作区强制生效**：接力之后的新 attempt 只能由目标执行包/工作区的租约领取，否则 `package-mismatch` / `workspace-mismatch`；这正是"跨工作区"的可核验边界。
+- 接力必须发生在交接之后（`handoff` 终态已记录），否则 `illegal-transition`；无实际移动（目标包与工作区与来源相同）→ `transfer-not-a-relay`；任务绑定工作区时必须声明目标工作区，否则 `transfer-workspace-required`。
+
+### DS-PAR-4 当前版本宿主并行能力矩阵
+
+宿主能力注册表（`evals/hosts.json`）仍是**单一事实源**，新增 `parallelCapabilities` 声明"并行场景能力集合"，与逐技能 `skillGates` **独立**判定：
+
+- 每个场景能力都必须同时满足：宿主 `confirmed`（且不同时是 `unknown`）**且**拥有自己的 `scope=current` + `outcome=PASS` + `pluginVersion` 等于 `evidenceBoundary.currentPluginVersion` 的观察记录（DS-0310-B 逐能力时效规则）。
+- **缺一即顺序降级**：场景判定不通过 → `parallelAllowed: false` → `DECLINE`（顺序执行并声明降级），并给出逐能力矩阵 `parallelScenario.matrix`（`CURRENT` / `STALE` / `UNCONFIRMED` / `UNREGISTERED`）与稳定 reason（`parallel-capability-not-current` / `parallel-capability-unconfirmed` / `parallel-capability-unregistered`）。
+- 注册表未声明场景集合 → `FAIL: parallel-scenario-missing`（无法回答"本宿主能否并行"就不得放行）；`check-plugin` 与 `verify.mjs` 同时把该字段作为注册表不变量校验。
+- 因为场景判定独立于技能门，某天某个技能门不再列出某项能力时，**并行门不会因此变宽**。
+
+### 仍未实现（DS-PAR 剩余目标）
+
+以下**仍是目标**，不得在任何输出中表述为已实现：自动调度器、跨主机分布式锁、每台宿主并行能力的实测矩阵补齐（当前注册表里多数宿主仍为 `HISTORICAL_ONLY`，因此顺序降级）、多执行包权威识别与冲突裁决（仍依赖项目权威侧的任务合同）、工作区的实际创建与隔离（由宿主能力 `isolated-workspace` 提供证据，本协议只校验声明与证据）。
+
+## 并行执行目标协议（DS-PAR，2026-12-03 编译；2026-12-03 第一阶段已实现）
+
+以下目标能力来自真实多执行包并行研发需求。**DS-PAR-1~4 的协议侧最小实现已经落地**（见上文「并行执行协议（DS-PAR-1~4，已实现）」），其状态逐条如下：
+
+| 目标能力 | 状态 |
+|---|---|
+| 多执行单元身份与授权边界 | **已实现**：执行包块 + 租约包绑定 + fail-closed 判定（`package-*` / `workspace-*` reason 码）。身份仍是"声明"而非已验证凭据（见证据阶梯）；更强保证需要独立验证证据或宿主会话证明通道另行评审，不由本协议虚构 |
+| 独立工作区与正式集成权分离 | **已实现（协议侧）**：信封永不表达也不授予集成权，声称集成授权的字段/事件一律拒绝（`integration-right-claimed`）；工作区的**实际创建与隔离**仍是宿主能力（`isolated-workspace` 证据），本协议只校验声明与绑定 |
+| 候选 SHA/tree 与 attempt/run 绑定 | **已实现**：证据树绑定、stale-attempt/stale-verification 结构保证；跨工作区接力未弱化树绑定校验 |
+| 跨工作区任务交接及证据验证 | **已实现**：`transfer` 事件（handoff→transfer→redispatch），原子发布、幂等重放、旧 attempt 仍被拒、证据仍绑定候选树、目标包/工作区强制生效 |
+| 损坏租约、过期回执及重复事件处理 | **沿用既有语义**（CORRUPT/EMPTY fail-closed、authorization-expired、重放幂等、terminal 恒胜出）；新增 `package-expired` 与接力槽位去重 |
+| 多执行包权威识别 | **仍是目标**：同一候选树上多个执行包并存时的权威识别与冲突拒绝依赖项目权威侧的任务合同；协议层只提供事件与绑定，不产生第二权威 |
+| 当前版本宿主并行能力验证 | **部分实现**：判定规则（逐能力当前版本 PASS 证据、缺一即顺序降级、逐能力矩阵）已实现并有反例；**逐宿主的实测矩阵补齐仍是目标**——注册表里多数宿主仍是历史证据，因此顺序降级 |
+
+未落地的目标在实现前不得在任何输出中表述为已实现能力。

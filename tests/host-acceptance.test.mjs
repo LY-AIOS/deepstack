@@ -367,6 +367,9 @@ test('skill-gate adjudicates deterministically: full pair allows, partial declin
   const registry = {
     capabilities: ['parallel-agents', 'isolated-workspace', 'readonly-execution'],
     skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
+    // DS-PAR-4: the registry declares the parallel scenario capability set separately from the
+    // per-skill gates; the runtime gate judges the scenario on its own.
+    parallelCapabilities: ['parallel-agents', 'isolated-workspace'],
     hosts: [
       { id: 'full', acceptance: { admission: 'experimental' }, confirmed: ['parallel-agents', 'isolated-workspace'],
         evidenceBoundary: currentBoundary, manualObservations: pairObs },
@@ -448,6 +451,7 @@ test('skill-gate requires current-version evidence: stale confirmations never op
   const base = {
     capabilities: ['parallel-agents', 'isolated-workspace'],
     skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
+    parallelCapabilities: ['parallel-agents', 'isolated-workspace'],
   };
   const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
   const host = (boundary, manualObservations = []) => ({

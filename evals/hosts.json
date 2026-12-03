@@ -24,6 +24,10 @@
       "isolated-workspace"
     ]
   },
+  "parallelCapabilities": [
+    "parallel-agents",
+    "isolated-workspace"
+  ],
   "hosts": [
     {
       "id": "claude-code",

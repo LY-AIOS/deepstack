@@ -77,7 +77,7 @@ https://github.com/LY-AIOS/deepstack.git
 | 质量门 | 只用项目已有入口（scripts/Makefile/manifest 授权命令），不自动安装工具 |
 | Writer 租约 | 同 Git common-dir 协作式互斥锁；token 只存 SHA-256 摘要；恢复走人工 `break` |
 | 任务信封 | dispatch→claim→execute→verify→review 全链事件、attempt 粘性与旧回执拒绝、`suspend`/`handoff`/`escalate` 有界执行（当前为人工/宿主协调的协议，不是自动调度器） |
-| 并行执行协议 | 多执行单元身份与授权边界、独立工作区与集成权分离、跨工作区交接与证据验证（DS-PAR 目标能力，按 Issue 跟踪，未实现前不宣称）；宿主并行准入逐项当前版本证据（DS-0310-B） |
+| 并行执行协议 | 多执行单元身份与授权边界（执行包绑定：跨包冒用/未声明/过期/角色越权/工作区不符一律拒绝）、独立工作区与集成权分离（信封永不授予 push/合并权，声称集成授权的字段与事件一律被拒）、跨工作区交接与证据验证（`transfer` 事件：handoff→transfer→redispatch，原子发布、幂等、旧 attempt 仍被拒、证据仍绑定候选树）；宿主并行准入按注册表声明的并行场景能力集合逐项要求当前版本证据（DS-0310-B / DS-PAR-4）。**仍是目标**：自动调度器、逐宿主实测矩阵补齐 |
 | 证据链 | 提交 parent/tree、暂存一致性、exact-SHA CI 对账（`review-evidence.mjs` / `ci-evidence.mjs`） |
 | 目标模式 | 优先宿主原生 Goal/会话恢复；仅在明确需要跨会话恢复时用 `.deepstack/goal.md` 回退 |
 | 开放标准 | `skills/*/SKILL.md` 遵循 Agent Skills frontmatter；仓库根目录提供 [AGENTS.md](AGENTS.md) |

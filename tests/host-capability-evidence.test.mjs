@@ -32,6 +32,9 @@ function gate(hostObj) {
   return adjudicateSkillGates({
     capabilities: ['parallel-agents', 'isolated-workspace', 'session-recovery'],
     skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
+    // DS-PAR-4: the registry declares the parallel scenario capability set separately from the
+    // per-skill gates; the runtime gate judges it independently.
+    parallelCapabilities: ['parallel-agents', 'isolated-workspace'],
     hosts: [hostObj],
   }, 'h');
 }

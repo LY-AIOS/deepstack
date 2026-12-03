@@ -162,6 +162,20 @@ function runHostsNegativeChecks() {
       }
     }
   }
+  // DS-PAR-4: the parallel scenario capability set is the registry's own declaration of what
+  // "parallel execution" requires. It must exist, stay inside the known capability vocabulary and
+  // keep the isolation pair — a scenario set that lost a capability would silently widen the door.
+  const scenario = hosts.parallelCapabilities || null;
+  if (!Array.isArray(scenario) || scenario.length === 0) {
+    fail("hosts:parallelCapabilities", "parallelCapabilities must declare the parallel scenario capability set");
+  } else {
+    for (const capability of scenario) {
+      if (!knownCapabilities.has(capability)) fail("hosts:parallelCapabilities", `unknown capability ${capability}`);
+    }
+    if (!scenario.includes("parallel-agents") || !scenario.includes("isolated-workspace")) {
+      fail("hosts:parallelCapabilities", "parallel scenario must require the full isolation pair");
+    }
+  }
   // A real assertion instead of a constant true: the registry must cover the declared hosts.
   record("hosts:negative-checks", violations === 0 && Array.isArray(hosts.hosts) && hosts.hosts.length >= 5,
     `${hosts.hosts?.length || 0} hosts scanned, ${violations} violations`);

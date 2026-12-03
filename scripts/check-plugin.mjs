@@ -270,8 +270,12 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
 } else {
   const capabilitySet = new Set(hostRegistry.capabilities);
   // Capabilities the runtime parallel gates (skillGates) require; mirror kept in sync with
-  // lib/host-gates.mjs per-capability currency below.
-  const gatedCaps = new Set(Object.values(hostRegistry.skillGates || {}).flatMap((v) => (Array.isArray(v) ? v : [])));
+  // lib/host-gates.mjs per-capability currency below. The DS-PAR-4 scenario set
+  // (parallelCapabilities) is judged independently of the per-skill gates, so it joins the mirror.
+  const gatedCaps = new Set([
+    ...Object.values(hostRegistry.skillGates || {}).flatMap((v) => (Array.isArray(v) ? v : [])),
+    ...(Array.isArray(hostRegistry.parallelCapabilities) ? hostRegistry.parallelCapabilities : []),
+  ]);
   const hostIds = new Set();
   for (const host of hostRegistry.hosts) {
     if (!host.id || hostIds.has(host.id)) errors.push("evals/hosts.json: duplicate or missing host id");
@@ -395,6 +399,21 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
       if (!required.includes("parallel-agents") || !required.includes("isolated-workspace")) {
         errors.push(`evals/hosts.json: skillGates.${skill} must require the full isolation pair`);
       }
+    }
+  }
+
+  // DS-PAR-4: the parallel scenario capability set is part of the registry contract. Without it
+  // the runtime gate cannot answer "may this host run in parallel?" and fails closed, so the
+  // registry must declare it explicitly.
+  const parallelCapabilities = hostRegistry.parallelCapabilities;
+  if (!Array.isArray(parallelCapabilities) || parallelCapabilities.length === 0) {
+    errors.push("evals/hosts.json: parallelCapabilities must declare the parallel scenario capability set");
+  } else {
+    for (const capability of parallelCapabilities) {
+      if (!capabilitySet.has(capability)) errors.push(`evals/hosts.json: parallelCapabilities references unknown capability ${capability}`);
+    }
+    if (!parallelCapabilities.includes("parallel-agents") || !parallelCapabilities.includes("isolated-workspace")) {
+      errors.push("evals/hosts.json: parallelCapabilities must require the full isolation pair");
     }
   }
 

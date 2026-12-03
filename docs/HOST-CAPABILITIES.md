@@ -22,7 +22,13 @@ DeepStack 的内部步骤不能凭宿主名称或配置文件猜测能力。每�
 1. `arena` 需要 `parallel-agents`、`isolated-workspace` 和独立评审证据；缺一项就顺序降级。
 2. `swarm` 需要 `parallel-agents` 和 `isolated-workspace`（与 `hosts.json` 的 `skillGates` 一致）；缺失时按依赖顺序执行，不得把"明确的文件边界"当成隔离工作区的替代。
 
-判定是确定性的，不需要模型判断：`node scripts/host-acceptance.mjs skill-gate <hostId>` 直接读 `evals/hosts.json` 的 `skillGates`、该宿主 `confirmed` 能力与 `manualObservations`，输出 `decision`（`ALLOW`/`DECLINE`）、`parallelAllowed`、`admission`、`evidenceCurrency` 与逐 gate 的 `reason`、`stale`。
+判定是确定性的，不需要模型判断：`node scripts/host-acceptance.mjs skill-gate <hostId>` 直接读 `evals/hosts.json` 的 `skillGates`、`parallelCapabilities`、该宿主 `confirmed` 能力与 `manualObservations`，输出 `decision`（`ALLOW`/`DECLINE`）、`parallelAllowed`、`admission`、`evidenceCurrency` 与逐 gate 的 `reason`、`stale`。
+
+### 并行场景能力集合（DS-PAR-4）
+
+注册表除逐技能的 `skillGates` 外，还声明 **并行场景能力集合** `parallelCapabilities`（当前为 `parallel-agents` + `isolated-workspace`）。它与技能门**独立**判定：每个场景能力都必须同时满足"宿主已 confirmed（且不同时是 unknown）"与"拥有自己的当前版本 PASS 观察记录"，**缺一即顺序降级**。
+
+这样安排的理由：某天某个技能门不再列出某项能力时，并行门不会因此变宽——场景集合由注册表单独声明，并由 `check-plugin` 与 `verify.mjs` 作为注册表不变量校验。判定结果附带逐能力矩阵 `parallelScenario.matrix`（`CURRENT` / `STALE` / `UNCONFIRMED` / `UNREGISTERED`）与稳定 reason（`parallel-capability-not-current` / `parallel-capability-unconfirmed` / `parallel-capability-unregistered`），因此降级声明可以指明**缺的是哪一项能力**。注册表未声明该集合时判定为 `FAIL: parallel-scenario-missing`（无法回答"本宿主能否并行"就不得放行）。
 
 该门只管**并行执行**，与顺序独立审查无关：`DECLINE` 时 `arena`/`swarm` 顺序执行（并声明降级），而 `interrogate` 与信封的 `record-review` 仍可在**独立会话**中顺序进行——缺少并行能力不是缺少审查能力。
 
