@@ -24,8 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      # verify.mjs already runs the ENTIRE tests/ suite internally (runNodeTestSuite) plus every
+      # governance gate; a second `node --test tests/*.test.mjs` here duplicated ~5 min per job.
       - run: node scripts/verify.mjs
-      - run: node --test tests/*.test.mjs
 
   validate-windows:
     # POSIX job additionally exercises schema-1 `npm` and symlink tests.
