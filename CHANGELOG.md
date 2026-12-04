@@ -6,7 +6,7 @@
 
 ### Added
 
-- **治理链批量执行器**（`scripts/governance-batch.mjs` + `lib/governance-batch.mjs`）：一次进程执行 8 步交付链（租约→建信封→领取→完成回执→记录验证→记录审查→校验→释放），宿主往返 **8→1**（基准对照含 2 次 `show` 为 10→1）。CLI 与计划共用 `lib/flag-schema.mjs` 同一张 flag 表，不存在第二套词汇；写者令牌只经环境或 `lease-acquire` 步骤产生并仅存内存，计划携带 `writerToken`/`leaseId` 一律拒绝；失败链在收尾释放自己取得的租约；strict/relaxed 耐久模式逐次还原且如实随结果报告。实测（macOS arm64，`--n 5`）：CLI 链 1003 ms / 10 进程 → 批量 strict 72.1 ms（13.9×）/ relaxed 48.6 ms（20.6×）；单链保留全部保证的物理下界 ≈50–75 ms（fsync + 对象核验 + 仓库解析），文档同时给出"要到 100× 必须放弃哪些保证"的边界。执行器是已有治理操作的组合，不是事务型工作流引擎、不是自动审查器、更不是交付权威。见 [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) 与可复现基准 `scripts/bench-chain.mjs`。
+- **治理链批量执行器**（`scripts/governance-batch.mjs` + `lib/governance-batch.mjs`）：一次进程执行 8 步交付链（租约→建信封→领取→完成回执→记录验证→记录审查→校验→释放），宿主往返 **8→1**（基准对照含 2 次 `show` 为 10→1）。CLI 与计划共用 `lib/flag-schema.mjs` 同一张 flag 表，不存在第二套词汇；写者令牌只经环境或 `lease-acquire` 步骤产生并仅存内存，计划携带 `writerToken`/`leaseId` 一律拒绝；失败链在收尾释放自己取得的租约；strict/relaxed 耐久模式逐次还原且如实随结果报告。实测（2026-12-04 单台开发机：macOS arm64、本地 SSD、热缓存；样本为 `--n 5` 基准会话）：CLI 链 1003 ms / 10 进程 → 批量 strict 72.1 ms（13.9×）/ relaxed 48.6 ms（20.6×）；保留全部保证的单链下界 ≈50–75 ms（fsync + 对象核验 + 仓库解析）是**该测量环境下**的实测推导值，不是普适物理极限，文档同时给出"要到 100× 必须放弃哪些保证"的边界。执行器是已有治理操作的组合，不是事务型工作流引擎、不是自动审查器、更不是交付权威。见 [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) 与可复现基准 `scripts/bench-chain.mjs`。
 - **批量执行器报告保真与一链一任务**：verify/record-review 步骤条目携带与 CLI 相同的证据投影（`evidenceState`/`evidenceBinding`/`evidenceConsumption`/`identityTrust`/`acceptance`/`binding`/`integration`/`candidateTreeSha`），裸 PASS 不再隐藏交付资格限定；无顶层 `taskId` 的计划由 create 或首个任务步骤确定链任务，后续步骤换任务一律 `task-id-mismatch` 拒绝（修复"报告声称 t-a、证据落点 t-b"的切换漏洞）；收尾释放租约结果未决（成员删除失败）时整体裁决改报 `UNKNOWN`/`lease-release-failed`——仓库可能仍被锁死，绝不读作完整成功。全部带反例测试。
 - `docs/VERIFICATION.md` 新增**裁决词表**：治理链裁决（PASS/FAIL/UNKNOWN，退出码 0/1/3）、质量门状态（`NOT_CONFIGURED`/`SKIPPED` 不是通过）、`NOT_RUN` 计划项、宿主证据状态（仅 `VERIFIED_CURRENT`/`PARTIAL_CURRENT` 代表当前版本）、PreToolUse fail-closed BLOCK 与 pre-push opt-in 提示后放行、5 字段路由枚举——各域词表经源码核查无漂移后钉死。
 
@@ -28,9 +28,11 @@
 
 ### 升级、混用与回滚限制
 
-- **协议零 schema 变更**：写者租约（schema 3）与任务信封事件在 0.3.10↔0.3.11 之间完全互通；升级/回滚只需切换插件版本，无需迁移 `.deepstack/` 状态。
-- **写者令牌要求不变**：`DEEPSTACK_WRITER_TOKEN` 只经环境变量传入 `verify`/`release`，或由 `lease-acquire` 产生；批量执行器新增同样的消费方式（计划内携带令牌被拒）。令牌在磁盘上只有 SHA-256 摘要。
-- **锁恢复必须用当前版本的流程**：pre-0.3.8 二进制对 schema-3 租约读 `CORRUPT` 且其 break 是一步删除——混合版本目录下恢复只允许本版本（≥0.3.8）的 `break`/`recover-op-lock` 执行；0.3.11 进一步要求存活谓词（活持有者拒绝），旧版"无谓词 force"流程在本版本目录上是危险操作。
+- **协议零 schema 变更 ≠ 完全互通**：写者租约（schema 3）与任务信封事件的磁盘格式在 0.3.10↔0.3.11 之间不变，`.deepstack/` 状态无需迁移；但 0.3.11 的执行强制较 v0.3.10 增强（见下），升级与回滚都必须按流程操作，不能只切换插件版本了事。
+- **升级前**：停止所有旧版本执行者与宿主进程；核对活动任务信封与租约状态（`writer-lease`/`task-envelope` 的查询命令）；确认没有活动写者后，在同一仓库上统一切换到 0.3.11。禁止新旧版本并发写入同一仓库。
+- **回滚前**：验证现存事件、执行包与锁状态与目标版本兼容，再统一切换回去；禁止交叉恢复另一版本写出的锁。
+- **写者令牌：获取方式不变，执行要求较 v0.3.10 增强**：`DEEPSTACK_WRITER_TOKEN` 只经环境变量传入 `verify`/`release`，或由 `lease-acquire` 产生；批量执行器同样只接受这两种方式（计划内携带令牌被拒）。令牌在磁盘上只有 SHA-256 摘要。与正式 v0.3.10 相比，0.3.11 对持令牌操作的强制更严格：恢复/清理遇活持有者一律拒绝（`writer-op-live`，活性不可判定时按存活处理），租约成员原子发布，租约与执行包绑定后跨包/未声明/过期/角色不匹配 fail-closed。
+- **锁恢复必须用当前安装版本的流程**：pre-0.3.8 二进制对 schema-3 租约读 `CORRUPT` 且其 break 是一步删除；0.3.11 要求存活谓词（活持有者拒绝）。不能笼统认为"所有 ≥0.3.8 的恢复命令都安全"——每个版本只应运行它自己版本的 `break`/`recover-op-lock`，且禁止交叉恢复另一版本写出的锁。
 - **批量执行器是新增入口**：旧宿主继续使用单步 CLI，所有既有命令的行为与退出码不变；批量报告新增证据投影字段是纯增量，旧消费者按原字段读取不受影响。
 
 ## [0.3.10] — 2026-12-02
