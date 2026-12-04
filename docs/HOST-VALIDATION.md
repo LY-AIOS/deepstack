@@ -1,6 +1,34 @@
 # 宿主验证记录
 
-这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针、`2026-12-01` 的 `v0.3.8` 发布边界记录与 `v0.3.9` 真实接力验收、`2026-12-02` 的 `v0.3.10` Pi Web 验收与自动接力，以及 `2026-12-04` 的 `v0.3.8` **正式部署宿主**（pi-web 30144）逐能力验证）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+这是一份在 macOS Apple Silicon 上进行的点时验证记录（包含 `2026-11-22` 至 `2026-11-29` 历史观察、`2026-11-30` 针对 `v0.3.6` 与 `v0.3.7` 的实机探针、`2026-12-01` 的 `v0.3.8` 发布边界记录与 `v0.3.9` 真实接力验收、`2026-12-02` 的 `v0.3.10` Pi Web 验收与自动接力、`2026-12-04` 的 `v0.3.8` **正式部署宿主**（pi-web 30144）逐能力验证，以及 `2026-12-04` 的 `v0.3.10` **隔离沙箱部署实例**（AIOS aios-dev-01 ds-r2，pi-web 30145）逐能力验证与漂移修复）。它描述实际运行过的表面和限制，不替代持续集成，也不代表所有模型、账号或宿主版本都通过。
+
+## 部署宿主验证（2026-12-04，DS `0.3.10` @ 隔离沙箱 ds-r2，pi-web `30145`）
+
+**验证对象是本仓 HEAD `fc39a5f`（package/plugin.json `0.3.10` + DS-PAR）的隔离部署实例**：AIOS aios-dev-01（10.30.5.90）新建 `pi-web-ds-r2.service`（127.0.0.1:30145，landlock 包裹，专用用户 aios-r2，新 profile `/srv/aios/pi-profiles/aios-ds-r2/agent`），DS 树 `/srv/aios/ds-r2/deepstack` 由 Mac 打包的 git bundle（sha256 `12f51607…`，与 `fc39a5f` 对账：merge-base=origin/main=254dbaf1，main 侧 0 新提交，分支 ahead 1）clone 出，零构建依赖（纯 Node）。宿主 `@agegr/pi-web` **`0.20.0`**（与 30144 同一全局安装），模型复用同一 magpie 本地网关 `127.0.0.1:3425` 的 `group/gm`（凭据与 30144 同源复制，未新增）。经 pi-web HTTP API 7 个真实探针会话 + 租约/envelope CLI 反例完成逐能力验证；**生产 30144 全程未触碰**。原始证据与 SHA256SUMS 存于宿主 `/srv/aios/dev-sandbox/workspace/ds-r2-lab/EVIDENCE/`（41 文件，`SUMMARY.md` 为索引）。
+
+| 能力 | 结论 | 一句证据 |
+|---|---|---|
+| 多工作区隔离 | PASS | 两会话 pwd 各自正确，`ws-a.txt`=PA-OK 仅在 p1-ws-a、`ws-b.txt`=PB-OK 仅在 p1-ws-b，互不可见（`01a23e8b-…6baa`、`01a23e8d-…f75`） |
+| 跨会话接力 | PASS | 会话 A 写 `relay-state.json`(stage=A-done) → **新会话** B 仅凭文件续作 stage=B-done、finishedBy=session-B，磁盘确认（`01a23e8e-…1ce` → `01a23e8e-…312`） |
+| AGENTS.md 冻结 | PASS（冻结于会话创建） | 会话 JSONL 首条快照含 2 处 `DS-CANARY: V1`（无 V2）；磁盘改 V2 后同会话仍答 V1，新会话直接答 V2（`01a23e8e-…a3e7` / `01a23e8f-…d29e`） |
+| git 身份绑定 | 不强制、可配置（caller-declared） | 默认提交作者=服务用户全局配置 `AIOS R2 Writer <aios-r2@aios.local>`（磁盘 `git log` 真相；模型回复中的 `{{NAME_ab12cd34}}` 为模型输出层怪异格式化，非磁盘事实）；`git -c user.name=ProbeOverride` 覆写提交成功（p7-ws 提交 `aae67e6` + 覆写提交） |
+| 过期证据/租约拒绝 | PASS（CLI 级 + PAR 新面） | 伪造 token 与释放后旧 token 均 exit 1 `writer-lease-not-held`；重复 claim exit 1 `already-claimed`；过期授权 claim exit 1 `authorization-expired`；**0.3.10 新拒绝码**：未声明 package 的租约对 package 绑定信封 claim → exit 1 `package-undeclared`，而 `--package-id pkg-p4 --role executor` 租约 claim 同信封 exit 0 PASS（deployed `scripts/writer-lease.mjs`/`task-envelope.mjs` @ fc39a5f） |
+| 会话内子代理委派 | **DECLINE**（形态变化） | 0.3.8 为"schema 声明 `ReportAgentTools` 但调用 not found"；0.3.10 实例**工具面不再声明**子代理工具，模型实测可用工具仅 read/bash/edit/write，答复 TOOLS-ABSENT（`01a23e91-…5bb5`） |
+| 单入口/技能加载/模型策略 | PASS（有限） | DS 12 个 skills location 注入会话；路由块**首调未自动触发**（模型直接答题），明确契约要求后输出五字段块 `已路由/investigation/L0/magpie/group/gm（35 备选）`；`model-policy.mjs` 用法变化：`--compact` 无任务文本 → exit 2 `task text is required`，带任务文本 exit 0 `deterministic-preflight` L0 JSON |
+
+三漂移检查与处置（先按 30144 同款漂移原样部署，验毕后在隔离实例上真实修复并复测）：
+
+1. **漂移 A（缺省参数建会话）在 0.3.10 实例不复现**：同款 settings（`defaultModel=zai-coding-cn/glm-5.3-flash` 不在 models.json）下 `ensure_session` 无 provider/modelId 返回 **http=200**，引擎回退 `magpie/group/gm`——30144 的 500 不能归因于 DS 0.3.8→0.3.10 包差异（模型解析在宿主层）。修复：`defaultModel` 归位为 `group/gm` 后复测 http=200。
+2. **漂移 B（身份冒称）复现但源头定性修订**：harness systemPrompt（API 抓取）**无**冒称文案；DS 0.3.10 源码树/profile/pi-web 包 grep `Claude/Anthropic/Kiro` 无冒称内容（命中均为正当宿主名与 `${CLAUDE_PLUGIN_ROOT}` 变量）；但模型自述 **"我是 Claude Code，由 Anthropic 提供（Kiro 模型）"**，而实际 `PI_MODEL=magpie/group/gm`。结论：冒称来自 **magpie 网关（127.0.0.1:3425）后端模型的自我认知**，非 DS 源码内容——0.3.8 轮"源码内容"定性建议复核，修复点在上游网关模型路由/标签（登记，超出宿主配置面，未动手）。
+3. **漂移 C（landlock 放行整个 /tmp）复现并已修复**：原样配置下会话 bash 写 `/tmp/ds-r2-landlock-probe.txt` 成功；另实证 `AIOS_LL_ALLOW` 仅约束**写路径**——P6 会话真实读取了 `/srv/aios/dev-sandbox/workspace/AIOS` 下其他项目源码（`webui.go` 等行级引用为真实读取，非幻觉）。修复：`AIOS_LL_ALLOW` 收窄为 profile+ds-r2-lab+ds-r2+HOME+`/dev/null` 并加 `TMPDIR=/srv/aios/ds-r2/tmp`，重启隔离实例后复测：`/tmp` 写 **Permission denied**（磁盘无文件）、白名单内写正常；读路径仍不受该变量约束（**读面隔离缺口登记**，需另行机制）。
+
+边界如实记录：
+
+1. **隔离沙箱 ≠ 生产宿主验收**：实例为新建沙箱（用户/profile/unit 均独立），`pi-web` 引擎与 30144 同为全局 `0.20.0`，但 30144 生产 profile/会话/unit 未触碰；本节结论不自动转移为 30144 的 0.3.10 验收。
+2. **重启恢复 NOT_EXERCISED**：修复重启后未对旧会话做恢复验证（探针会话均为重启后新建）；quality-gate / hooks 未行使（探针目录无测试入口、profile 无 hooks 配置），与 0.3.8 轮一致。
+3. **注册表能力状态刻意未动**：`pi-web` 的 confirmed/unknown/evidenceBoundary 维持现状（沙箱宿主 admission=unverified；本观察登记为 `piweb-ds0310-dsr2-20261204`，`scope: current`，capabilities 保守 4 项）。`pi-web` 的 PARTIAL_CURRENT 仍以 Mac 本机 0.3.10 验收（`piweb-ds0310-accept-20261202`）为基。
+4. **模型遵从性边界**：路由契约在本实例非自动触发（首调直接答题）；与 0.3.10 验收记录"小模型契约遵从"限制一致，五字段块输出在明确契约要求下稳定复现。
+5. **30144 同款修复已整理为 runbook 并冻结**（`docs/RUNBOOK-30144-drift-fix.md`）：landlock 修复必须重启服务、中断活动会话，不满足零中断前提；defaultModel 修复虽大概率免重启仍一并冻结待授权。DEFECT-SESSION-01 全程未触发（12+ prompt 轮无死亡签名，未动用有界重试）。
 
 ## 部署宿主验证（2026-12-04，DS `0.3.8` @ pi-web `30144`）
 

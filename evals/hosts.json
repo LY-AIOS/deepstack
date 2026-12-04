@@ -560,6 +560,23 @@
             "session-recovery",
             "model-policy"
           ]
+        },
+        {
+          "id": "piweb-ds0310-dsr2-20261204",
+          "recordedAt": "2026-12-04",
+          "pluginVersion": "0.3.10",
+          "hostVersion": "0.20.0 (web @agegr/pi-web, AIOS aios-dev-01, isolated sandbox pi-web-ds-r2.service port 30145, landlock wrapped, dedicated user aios-r2, fresh profile aios-ds-r2; DS tree /srv/aios/ds-r2/deepstack cloned from git bundle of fc39a5f, zero build deps)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Isolated sandbox deployment of repo HEAD fc39a5f (package/plugin.json 0.3.10 + DS-PAR) verified via 7 real pi-web API sessions plus lease/envelope CLI counterexamples; production 30144 untouched throughout (evidence: /srv/aios/dev-sandbox/workspace/ds-r2-lab/EVIDENCE with SHA256SUMS, 41 files). PASS: multi-workspace isolation (ws-a/ws-b landed separately, mutually invisible); cross-session file relay A->B (stage A-done -> B-done, finishedBy=B, disk-confirmed); AGENTS.md frozen at session creation (jsonl snapshot holds 2x DS-CANARY V1, no V2; same session kept V1 after disk changed to V2; new session saw V2); git identity caller-declared (default = service-user global config AIOS R2 Writer, -c override accepted; a {{NAME_...}} token in one model reply was an output-layer formatting quirk, disk truth used); stale-evidence rejection incl. the NEW 0.3.10 PAR face: forged token and post-release stale token -> writer-lease-not-held, duplicate claim -> already-claimed, expired authorization -> authorization-expired, unbound lease vs package-bound envelope -> NEW code package-undeclared (exit 1), package-bound lease (pkg-p4/executor) claim -> PASS (exit 0). DECLINE: in-session subagent delegation changed shape - 0.3.8 declared ReportAgentTools but returned Tool not found, 0.3.10 no longer declares any subagent tool (usable tools: read/bash/edit/write only). Model policy with limits: 12 DS skill locations injected into sessions; routing block did NOT auto-fire on first plain probe (model answered directly) but reproduced the verbatim five-field block under explicit contract; model-policy.mjs signature changed (--compact without task text exits 2 'task text is required'; with task text exits 0 deterministic-preflight L0). Drift handling on this instance: drift A (defaultModel absent from models.json -> ensure_session 500 on 30144 at 0.3.8) did NOT reproduce - default-parameter ensure_session returned http=200 falling back to magpie/group/gm, so the 500 is a host-layer interaction, not a DS package delta; fixed defaultModel to group/gm and retested 200. Drift B (identity impersonation) reproduced at runtime - model self-reported 'Claude Code by Anthropic (Kiro model)' while PI_MODEL=magpie/group/gm - but harness systemPrompt has NO impersonation text and grep over the DS 0.3.10 tree / profile / pi-web package found no impersonation strings, so the source is the upstream magpie gateway (127.0.0.1:3425) backend model self-description; recorded not fixed (0.3.8 'source-code content' attribution should be re-reviewed). Drift C (landlock allows all of /tmp) reproduced and FIXED: original config allowed session writes to /tmp and AIOS_LL_ALLOW was proven write-only (P6 session genuinely read /srv/aios/dev-sandbox/workspace/AIOS sources cross-project); after narrowing AIOS_LL_ALLOW to profile+ds-r2-lab+ds-r2+HOME+/dev/null with TMPDIR=/srv/aios/ds-r2/tmp, /tmp writes are Permission denied while whitelisted writes work; read-path isolation remains an open gap (registered, needs another mechanism). Same fixes for production 30144 are frozen as an authorization-gated runbook (docs/RUNBOOK-30144-drift-fix.md) because the landlock fix requires a service restart that interrupts live sessions. DEFECT-SESSION-01 never triggered (12+ prompt turns, no dead-signature, bounded retry unused). Registry confirmed/unknown/evidenceBoundary intentionally unchanged: sandbox host admission stays unverified and pi-web PARTIAL_CURRENT still rests on the Mac-local 0.3.10 acceptance.",
+          "capabilities": [
+            "skill-loading",
+            "readonly-execution",
+            "external-cli",
+            "model-policy"
+          ]
         }
       ]
     },
