@@ -201,14 +201,19 @@ test('install-hooks refuses symlinked .claude, home targets, global hooksPath, a
   assert.equal(subdir.status, 1);
 
   // A global core.hooksPath must not leak the hook into other repositories.
-  const configFile = path.join(t.constructor.name ? fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-gitcfg-')) : os.tmpdir(), 'gitconfig');
-  t.after(() => fs.rmSync(path.dirname(configFile), { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
-  const globalHooks = path.join(path.dirname(configFile), 'global-hooks');
+  // A global core.hooksPath must not leak the hook into other repositories. It is simulated the
+  // way git actually reads it — the per-user config file under HOME — because the GIT_CONFIG_GLOBAL
+  // override is now stripped from every git subprocess: it is an environment-driven injection
+  // channel (it can carry core.sshCommand), not a legitimate configuration surface.
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-home-'));
+  t.after(() => fs.rmSync(fakeHome, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
+  const globalHooks = path.join(fakeHome, 'global-hooks');
+  const configFile = path.join(fakeHome, '.gitconfig');
   // Write through git: a raw Windows path contains backslashes, which git config treats as escapes.
   const configWrite = spawnSync('git', ['config', '--file', configFile, 'core.hooksPath', globalHooks], { encoding: 'utf8', shell: false });
   assert.equal(configWrite.status, 0, configWrite.stderr);
   const escaped = spawnSync(process.execPath, [installer, repo, '--git', '--compact'], {
-    cwd: root, encoding: 'utf8', shell: false, env: { ...process.env, GIT_CONFIG_GLOBAL: configFile },
+    cwd: root, encoding: 'utf8', shell: false, env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome },
   });
   assert.equal(escaped.status, 1, escaped.stdout + escaped.stderr);
   assert.match(escaped.stdout + escaped.stderr, /escapes the repository git dir/);

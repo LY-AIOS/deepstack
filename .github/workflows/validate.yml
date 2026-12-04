@@ -32,7 +32,10 @@ jobs:
     # POSIX job additionally exercises schema-1 `npm` and symlink tests.
     # Node 20 cannot expand `tests/*.test.mjs` on this runner, so files are listed explicitly;
     # verify.mjs fails when this list drifts from the tests/ directory.
-    timeout-minutes: 25
+    # The job budget must exceed the SUM of its step budgets: a job that times out first cancels
+    # the concurrency/crash counterexample suites silently, and the run looks red without saying
+    # which suites never executed.
+    timeout-minutes: 60
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,12 +45,16 @@ jobs:
       - run: node scripts/check-plugin.mjs --compact
       - name: suites (contracts, evidence, hooks)
         timeout-minutes: 8
-        run: node --test --test-timeout=180000 tests/agent-preflight.test.mjs tests/ci-evidence.test.mjs tests/compact-output.test.mjs tests/hook-runner.test.mjs tests/install-hooks.test.mjs tests/issue-governance.test.mjs tests/manifest-provenance.test.mjs tests/model-policy.test.mjs tests/offline-bench.test.mjs tests/project-doctor.test.mjs tests/readonly-guard.test.mjs tests/review-evidence.test.mjs tests/security-audit.test.mjs
+        run: node --test --test-timeout=180000 tests/agent-preflight.test.mjs tests/ci-evidence.test.mjs tests/compact-output.test.mjs tests/hook-runner.test.mjs tests/install-hooks.test.mjs tests/issue-governance.test.mjs tests/manifest-provenance.test.mjs tests/model-policy.test.mjs tests/offline-bench.test.mjs tests/project-doctor.test.mjs tests/readonly-guard.test.mjs tests/review-evidence.test.mjs tests/security-audit.test.mjs tests/security-boundaries.test.mjs
       - name: suites (scm, staged, gates, acceptance)
         if: always()
         timeout-minutes: 10
         run: node --test --test-timeout=180000 tests/host-acceptance.test.mjs tests/host-capability-evidence.test.mjs tests/quality-gate-mixed.test.mjs tests/scm-workflow.test.mjs tests/staged-check.test.mjs
-      - name: suites (v0.3.8 concurrency and contracts)
+      - name: suites (v0.3.8 concurrency)
         if: always()
-        timeout-minutes: 10
-        run: node --test --test-timeout=180000 tests/check-plugin.test.mjs tests/ds-par.test.mjs tests/envelope-evidence-consumption.test.mjs tests/envelope-security-concurrency.test.mjs tests/evidence-baselines.test.mjs tests/synthetic-acceptance.test.mjs tests/goal-state.test.mjs tests/review-evidence-cli.test.mjs tests/task-envelope.test.mjs tests/writer-lease.test.mjs
+        timeout-minutes: 16
+        run: node --test --test-timeout=180000 tests/ds-par.test.mjs tests/envelope-security-concurrency.test.mjs tests/synthetic-acceptance.test.mjs tests/task-envelope.test.mjs tests/writer-lease.test.mjs
+      - name: suites (v0.3.8 contracts)
+        if: always()
+        timeout-minutes: 16
+        run: node --test --test-timeout=180000 tests/check-plugin.test.mjs tests/envelope-evidence-consumption.test.mjs tests/evidence-baselines.test.mjs tests/goal-state.test.mjs tests/review-evidence-cli.test.mjs

@@ -134,7 +134,10 @@ function spawnWithTimeout(target, { cwd, timeoutMs, env }) {
     child.stdout.on("data", (chunk) => stdoutChunks.push(chunk));
     child.stderr.on("data", (chunk) => stderrChunks.push(chunk));
     child.on("error", (error) => {
-      finish(error.code === "ENOENT" ? "NOT_CONFIGURED" : "FAIL", null, error.message);
+      // A command that cannot even be SPAWNED (missing executable, Windows `npm.cmd` that
+      // Node cannot exec with shell:false) is an execution FAILURE, not "nothing configured".
+      // Reporting NOT_CONFIGURED here turns "the gate never ran" into "the gate passed".
+      finish("FAIL", null, error.message);
     });
     child.on("close", (code) => {
       finish(timedOut ? "TIMEOUT" : code === 0 ? "PASS" : "FAIL", code);
