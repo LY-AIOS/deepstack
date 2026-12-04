@@ -10,5 +10,7 @@
 - [宿主轻量执行](v0311-06-host-fast-path.svg)：v0.3.12 候选：程序负责约束与格式，模型负责理解。
 - [代码探索：原生与可选图谱](v0311-07-codegraph.svg)：v0.3.12 候选；实际收益必须以对照实验验证。
 - [Ponytail × CodeGraph × DeepStack](v0311-08-integration.svg)：职责组合而非插件堆叠；后续候选。
+- [v0.3.12 四层架构与职责边界](v0312-01-layered-architecture.svg)：外部控制平面、Pi/Pi-Web 宿主、DeepStack 内核与薄适配层、OS/容器/VM 隔离（D0/D1 归档）。
+- [v0.3.12 宿主生命周期、拦截与混合执行](v0312-02-lifecycle-and-interception.svg)：Pi/Pi-Web 生命周期实测映射、`tool_call` 覆盖与旁路边界、进程内+异步子进程混合路径。
 
-对应 [v0.3.11 设计](../V0.3.11-DESIGN.md) 与 [讨论纪要](../reviews/2026-12-02-v0310-to-v0311.md)。后续图件优先更新对应语义文件，不为样式重复建图。
+对应 [v0.3.11 设计](../V0.3.11-DESIGN.md)、[v0.3.12 设计](../V0.3.12-DESIGN.md) 与 [讨论纪要](../reviews/2026-12-02-v0310-to-v0311.md)。后续图件优先更新对应语义文件，不为样式重复建图。

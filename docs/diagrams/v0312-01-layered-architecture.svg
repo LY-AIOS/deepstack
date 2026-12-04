@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 540" role="img" aria-labelledby="title desc">
+  <title id="title">DeepStack v0.3.12 四层架构与职责边界</title>
+  <desc id="desc">展示外部控制平面、DeepStack 确定性内核与薄适配层、Pi/Pi-Web 宿主与 OS/容器/VM 隔离之间的职责划分</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-red" markerWidth="9" markerHeight="8" refX="8" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#b91c1c"/>
+    </marker>
+  </defs>
+  <rect width="980" height="540" rx="18" fill="#f8fafc"/>
+  <text x="36" y="42" font-family="sans-serif" font-size="24" font-weight="700" fill="#0f172a">DeepStack v0.3.12 总体架构：四层职责边界</text>
+  <text x="36" y="68" font-family="sans-serif" font-size="14" fill="#475569">现有确定性内核 + Pi 原生薄适配层 + CLI 兼容降级（D0 设计归档，不建第二控制平面或第二沙箱）</text>
+
+  <!-- Layer 1: External Control Plane and Project Authority -->
+  <rect x="36" y="90" width="908" height="92" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="56" y="118" font-family="sans-serif" font-size="17" font-weight="700" fill="#1e3a8a">1. 外部控制平面与项目权威（外部控制平面 / 目标项目仓库）</text>
+  <text x="56" y="142" font-family="sans-serif" font-size="13" fill="#1e40af">• 任务派发与批次调度（autonomy / execution packages） • 唯一正式集成权与主线交付通道</text>
+  <text x="56" y="164" font-family="sans-serif" font-size="13" fill="#1e40af">• 业务合同（CURRENT / Issues / Story） • 独立验证池与人工 ACCEPTED 裁决</text>
+
+  <!-- Layer 2: Host Runtime -->
+  <rect x="36" y="204" width="438" height="196" rx="12" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <text x="56" y="232" font-family="sans-serif" font-size="17" font-weight="700" fill="#14532d">2. 宿主执行层（Pi CLI / Pi-Web）</text>
+  <text x="56" y="256" font-family="sans-serif" font-size="13" fill="#166534">• Agent 循环、模型路由与会话持久化</text>
+  <text x="56" y="278" font-family="sans-serif" font-size="13" fill="#166534">• Extension 生命周期（tool_call / agent_before_settle /</text>
+  <text x="68" y="296" font-family="sans-serif" font-size="13" fill="#166534">agent_settled / session_start / session_shutdown）</text>
+  <text x="56" y="320" font-family="sans-serif" font-size="13" fill="#166534">• Extension UI（setStatus / setWidget）</text>
+  <text x="56" y="344" font-family="sans-serif" font-size="13" fill="#166534">• 子 Agent 编排与 Worktree 管理</text>
+  <text x="56" y="374" font-family="sans-serif" font-size="12" font-weight="600" fill="#991b1b">注意：Built-in PTY 终端与 subagent(loadExtensions=false) 绕过 Hook</text>
+
+  <!-- Layer 3: DeepStack Thin Adapter + Core -->
+  <rect x="506" y="204" width="438" height="196" rx="12" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+  <text x="526" y="232" font-family="sans-serif" font-size="17" font-weight="700" fill="#115e59">3. DeepStack 薄适配层 + 确定性内核（零依赖 ESM）</text>
+  <rect x="526" y="246" width="398" height="64" rx="8" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
+  <text x="540" y="268" font-family="sans-serif" font-size="13" font-weight="700" fill="#0f766e">原生薄适配层（D2 候选，进程内纯判断）</text>
+  <text x="540" y="288" font-family="sans-serif" font-size="12" fill="#334155">model-policy 预检 | protectedPaths 拦截 | 状态投影 | 令牌私有 Map</text>
+  <text x="540" y="303" font-family="sans-serif" font-size="12" fill="#334155">未加载宿主自动回退：SKILL.md + CLI / governance-batch.mjs</text>
+
+  <rect x="526" y="320" width="398" height="66" rx="8" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+  <text x="540" y="342" font-family="sans-serif" font-size="13" font-weight="700" fill="#334155">确定性内核（异步子进程调用，shell: false）</text>
+  <text x="540" y="362" font-family="sans-serif" font-size="12" fill="#475569">writer-lease | task-envelope | governance-batch | review/ci-evidence</text>
+  <text x="540" y="377" font-family="sans-serif" font-size="12" fill="#475569">per-child env 注入 DEEPSTACK_WRITER_TOKEN（绝不入全局 env）</text>
+
+  <!-- Layer 4: OS / Container / VM Isolation -->
+  <rect x="36" y="422" width="908" height="84" rx="12" fill="#fef2f2" stroke="#b91c1c" stroke-width="2"/>
+  <text x="56" y="450" font-family="sans-serif" font-size="17" font-weight="700" fill="#991b1b">4. OS / 容器 / 独立 VM 真实隔离层（Managed 模式硬前提）</text>
+  <text x="56" y="474" font-family="sans-serif" font-size="13" fill="#7f1d1d">• 独立 OS UID / 独立 clone / Landlock 或容器边界，阻断同 UID 旁路、PTY 逃逸与正式凭据读取</text>
+  <text x="56" y="494" font-family="sans-serif" font-size="13" fill="#7f1d1d">• Extension Hook 仅作协作式门禁，绝不宣称为同 UID 安全沙箱</text>
+
+  <!-- Arrows -->
+  <path d="M255 182v20" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" fill="none"/>
+  <path d="M725 182v20" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" fill="none"/>
+  <path d="M474 282h30" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" fill="none"/>
+  <path d="M504 338h-30" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" fill="none"/>
+  <path d="M255 400v20" stroke="#b91c1c" stroke-width="2" marker-end="url(#arrow-red)" fill="none"/>
+  <path d="M725 400v20" stroke="#475569" stroke-width="2" marker-end="url(#arrow)" fill="none"/>
+</svg>
