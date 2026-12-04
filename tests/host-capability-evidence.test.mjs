@@ -169,3 +169,36 @@ test('B12: the skill-gate CLI verdict equals the direct lib verdict for real reg
     assert.equal(fromCli.parallelAllowed, fromLib.parallelAllowed, `${hostId}: CLI parallelAllowed must match lib`);
   }
 });
+
+test('Phase 4 H06: parallel capabilities stitched across different hostVersions or missing hostVersion must DECLINE', () => {
+  const split = gate(host({
+    manualObservations: [
+      { ...obs('cur-par', 'current', 'PASS', CURRENT, ['parallel-agents']), hostVersion: '1.0.0' },
+      { ...obs('cur-iso', 'current', 'PASS', CURRENT, ['isolated-workspace']), hostVersion: '2.0.0' },
+    ],
+  }));
+  assert.equal(split.decision, 'DECLINE');
+  assert.equal(split.parallelAllowed, false);
+  assert.equal(split.parallelScenario.reason, 'parallel-capability-version-split');
+  assert.equal(split.parallelScenario.coherentHostVersion, null);
+  assert.equal(split.gates[0].reason, 'capabilities-version-split');
+
+  const emptyHv = gate(host({
+    manualObservations: [
+      { ...obs('cur-pair-blank', 'current', 'PASS', CURRENT, ['parallel-agents', 'isolated-workspace']), hostVersion: '   ' },
+    ],
+  }));
+  assert.equal(emptyHv.decision, 'DECLINE');
+  assert.equal(emptyHv.parallelAllowed, false);
+
+  // Separate observations in the SAME coherent hostVersion DO pass cleanly
+  const sameHv = gate(host({
+    manualObservations: [
+      { ...obs('cur-par', 'current', 'PASS', CURRENT, ['parallel-agents']), hostVersion: '1.5.0' },
+      { ...obs('cur-iso', 'current', 'PASS', CURRENT, ['isolated-workspace']), hostVersion: '1.5.0' },
+    ],
+  }));
+  assert.equal(sameHv.decision, 'ALLOW');
+  assert.equal(sameHv.parallelAllowed, true);
+  assert.equal(sameHv.parallelScenario.coherentHostVersion, '1.5.0');
+});

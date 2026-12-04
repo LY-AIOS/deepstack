@@ -355,25 +355,40 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     // CI mirror of the runtime currency gate (lib/host-gates.mjs): confirming the parallel pair
     // is only allowed while the boundary states current-version verification, so stale confirmations
     // can never re-enter the registry through a data edit alone.
-    const confirmsParallel = (host.confirmed || []).some(
-      (capability) => capability === "parallel-agents" || capability === "isolated-workspace",
-    );
+    const confirmsParallel = (host.confirmed || []).some((capability) => gatedCaps.has(capability));
     if (confirmsParallel && boundary && boundary.verifiedAtCurrentVersion !== true) {
       errors.push(`evals/hosts.json: ${host.id} confirms parallel capabilities while verifiedAtCurrentVersion=${boundary.verifiedAtCurrentVersion}`);
     }
-    // DS-0310-B mirror of the runtime per-capability currency (lib/host-gates.mjs): a confirmed
-    // gated capability is admitted parallel only on a scope=current PASS observation that names
-    // it and targets the boundary plugin version. Historical, failed, drifted or unnamed evidence
-    // must not survive a registry data edit, whatever the host-wide boundary stamp says.
+    // H06 + DS-0310-B mirror: require non-empty hostVersion and kind on current observations, and
+    // verify confirmed gated capabilities are backed by a single coherent hostVersion.
+    for (const observation of host.manualObservations || []) {
+      if (observation.scope !== "current") continue;
+      if (typeof observation.hostVersion !== "string" || !observation.hostVersion.trim()) {
+        errors.push(`evals/hosts.json: ${host.id} observation ${observation.id} (scope=current) must declare a non-empty hostVersion`);
+      }
+      if (typeof observation.kind !== "string" || !observation.kind.trim()) {
+        errors.push(`evals/hosts.json: ${host.id} observation ${observation.id} (scope=current) must declare a non-empty kind`);
+      }
+    }
     const mirrorAnchor = boundary?.currentPluginVersion;
-    for (const capability of gatedCaps) {
-      if (!confirmed.has(capability)) continue;
-      const live = typeof mirrorAnchor === "string" && (host.manualObservations || []).some((observation) => observation.scope === "current"
-        && observation.outcome === "PASS" && observation.pluginVersion === mirrorAnchor
-        && Array.isArray(observation.capabilities) && observation.capabilities.includes(capability));
+    const confirmedGated = [...gatedCaps].filter((cap) => confirmed.has(cap));
+    const currentPassByVersion = new Map();
+    for (const observation of host.manualObservations || []) {
+      if (observation.scope !== "current" || observation.outcome !== "PASS" || observation.pluginVersion !== mirrorAnchor) continue;
+      if (typeof observation.hostVersion !== "string" || !observation.hostVersion.trim() || !Array.isArray(observation.capabilities)) continue;
+      const hv = observation.hostVersion.trim();
+      if (!currentPassByVersion.has(hv)) currentPassByVersion.set(hv, new Set());
+      const hvCaps = currentPassByVersion.get(hv);
+      for (const cap of observation.capabilities) hvCaps.add(cap);
+    }
+    for (const capability of confirmedGated) {
+      const live = typeof mirrorAnchor === "string" && [...currentPassByVersion.values()].some((hvCaps) => hvCaps.has(capability));
       if (!live) {
         errors.push(`evals/hosts.json: ${host.id} confirms ${capability} (a parallel-gated capability) without a current-version PASS observation covering it`);
       }
+    }
+    if (confirmedGated.length > 0 && ![...currentPassByVersion.values()].some((hvCaps) => confirmedGated.every((c) => hvCaps.has(c)))) {
+      errors.push(`evals/hosts.json: ${host.id} confirms multiple parallel-gated capabilities across split hostVersions without one coherent hostVersion covering all of them`);
     }
     if (host.id === "pi-web" && confirmed.size > 0 && !(host.manualObservations || []).length) {
       errors.push("evals/hosts.json: pi-web cannot confirm capabilities without its own observation");

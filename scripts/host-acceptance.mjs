@@ -14,6 +14,7 @@ import {
 import { compactHostAcceptance } from "../lib/compact-output.mjs";
 import { canonicalPath } from "../lib/path-utils.mjs";
 import { adjudicateSkillGates } from "../lib/host-gates.mjs";
+import { cleanGitEnv } from "../lib/git-env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_OUTPUT_BYTES = 256 * 1024;
@@ -24,7 +25,7 @@ function readJson(rel) {
 }
 
 function gitHeadSha() {
-  const r = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", shell: false, timeout: 15_000 });
+  const r = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", shell: false, timeout: 15_000, env: cleanGitEnv() });
   return r.status === 0 ? r.stdout.trim() : "unknown";
 }
 
@@ -59,15 +60,26 @@ function runArgv(argv, options = {}) {
     const child = spawn(argv[0], argv.slice(1), {
       cwd: options.cwd || root,
       env: { ...process.env, ...options.env },
+      shell: false,
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
     let killed = false;
+    let settled = false;
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(payload);
+    };
     const timer = setTimeout(() => {
       killed = true;
       child.kill("SIGKILL");
     }, timeoutMs);
+    child.on("error", (err) => {
+      finish({ status: "ERROR", exitCode: null, stdout, stderr: `${stderr}${err.message}`, signal: null });
+    });
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
       if (stdout.length > MAX_OUTPUT_BYTES) child.kill("SIGKILL");
@@ -76,9 +88,8 @@ function runArgv(argv, options = {}) {
       stderr += chunk;
     });
     child.on("close", (code, signal) => {
-      clearTimeout(timer);
-      if (killed) resolve({ status: "TIMEOUT", exitCode: null, stdout, stderr, signal });
-      else resolve({ status: code === 0 ? "OK" : "ERROR", exitCode: code, stdout, stderr, signal });
+      if (killed) finish({ status: "TIMEOUT", exitCode: null, stdout, stderr, signal });
+      else finish({ status: code === 0 ? "OK" : "ERROR", exitCode: code, stdout, stderr, signal });
     });
   });
 }
@@ -402,7 +413,9 @@ async function main() {
 
   if (command === "record-fixture") {
     const outIdx = args.indexOf("--out");
-    const outPath = outIdx >= 0 ? resolveSafePath(args[outIdx + 1]) : path.join(os.tmpdir(), `deepstack-host-evidence-${Date.now()}.json`);
+    const outPath = outIdx >= 0
+      ? resolveSafePath(args[outIdx + 1])
+      : path.join(fs.mkdtempSync(path.join(os.tmpdir(), "deepstack-host-evidence-")), "evidence.json");
     const routerCases = readJson("evals/router-cases.json");
     const contract = readJson("evals/route-acceptance.json");
     const evidence = buildFixtureEvidenceBase({

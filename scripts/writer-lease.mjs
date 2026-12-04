@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
+import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter, recoverWriterOpLock } from '../lib/writer-lease.mjs';
 const [command, repo, ...rest] = process.argv.slice(2);
-if (!repo || !['acquire', 'verify', 'release', 'status', 'break'].includes(command)) {
-  console.error('Usage: node scripts/writer-lease.mjs <acquire|verify|release|status|break> <repo> [owner|--force --reason <text> --expect-id <lease-id-from-status>]');
+if (!repo || !['acquire', 'verify', 'release', 'status', 'break', 'recover-op-lock'].includes(command)) {
+  console.error('Usage: node scripts/writer-lease.mjs <acquire|verify|release|status|break|recover-op-lock> <repo> [owner|--force --reason <text> [--expect-id <lease-id-from-status>]]');
   console.error('acquire may bind the lease to an execution package: --package-id <id> [--role <role>] [--workspace <ws>]');
   console.error('verify/release use DEEPSTACK_WRITER_TOKEN environment variable, not argv');
   process.exit(2);
 }
 const allowed = command === 'acquire' ? new Set(['--package-id', '--role', '--workspace'])
-  : command === 'break' ? new Set(['--force', '--reason', '--expect-id']) : new Set();
+  : command === 'break' ? new Set(['--force', '--reason', '--expect-id'])
+  : command === 'recover-op-lock' ? new Set(['--force', '--reason']) : new Set();
 const flags = new Map();
 const positional = [];
 function invalidArgs() {
@@ -36,6 +37,10 @@ if (command === 'status') {
   else if (result.status !== 'UNLOCKED' && result.status !== 'LOCKED') process.exitCode = 1;
 } else if (command === 'break') {
   const result = breakWriter(repo, { force: flags.has('--force'), reason: flag('--reason') ?? '', expectId: flag('--expect-id') ?? '' });
+  console.log(JSON.stringify(result));
+  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+} else if (command === 'recover-op-lock') {
+  const result = recoverWriterOpLock(repo, { force: flags.has('--force'), reason: flag('--reason') ?? '' });
   console.log(JSON.stringify(result));
   if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
 } else {

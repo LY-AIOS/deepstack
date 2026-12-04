@@ -361,8 +361,8 @@ test('a case that opts out of the preflight is not failed by the snapshot guard'
 test('skill-gate adjudicates deterministically: full pair allows, partial declines, unknown fails', async () => {
   const { pathToFileURL } = await import('node:url');
   const { adjudicateSkillGates } = await import(pathToFileURL(path.join(root, 'lib', 'host-gates.mjs')).href);
-  // DS-0310-B: an ALLOW fixture now needs current-version PASS evidence naming each gated capability.
-  const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
+  // DS-0310-B + H06: an ALLOW fixture now needs current-version PASS evidence naming each gated capability with hostVersion.
+  const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', hostVersion: '1.0.0', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
   const currentBoundary = { currentPluginVersion: '0.3.9', verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT' };
   const registry = {
     capabilities: ['parallel-agents', 'isolated-workspace', 'readonly-execution'],
@@ -453,7 +453,7 @@ test('skill-gate requires current-version evidence: stale confirmations never op
     skillGates: { arena: ['parallel-agents', 'isolated-workspace'], swarm: ['parallel-agents', 'isolated-workspace'] },
     parallelCapabilities: ['parallel-agents', 'isolated-workspace'],
   };
-  const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
+  const pairObs = [{ id: 'cur-pair', recordedAt: '2026-12-02', pluginVersion: '0.3.9', hostVersion: '1.0.0', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'pair exercised on the current version', capabilities: ['parallel-agents', 'isolated-workspace'] }];
   const host = (boundary, manualObservations = []) => ({
     id: 'h',
     acceptance: { admission: 'experimental' },

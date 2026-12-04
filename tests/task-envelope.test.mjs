@@ -96,15 +96,16 @@ test('envelope: claim fences attempt, revision, expiry, and duplicate owners', a
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
   assert.equal(lease.status, 'PASS');
-  const claimed = envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id });
+  const claimed = envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(claimed.status, 'PASS');
-  const replay = envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id });
+  const replay = envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(replay.status, 'PASS');
   assert.equal(replay.replayed, true);
-  rejected('second-owner', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: '00000000-0000-4000-8000-000000000002' }) }, 'already-claimed', { owner: 'w1' });
-  rejected('claim-revision-conflict', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: TREE_A, owner: 'w1', leaseId: lease.id }) }, 'revision-conflict');
-  rejected('claim-zero-attempt', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 0, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }) }, 'invalid-attempt');
-  rejected('claim-future-attempt', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }) }, 'unknown-attempt');
+  rejected('missing-token-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: lease.id }) }, 'writer-token-required');
+  rejected('second-owner', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: lease.id, writerToken: lease.token }) }, 'already-claimed', { owner: 'w1' });
+  rejected('claim-revision-conflict', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: TREE_A, owner: 'w1', leaseId: lease.id, writerToken: lease.token }) }, 'revision-conflict');
+  rejected('claim-zero-attempt', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 0, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }) }, 'invalid-attempt');
+  rejected('claim-future-attempt', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }) }, 'unknown-attempt');
 });
 
 test('envelope: claim with expired authorization is rejected', async (t) => {
@@ -117,7 +118,7 @@ test('envelope: claim with expired authorization is rejected', async (t) => {
     authorizationExpiresAt: '2020-01-01T00:00:00.000Z', dispatchedBy: 'coordinator',
   }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  rejected('authorization-expired', { body: envelopeLib.claimTask(fx.root, 't-expired', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }) }, 'authorization-expired');
+  rejected('authorization-expired', { body: envelopeLib.claimTask(fx.root, 't-expired', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }) }, 'authorization-expired');
 });
 
 test('envelope: receipt requires claim, live lease, evidence bound to the candidate tree, and CAS', async (t) => {
@@ -128,10 +129,10 @@ test('envelope: receipt requires claim, live lease, evidence bound to the candid
   const lease = acquireWriter(fx.root, 'w1');
   const complete = (overrides = {}) => envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: ['review:reports/r1.json@' + TREE_B], resultStatus: 'completed', leaseId: lease.id, ...overrides,
+    evidenceRefs: ['review:reports/r1.json@' + TREE_B], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token, ...overrides,
   });
   rejected('complete-before-claim', { body: complete() }, 'illegal-transition', { state: 'dispatched' });
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   rejected('receipt-wrong-lease', { body: complete({ leaseId: '00000000-0000-4000-8000-000000000009' }) }, 'writer-lease-not-current');
   rejected('receipt-bad-lease-format', { body: complete({ leaseId: 'not-a-lease' }) }, 'invalid-lease-id');
   rejected('evidence-required', { body: complete({ evidenceRefs: [] }) }, 'evidence-required');
@@ -143,7 +144,7 @@ test('envelope: receipt requires claim, live lease, evidence bound to the candid
   assert.equal(done.status, 'PASS');
   assert.equal(done.state, 'executed');
   rejected('handoff-after-receipt', { body: envelopeLib.handoffTask(fx.root, 't-envelope', {
-    attempt: 1, stopReason: 'changed my mind', workspaceClean: true, leaseReleased: true, leaseId: lease.id }) }, 'illegal-transition', { state: 'executed' });
+    attempt: 1, stopReason: 'changed my mind', workspaceClean: true, leaseReleased: true, leaseId: lease.id, writerToken: lease.token }) }, 'illegal-transition', { state: 'executed' });
   const replay = complete();
   assert.equal(replay.status, 'PASS');
   assert.equal(replay.replayed, true);
@@ -158,44 +159,55 @@ test('envelope: takeover after handoff fences the old attempt and lease identity
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const first = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: first.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: first.id, writerToken: first.token }).status, 'PASS');
   rejected('handoff-dirty-no-ref', { body: envelopeLib.handoffTask(fx.root, 't-envelope', {
-    attempt: 1, stopReason: 'waiting for CI evidence', workspaceClean: false, leaseReleased: true, leaseId: first.id }) }, 'reconciliation-incomplete');
+    attempt: 1, stopReason: 'waiting for CI evidence', workspaceClean: false, leaseReleased: true, leaseId: first.id, writerToken: first.token }) }, 'reconciliation-incomplete');
   const handoff = envelopeLib.handoffTask(fx.root, 't-envelope', {
     attempt: 1, stopReason: 'waiting for CI evidence', workspaceClean: false,
-    externalEffectsRef: 'journal:runs/r1.json', leaseReleased: true, leaseId: first.id,
+    externalEffectsRef: 'journal:runs/r1.json', leaseReleased: true, leaseId: first.id, writerToken: first.token,
   });
   assert.equal(handoff.status, 'PASS');
   assert.equal(handoff.state, 'handed-off');
   const handoffReplay = envelopeLib.handoffTask(fx.root, 't-envelope', {
     attempt: 1, stopReason: 'waiting for CI evidence', workspaceClean: false,
-    externalEffectsRef: 'journal:runs/r1.json', leaseReleased: true, leaseId: first.id,
+    externalEffectsRef: 'journal:runs/r1.json', leaseReleased: true, leaseId: first.id, writerToken: first.token,
   });
   assert.equal(handoffReplay.status, 'PASS');
   assert.equal(handoffReplay.replayed, true);
   rejected('handoff-conflict', { body: envelopeLib.handoffTask(fx.root, 't-envelope', {
     attempt: 1, stopReason: 'a different stop story', workspaceClean: false,
-    externalEffectsRef: 'journal:runs/r1.json', leaseReleased: true, leaseId: first.id }) }, 'handoff-conflict');
+    externalEffectsRef: 'journal:runs/r1.json', leaseReleased: true, leaseId: first.id, writerToken: first.token }) }, 'handoff-conflict');
   // The lease layer enforces the declared release: the takeover lease cannot even be acquired while
   // the old writer still holds the only lease slot.
   assert.equal(releaseWriter(fx.root, first.token).status, 'PASS');
   assert.equal(envelopeLib.redispatchTask(fx.root, 't-envelope', {
     expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
   }).status, 'PASS');
-  rejected('old-writer-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: first.id }) }, 'stale-attempt');
-  rejected('old-writer-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+  rejected('released-writer-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: first.id, writerToken: first.token }) }, 'writer-lease-not-held');
+  rejected('released-writer-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: first.id }) }, 'stale-attempt');
+    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: first.id, writerToken: first.token }) }, 'writer-lease-not-held');
   const takeover = acquireWriter(fx.root, 'w2');
   assert.equal(takeover.status, 'PASS');
   assert.notEqual(takeover.id, first.id, 're-acquired lease must be a fresh identity');
-  rejected('lease-reused', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w1', leaseId: first.id }) }, 'lease-reused');
+  rejected('old-attempt-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: takeover.id, writerToken: takeover.token }) }, 'stale-attempt');
+  rejected('old-attempt-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: takeover.id, writerToken: takeover.token }) }, 'stale-attempt');
+  rejected('stale-lease-id-with-live-token', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w1', leaseId: first.id, writerToken: takeover.token }) }, 'writer-lease-not-current');
   rejected('takeover-receipt-at-unclaimed-attempt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 2, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: first.id }) }, 'illegal-transition', { state: 'dispatched' });
-  const claimed = envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w2', leaseId: takeover.id });
+    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: takeover.id, writerToken: takeover.token }) }, 'illegal-transition', { state: 'dispatched' });
+  const claimed = envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w2', leaseId: takeover.id, writerToken: takeover.token });
   assert.equal(claimed.status, 'PASS');
   assert.equal(claimed.attempt, 2);
+  // Even a live writer cannot reuse its own lease identity across attempts on the same task.
+  assert.equal(envelopeLib.handoffTask(fx.root, 't-envelope', {
+    attempt: 2, stopReason: 'testing single-use lease fence', workspaceClean: true,
+    leaseReleased: false, leaseId: takeover.id, writerToken: takeover.token }).status, 'PASS');
+  assert.equal(envelopeLib.redispatchTask(fx.root, 't-envelope', {
+    expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' }).status, 'PASS');
+  rejected('lease-reused', { body: envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 3, expectedRevision: BASE, owner: 'w2', leaseId: takeover.id, writerToken: takeover.token }) }, 'lease-reused');
 });
 
 test('envelope: redispatch requires a terminal previous attempt', async (t) => {
@@ -225,10 +237,10 @@ test('envelope: verify detects stale candidate binding and forged create digests
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: ['ci:runs/1.json@' + TREE_B], resultStatus: 'completed', leaseId: lease.id,
+    evidenceRefs: ['ci:runs/1.json@' + TREE_B], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token,
   }).status, 'PASS');
   assert.equal(envelopeLib.verifyTask(fx.root, 't-envelope').status, 'PASS');
   assert.equal(envelopeLib.verifyTask(fx.root, 't-envelope', { expectedTreeSha: TREE_B }).status, 'PASS');
@@ -276,13 +288,13 @@ test('envelope: foreign corruption under exclusive names fails closed for mutati
   assert.equal(shown.body.view.state, 'dispatched', 'corrupt content must be invisible to the fold');
   assert.ok(shown.body.view.notes.some((note) => note.startsWith('corrupt-event:')), 'corruption must be reported');
   const lease = acquireWriter(fx.root, 'w1');
-  const blocked = envelopeLib.claimTask(fx.root, 't-crash', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id });
+  const blocked = envelopeLib.claimTask(fx.root, 't-crash', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(blocked.status, 'UNKNOWN', 'mutation must fail closed on a polluted name');
   assert.equal(blocked.reason, 'event-corrupt');
   assert.equal(envelopeLib.verifyTask(fx.root, 't-crash').status, 'UNKNOWN');
   // Human cleanup (simulated: only a person may remove envelope state) restores the flow.
   fs.unlinkSync(path.join(dir, '1.claimed.json'));
-  const claimed = envelopeLib.claimTask(fx.root, 't-crash', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id });
+  const claimed = envelopeLib.claimTask(fx.root, 't-crash', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(claimed.status, 'PASS');
   assert.equal(envelopeLib.verifyTask(fx.root, 't-crash').status, 'PASS');
 });
@@ -307,7 +319,7 @@ test('envelope: structural forgery (unterminal redispatch) fails closed for muta
   assert.equal(verdict.status, 'FAIL');
   assert.equal(verdict.reason, 'redispatch-without-terminal:1');
   const lease = acquireWriter(fx.root, 'w1');
-  const mutation = envelopeLib.claimTask(fx.root, 't-forged', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id });
+  const mutation = envelopeLib.claimTask(fx.root, 't-forged', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(mutation.status, 'UNKNOWN', 'mutations refuse a corrupt envelope');
   assert.match(mutation.reason, /^envelope-corrupt:/);
 });
@@ -324,7 +336,8 @@ test('envelope: real concurrent claims and receipts elect exactly one winner per
   fs.writeFileSync(driver, `
     import { claimTask, completeTask, handoffTask } from ${JSON.stringify(LIB_URL)};
     const [repo, taskId, op, leaseId, arg] = process.argv.slice(2);
-    const base = { attempt: 1, expectedRevision: ${JSON.stringify(BASE)} };
+    const writerToken = process.env.DEEPSTACK_WRITER_TOKEN;
+    const base = { attempt: 1, expectedRevision: ${JSON.stringify(BASE)}, writerToken };
     const result = op === 'claim'
       ? await claimTask(repo, taskId, { ...base, owner: 'w', leaseId })
       : op === 'complete'
@@ -337,9 +350,11 @@ test('envelope: real concurrent claims and receipts elect exactly one winner per
   t.after(() => { try { fs.unlinkSync(driver); } catch { /* already gone */ } });
   // True contention: all six children run at the same time (spawn, not sequential spawnSync).
   // A watchdog kill keeps a wedged driver from stalling the whole suite until its job timeout.
+  const lease = acquireWriter(fx.root, 'w');
+  assert.equal(lease.status, 'PASS');
   const concurrent = (ops) => Promise.all(ops.map(([op, leaseId, arg]) => new Promise((resolve, rejectTimer) => {
     const child = spawn(process.execPath, [driver, '.', 't-race', op, leaseId, arg],
-      { cwd: fx.root, stdio: ['ignore', 'pipe', 'pipe'] });
+      { cwd: fx.root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DEEPSTACK_WRITER_TOKEN: lease.token } });
     let out = '';
     const timer = setTimeout(() => { child.kill('SIGKILL'); rejectTimer(new Error(`driver ${op} exceeded 30s`)); }, 30_000);
     child.stdout.on('data', (chunk) => { out += chunk; });
@@ -348,8 +363,6 @@ test('envelope: real concurrent claims and receipts elect exactly one winner per
       try { resolve(JSON.parse(out)); } catch (error) { rejectTimer(error); }
     });
   })));
-  const lease = acquireWriter(fx.root, 'w');
-  assert.equal(lease.status, 'PASS');
   // All contenders present the SAME live lease and owner (a retrying client): the exclusive claim
   // NAME arbitrates, and identical retries are idempotent replays — exactly one of them writes.
   const claims = await concurrent(Array.from({ length: 6 }, () => ['claim', lease.id, TREE_A]));
@@ -396,10 +409,10 @@ test('envelope: the writer token is never written into the envelope', async (t) 
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-secret', baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-secret', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-secret', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.completeTask(fx.root, 't-secret', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: lease.id,
+    evidenceRefs: ['review:r@' + TREE_B], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token,
   }).status, 'PASS');
   const dir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-secret');
   for (const name of fs.readdirSync(dir)) {
@@ -482,12 +495,12 @@ test('evidence: verification requires a receipt bound to the candidate tree', as
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   rejected('verify-before-receipt', { body: envelopeLib.recordVerification(fx.root, 't-envelope', {
     attempt: 1, evidenceRefs: [`ci:run1@${TREE_B}`], verifiedBy: 'verifier' }) }, 'receipt-required', { state: 'claimed' });
   assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:local@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    evidenceRefs: [`check:local@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   rejected('verification-wrong-tree', { body: envelopeLib.recordVerification(fx.root, 't-envelope', {
     attempt: 1, evidenceRefs: [`ci:old@${TREE_A}`], verifiedBy: 'verifier' }) }, 'evidence-tree-mismatch');
   rejected('verification-no-evidence', { body: envelopeLib.recordVerification(fx.root, 't-envelope', {
@@ -511,10 +524,10 @@ test('evidence: self-review and unknown identity never reach REVIEWED, separate 
     assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId, baselineHeadSha: fx.head }).status, 'PASS');
     const lease = acquireWriter(fx.root, `w-${taskId}`);
     assert.equal(lease.status, 'PASS');
-    assert.equal(envelopeLib.claimTask(fx.root, taskId, { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, taskId, { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.completeTask(fx.root, taskId, {
       attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-      evidenceRefs: [`check:local@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      evidenceRefs: [`check:local@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.recordVerification(fx.root, taskId, {
       attempt: 1, evidenceRefs: [`ci:run1@${TREE_B}`], verifiedBy: 'verifier' }).status, 'PASS');
     assert.equal((await import(LEASE_URL)).releaseWriter(fx.root, lease.token).status, 'PASS');
@@ -563,10 +576,10 @@ test('evidence: a forged verified event with a foreign tree is flagged by verify
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:local@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    evidenceRefs: [`check:local@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.recordVerification(fx.root, 't-envelope', {
     attempt: 1, evidenceRefs: [`ci:run1@${TREE_B}`], verifiedBy: 'verifier' }).status, 'PASS');
   const dir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-envelope');
@@ -584,31 +597,31 @@ test('bounded: suspend waits without polling and resume restores the claim', asy
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   rejected('suspend-bad-wait-on', { body: envelopeLib.suspendTask(fx.root, 't-envelope', {
-    attempt: 1, waitOn: 'model-quota', waitRef: 'x', leaseId: lease.id }) }, 'invalid-wait-on');
+    attempt: 1, waitOn: 'model-quota', waitRef: 'x', leaseId: lease.id, writerToken: lease.token }) }, 'invalid-wait-on');
   rejected('suspend-wrong-lease', { body: envelopeLib.suspendTask(fx.root, 't-envelope', {
-    attempt: 1, waitOn: 'ci', waitRef: 'run-9', leaseId: 'ffffffff-ffff-4fff-8fff-000000000001' }) }, 'writer-lease-not-current');
-  const suspended = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'run-9', leaseId: lease.id });
+    attempt: 1, waitOn: 'ci', waitRef: 'run-9', leaseId: 'ffffffff-ffff-4fff-8fff-000000000001', writerToken: lease.token }) }, 'writer-lease-not-current');
+  const suspended = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'run-9', leaseId: lease.id, writerToken: lease.token });
   assert.equal(suspended.status, 'PASS');
   assert.equal(suspended.state, 'suspended');
   rejected('complete-while-suspended', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'illegal-transition', { state: 'suspended' });
-  const resumed = envelopeLib.resumeTask(fx.root, 't-envelope', { attempt: 1, leaseId: lease.id });
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }) }, 'illegal-transition', { state: 'suspended' });
+  const resumed = envelopeLib.resumeTask(fx.root, 't-envelope', { attempt: 1, leaseId: lease.id, writerToken: lease.token });
   assert.equal(resumed.status, 'PASS');
   assert.equal(resumed.state, 'claimed');
   const done = envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id });
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token });
   assert.equal(done.status, 'PASS');
   // A resume that already happened replays idempotently (the response may have been lost).
-  const resumeReplay = envelopeLib.resumeTask(fx.root, 't-envelope', { attempt: 1, leaseId: lease.id });
+  const resumeReplay = envelopeLib.resumeTask(fx.root, 't-envelope', { attempt: 1, leaseId: lease.id, writerToken: lease.token });
   assert.equal(resumeReplay.status, 'PASS');
   assert.equal(resumeReplay.replayed, true);
   // A task that was never suspended cannot be resumed.
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-never', baselineHeadSha: fx.head }).status, 'PASS');
-  rejected('resume-never-suspended', { body: envelopeLib.resumeTask(fx.root, 't-never', { attempt: 1, leaseId: lease.id }) }, 'not-suspended');
+  rejected('resume-never-suspended', { body: envelopeLib.resumeTask(fx.root, 't-never', { attempt: 1, leaseId: lease.id, writerToken: lease.token }) }, 'not-suspended');
 });
 
 test('bounded: the same root cause hitting the rework cap stops the task', async (t) => {
@@ -622,10 +635,10 @@ test('bounded: the same root cause hitting the rework cap stops the task', async
   const attempt = async (n, tree, cause) => {
     const lease = acquireWriter(fx.root, `w${n}`);
     assert.equal(lease.status, 'PASS', `attempt ${n} must acquire the lease slot`);
-    assert.equal(envelopeLib.claimTask(fx.root, 't-cap', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, 't-cap', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.completeTask(fx.root, 't-cap', {
       attempt: n, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
-      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     // The executor gives the write slot back before the coordinator may hand the task to the next attempt.
     assert.equal((await import(LEASE_URL)).releaseWriter(fx.root, lease.token).status, 'PASS');
     if (!cause) return { status: 'PASS' };
@@ -657,10 +670,10 @@ test('bounded: an unchanged candidate tree across attempts stops without another
   const attempt = async (n, tree) => {
     const lease = acquireWriter(fx.root, `w${n}`);
     assert.equal(lease.status, 'PASS', `attempt ${n} must acquire the lease slot`);
-    assert.equal(envelopeLib.claimTask(fx.root, 't-noprog', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, 't-noprog', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.completeTask(fx.root, 't-noprog', {
       attempt: n, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
-      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal((await import(LEASE_URL)).releaseWriter(fx.root, lease.token).status, 'PASS');
   };
   await attempt(1, TREE_A);
@@ -720,10 +733,10 @@ test('bounded: root-cause variants and cause-less reworks all count toward the c
   const attempt = async (n, tree, cause) => {
     const lease = leaseLib.acquireWriter(fx.root, `w${n}`);
     assert.equal(lease.status, 'PASS');
-    assert.equal(envelopeLib.claimTask(fx.root, 't-variants', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, 't-variants', { attempt: n, expectedRevision: BASE, owner: `w${n}`, leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.completeTask(fx.root, 't-variants', {
       attempt: n, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
-      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
     if (cause === undefined) return { status: 'PASS' };
     return envelopeLib.redispatchTask(fx.root, 't-variants', {
@@ -746,10 +759,10 @@ test('bounded: root-cause variants and cause-less reworks all count toward the c
   const causeless = async (n, tree) => {
     const lease = leaseLib.acquireWriter(fx.root, `c${n}`);
     assert.equal(lease.status, 'PASS');
-    assert.equal(envelopeLib.claimTask(fx.root, causeLessTask, { attempt: n, expectedRevision: BASE, owner: `c${n}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, causeLessTask, { attempt: n, expectedRevision: BASE, owner: `c${n}`, leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.completeTask(fx.root, causeLessTask, {
       attempt: n, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
-      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
     return envelopeLib.redispatchTask(fx.root, causeLessTask, {
       expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' });
@@ -808,10 +821,10 @@ test('identity: caller-declared session ids are recorded as DECLARED, never as v
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.recordVerification(fx.root, 't-envelope', {
     attempt: 1, evidenceRefs: [`ci:run@${TREE_B}`], verifiedBy: 'verifier' }).status, 'PASS');
   // Before any review: a required reviewer is missing, so acceptance must NOT be ready.
@@ -860,14 +873,14 @@ test('bounded: the global rework budget cannot be diluted by cause labels', asyn
       const lease = leaseLib.acquireWriter(fx.root, `w-${taskId}-${attempt}`);
       assert.equal(lease.status, 'PASS');
       const claimed = envelopeLib.claimTask(fx.root, taskId, {
-        attempt, expectedRevision: BASE, owner: `w-${attempt}`, leaseId: lease.id });
+        attempt, expectedRevision: BASE, owner: `w-${attempt}`, leaseId: lease.id, writerToken: lease.token });
       assert.equal(claimed.status, 'PASS');
       // Distinct candidate trees per attempt: the no-progress brake must not preempt the
       // rework budget this test isolates.
       const tree = `${attempt}`.repeat(40);
       assert.equal(envelopeLib.completeTask(fx.root, taskId, {
         attempt, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: tree,
-        evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+        evidenceRefs: [`check:c@${tree}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
       assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
       const next = envelopeLib.redispatchTask(fx.root, taskId, {
         expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
@@ -900,9 +913,9 @@ test('bounded: a takeover in the middle does not reset the no-progress streak', 
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, taskId: 't-streak', baselineHeadSha: fx.head }).status, 'PASS');
   // attempt 1: a handoff (takeover) — not a progress event.
   const w1 = leaseLib.acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-streak', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: w1.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-streak', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: w1.id, writerToken: w1.token }).status, 'PASS');
   assert.equal(envelopeLib.handoffTask(fx.root, 't-streak', {
-    attempt: 1, stopReason: 'takeover', workspaceClean: true, leaseReleased: true, leaseId: w1.id }).status, 'PASS');
+    attempt: 1, stopReason: 'takeover', workspaceClean: true, leaseReleased: true, leaseId: w1.id, writerToken: w1.token }).status, 'PASS');
   assert.equal(leaseLib.releaseWriter(fx.root, w1.token).status, 'PASS');
   assert.equal(envelopeLib.redispatchTask(fx.root, 't-streak', {
     expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'cause-1' }).status, 'PASS');
@@ -915,10 +928,10 @@ test('bounded: a takeover in the middle does not reset the no-progress streak', 
     }
     const lease = leaseLib.acquireWriter(fx.root, `w${attempt}`);
     assert.equal(lease.status, 'PASS');
-    assert.equal(envelopeLib.claimTask(fx.root, 't-streak', { attempt, expectedRevision: BASE, owner: `w${attempt}`, leaseId: lease.id }).status, 'PASS');
+    assert.equal(envelopeLib.claimTask(fx.root, 't-streak', { attempt, expectedRevision: BASE, owner: `w${attempt}`, leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(envelopeLib.completeTask(fx.root, 't-streak', {
       attempt, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_A,
-      evidenceRefs: [`check:c@${TREE_A}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+      evidenceRefs: [`check:c@${TREE_A}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
     assert.equal(leaseLib.releaseWriter(fx.root, lease.token).status, 'PASS');
   }
   const view = envelopeLib.showEnvelope(fx.root, 't-streak').view;
@@ -935,15 +948,15 @@ test('idempotency: suspend and escalate replays compare against the STORED event
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
-  const suspended = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'gh/run/1', leaseId: lease.id });
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
+  const suspended = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'gh/run/1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(suspended.status, 'PASS');
   // The same request replays; a DIFFERENT wait reason must be a conflict, not a silent replay.
-  const replay = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'gh/run/1', leaseId: lease.id });
+  const replay = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, waitOn: 'ci', waitRef: 'gh/run/1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(replay.status, 'PASS');
   assert.equal(replay.replayed, true);
   rejected('suspend-conflict', { body: envelopeLib.suspendTask(fx.root, 't-envelope', {
-    attempt: 1, waitOn: 'ci', waitRef: 'gh/run/2', leaseId: lease.id }) }, 'suspend-conflict');
+    attempt: 1, waitOn: 'ci', waitRef: 'gh/run/2', leaseId: lease.id, writerToken: lease.token }) }, 'suspend-conflict');
   // The stored wait reference must be unchanged.
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.suspension.waitRef, 'gh/run/1');
 
@@ -964,16 +977,22 @@ test('lease: a released or fabricated lease cannot drive an attempt through the 
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
   assert.equal(lease.status, 'PASS');
-  // A fabricated lease id (never acquired) must not be able to claim.
-  rejected('fabricated-lease-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+  // Missing or forged credentials cannot claim.
+  rejected('missing-token-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, owner: 'attacker',
-    leaseId: '11111111-2222-4333-8444-555555555555' }) }, 'writer-lease-not-current');
+    leaseId: '11111111-2222-4333-8444-555555555555' }) }, 'writer-token-required');
+  rejected('forged-token-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'attacker',
+    leaseId: lease.id, writerToken: '11111111-2222-4333-8444-555555555555' }) }, 'writer-lease-not-held');
+  rejected('mismatched-lease-id-claim', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'attacker',
+    leaseId: '11111111-2222-4333-8444-555555555555', writerToken: lease.token }) }, 'writer-lease-not-current');
   // A real claim, then the lease is released: the revoked writer must not be able to complete.
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(releaseWriter(fx.root, lease.token).status, 'PASS');
   rejected('revoked-lease-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'writer-lease-not-held');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }) }, 'writer-lease-not-held');
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.state, 'claimed',
     'no receipt may be recorded by a revoked writer');
 });
@@ -985,10 +1004,10 @@ test('review: a rework-required verdict opens the rework path instead of dead-en
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.recordVerification(fx.root, 't-envelope', {
     attempt: 1, evidenceRefs: [`ci:run@${TREE_B}`], verifiedBy: 'verifier' }).status, 'PASS');
   const review = envelopeLib.recordReview(fx.root, 't-envelope', {
@@ -1014,7 +1033,7 @@ test('lease: a forged lock file cannot impersonate a live lease', async (t) => {
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(releaseWriter(fx.root, lease.token).status, 'PASS');
   // Re-create the lock member with only an id (no schema/owner/token): the lease layer's own
   // validation must reject it, so the lib must not treat the revoked writer as live.
@@ -1023,7 +1042,7 @@ test('lease: a forged lock file cannot impersonate a live lease', async (t) => {
   fs.writeFileSync(path.join(lockDir, `${lease.id}.json`), JSON.stringify({ id: lease.id }));
   rejected('forged-lock-receipt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'writer-lease-not-held');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }) }, 'writer-lease-not-held');
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.state, 'claimed',
     'no receipt may be recorded against a forged lock');
 });
@@ -1035,10 +1054,14 @@ test('lease: after the holder crashes, recovery is break + escalate — nothing 
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const lease = acquireWriter(fx.root, 'w1');
   assert.equal(lease.status, 'PASS');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS');
-  // The holder dies (token lost). A bystander cannot claim the attempt while the lease is held.
-  rejected('bystander-claim-on-dead-holder', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
-    attempt: 1, expectedRevision: BASE, owner: 'bystander', leaseId: '99999999-2222-4333-8444-555555555555' }) }, 'already-claimed', { owner: 'w1' });
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
+  // The holder dies (token lost). A bystander without the secret token cannot enter; even with
+  // a forged token the entry gate refuses before touching the attempt.
+  rejected('bystander-claim-without-token', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'bystander', leaseId: lease.id }) }, 'writer-token-required');
+  rejected('bystander-claim-forged-token', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, owner: 'bystander', leaseId: '99999999-2222-4333-8444-555555555555',
+    writerToken: '99999999-2222-4333-8444-555555555556' }) }, 'writer-lease-not-held');
   // Human recovery: break the dead holder's lease, a fresh writer acquires. The attempt still
   // belongs to the crashed w1: nobody may claim, complete or redispatch over it.
   const broken = breakWriter(fx.root, { force: true, reason: 'holder crashed; human confirmed the process is gone', expectId: lease.id });
@@ -1046,15 +1069,18 @@ test('lease: after the holder crashes, recovery is break + escalate — nothing 
   const fresh = acquireWriter(fx.root, 'w2');
   assert.equal(fresh.status, 'PASS');
   rejected('fresh-writer-cannot-claim-crashed-attempt', { body: envelopeLib.claimTask(fx.root, 't-envelope', {
-    attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: fresh.id }) }, 'already-claimed', { owner: 'w1' });
+    attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: fresh.id, writerToken: fresh.token }) }, 'already-claimed', { owner: 'w1' });
   rejected('fresh-writer-cannot-complete-crashed-attempt', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: fresh.id }) }, 'writer-lease-not-current');
-  // The envelope-referenced lease is no longer the live lease after break + fresh acquire:
-  // completeTask denies on writer-lease-not-current (fail-closed either way).
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: fresh.id, writerToken: fresh.token }) }, 'writer-lease-not-current');
+  // The crashed writer's old token fails authentication outright after break + fresh acquire;
+  // passing the old leaseId even under the fresh token fails as not-current.
+  rejected('crashed-writer-token-revoked', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }) }, 'writer-lease-not-held');
   rejected('crashed-writer-cannot-complete-after-losing-lease', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id }) }, 'writer-lease-not-current');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: lease.id, writerToken: fresh.token }) }, 'writer-lease-not-current');
   rejected('no-redispatch-while-attempt-active', { body: envelopeLib.redispatchTask(fx.root, 't-envelope', {
     expectedRevision: BASE, baselineHeadSha: fx.head, dispatchedBy: 'coordinator',
     failureRootCause: 'holder crashed' }) }, 'previous-attempt-active');
@@ -1080,7 +1106,7 @@ test('envelope: publishEvent sweeps only stale crash temp files, never a live pu
   const old = new Date(Date.now() - 400_000);
   fs.utimesSync(stale, old, old);
   const lease = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id }).status, 'PASS',
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS',
     'a claim must succeed despite the stale temp file');
   assert.equal(fs.existsSync(stale), false, 'a crash temp older than 300s must be swept');
   assert.equal(fs.existsSync(fresh), true, 'a fresh (live publisher) temp file must survive the sweep');
@@ -1093,27 +1119,27 @@ test('suspend: the lease stays held (short waits only); a lost or replaced lease
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const leaseA = acquireWriter(fx.root, 'w1');
   assert.equal(leaseA.status, 'PASS');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: leaseA.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: leaseA.id, writerToken: leaseA.token }).status, 'PASS');
   // Suspended waiting on CI: the lease is still A's, so a second writer for ANY task stays blocked.
-  assert.equal(envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, waitOn: 'ci', waitRef: 'ci:run@123' }).status, 'PASS');
+  assert.equal(envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, writerToken: leaseA.token, waitOn: 'ci', waitRef: 'ci:run@123' }).status, 'PASS');
   assert.equal(acquireWriter(fx.root, 'w2').status, 'BLOCKED', 'suspend holds the lease; the repo-wide writer stays exclusive');
   // Duplicate wait signal: an exact replay passes, a changed waitRef is a conflict (a repeated
   // "CI is done" ping may not silently rewrite what this suspension waits for).
-  const replayed = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, waitOn: 'ci', waitRef: 'ci:run@123' });
+  const replayed = envelopeLib.suspendTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, writerToken: leaseA.token, waitOn: 'ci', waitRef: 'ci:run@123' });
   assert.equal(replayed.status, 'PASS');
   assert.equal(replayed.replayed, true);
   rejected('suspend-ref-rewrite', { body: envelopeLib.suspendTask(fx.root, 't-envelope', {
-    attempt: 1, leaseId: leaseA.id, waitOn: 'ci', waitRef: 'ci:run@456' }) }, 'suspend-conflict');
+    attempt: 1, leaseId: leaseA.id, writerToken: leaseA.token, waitOn: 'ci', waitRef: 'ci:run@456' }) }, 'suspend-conflict');
   // Resume after the lease died during the wait fails closed: the suspender proves nothing, so it resumes nothing.
   const broken = breakWriter(fx.root, { force: true, reason: 'holder vanished during the CI wait', expectId: leaseA.id });
   assert.equal(broken.status, 'PASS');
   rejected('resume-after-lease-lost', { body: envelopeLib.resumeTask(fx.root, 't-envelope', {
-    attempt: 1, leaseId: leaseA.id }) }, 'writer-lease-not-held');
+    attempt: 1, leaseId: leaseA.id, writerToken: leaseA.token }) }, 'writer-lease-not-held');
   // If another writer holds the lease now, the old suspender is denied as not-current instead.
   const leaseB = acquireWriter(fx.root, 'w2');
   assert.equal(leaseB.status, 'PASS');
   rejected('resume-after-lease-replaced', { body: envelopeLib.resumeTask(fx.root, 't-envelope', {
-    attempt: 1, leaseId: leaseA.id }) }, 'writer-lease-not-current');
+    attempt: 1, leaseId: leaseA.id, writerToken: leaseB.token }) }, 'writer-lease-not-current');
   releaseWriter(fx.root, leaseB.token);
 });
 
@@ -1123,9 +1149,9 @@ test('handoff: the long-wait relay — A hands off and releases, B redispatches 
   const envelopeLib = await import(LIB_URL);
   assert.equal(envelopeLib.createTask(fx.root, { ...dispatch, baselineHeadSha: fx.head }).status, 'PASS');
   const leaseA = acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: leaseA.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: leaseA.id, writerToken: leaseA.token }).status, 'PASS');
   // The long-wait exit: hand off with a clean workspace and release the lease (not suspend forever).
-  const handoff = envelopeLib.handoffTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id,
+  const handoff = envelopeLib.handoffTask(fx.root, 't-envelope', { attempt: 1, leaseId: leaseA.id, writerToken: leaseA.token,
     stopReason: 'waiting on external CI beyond the suspend horizon', workspaceClean: true, leaseReleased: true });
   assert.equal(handoff.status, 'PASS', JSON.stringify(handoff));
   assert.equal(handoff.state, 'handed-off');
@@ -1137,13 +1163,17 @@ test('handoff: the long-wait relay — A hands off and releases, B redispatches 
     dispatchedBy: 'coordinator', failureRootCause: 'executor handed off for a long external wait' });
   assert.equal(next.status, 'PASS', JSON.stringify(next));
   assert.equal(next.attempt, 2, 'the handoff relay must move to a new attempt, not reuse attempt 1');
-  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w2', leaseId: leaseB.id }).status, 'PASS');
-  // The old executor cannot act on the task anymore: attempt 1 is terminal and its lease is gone.
+  assert.equal(envelopeLib.claimTask(fx.root, 't-envelope', { attempt: 2, expectedRevision: BASE, owner: 'w2', leaseId: leaseB.id, writerToken: leaseB.token }).status, 'PASS');
+  // The old executor cannot act on the task anymore: its lease token is revoked, and even the
+  // live writer B is fenced from attempt 1 as stale-attempt.
+  rejected('revoked-executor-complete', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
+    attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: leaseA.id, writerToken: leaseA.token }) }, 'writer-lease-not-held');
   rejected('stale-executor-complete', { body: envelopeLib.completeTask(fx.root, 't-envelope', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: leaseA.id }) }, 'stale-attempt');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: leaseB.id, writerToken: leaseB.token }) }, 'stale-attempt');
   rejected('stale-executor-resume', { body: envelopeLib.resumeTask(fx.root, 't-envelope', {
-    attempt: 1, leaseId: leaseA.id }) }, 'stale-attempt');
+    attempt: 1, leaseId: leaseB.id, writerToken: leaseB.token }) }, 'stale-attempt');
   // A suspend/resume cycle never consumed an attempt: only the explicit redispatch moved to 2.
   assert.equal(envelopeLib.showEnvelope(fx.root, 't-envelope').view.attempt, 2);
 });
@@ -1158,14 +1188,14 @@ test('DS-0310-C: waiting slots, rework budget, authorization expiry and terminal
   // replace the recorded wait; the identical payload is an honest replay (view stays claimed).
   assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-wait', baselineHeadSha: fx.head }).status, 'PASS');
   const l1 = acquireWriter(fx.root, 'w1');
-  assert.equal(env.claimTask(fx.root, 't-wait', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: l1.id }).status, 'PASS');
-  assert.equal(env.suspendTask(fx.root, 't-wait', { attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id }).status, 'PASS');
+  assert.equal(env.claimTask(fx.root, 't-wait', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: l1.id, writerToken: l1.token }).status, 'PASS');
+  assert.equal(env.suspendTask(fx.root, 't-wait', { attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id, writerToken: l1.token }).status, 'PASS');
   // Normal waiting must not spend the rework budget: no redispatch happened.
   assert.equal(env.showEnvelope(fx.root, 't-wait').view.reworkCount, 0, 'suspend must not consume the rework budget');
-  assert.equal(env.resumeTask(fx.root, 't-wait', { attempt: 1, leaseId: l1.id }).status, 'PASS');
+  assert.equal(env.resumeTask(fx.root, 't-wait', { attempt: 1, leaseId: l1.id, writerToken: l1.token }).status, 'PASS');
   rejected('second-distinct-wait-in-one-attempt', { body: env.suspendTask(fx.root, 't-wait', {
-    attempt: 1, waitOn: 'approval', waitRef: 'mr-2', leaseId: l1.id }) }, 'suspend-conflict');
-  const resuspendReplay = env.suspendTask(fx.root, 't-wait', { attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id });
+    attempt: 1, waitOn: 'approval', waitRef: 'mr-2', leaseId: l1.id, writerToken: l1.token }) }, 'suspend-conflict');
+  const resuspendReplay = env.suspendTask(fx.root, 't-wait', { attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id, writerToken: l1.token });
   assert.equal(resuspendReplay.status, 'PASS');
   assert.equal(resuspendReplay.replayed, true, 'the same wait payload replays against the STORED event');
   assert.equal(env.showEnvelope(fx.root, 't-wait').view.state, 'claimed', 'a replayed suspend must not pretend to re-suspend a resumed attempt');
@@ -1175,10 +1205,10 @@ test('DS-0310-C: waiting slots, rework budget, authorization expiry and terminal
   // strayed-in suspended event (lost-race interleaving) cannot flip the folded state or fail verify.
   const done = env.completeTask(fx.root, 't-wait', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l1.id });
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l1.id, writerToken: l1.token });
   assert.equal(done.status, 'PASS');
   rejected('suspend-after-terminal', { body: env.suspendTask(fx.root, 't-wait', {
-    attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id }) }, 'illegal-transition', { state: 'executed' });
+    attempt: 1, waitOn: 'ci', waitRef: 'run-1', leaseId: l1.id, writerToken: l1.token }) }, 'illegal-transition', { state: 'executed' });
   assert.equal(releaseWriter(fx.root, l1.token).status, 'PASS');
 
   // C06: expiry gates ENTRY (claim); once claimed, the live lease governs the attempt. An
@@ -1187,32 +1217,32 @@ test('DS-0310-C: waiting slots, rework budget, authorization expiry and terminal
   assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-expiry', baselineHeadSha: fx.head,
     authorizationExpiresAt: new Date(Date.now() + 300).toISOString() }).status, 'PASS');
   const l2 = acquireWriter(fx.root, 'w2');
-  assert.equal(env.claimTask(fx.root, 't-expiry', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: l2.id }).status, 'PASS');
+  assert.equal(env.claimTask(fx.root, 't-expiry', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: l2.id, writerToken: l2.token }).status, 'PASS');
   const busyUntil = Date.now() + 400;
   while (Date.now() < busyUntil) { /* deterministic busy sleep so the authorization expires mid-attempt */ }
   const midExpiry = env.completeTask(fx.root, 't-expiry', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l2.id });
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l2.id, writerToken: l2.token });
   assert.equal(midExpiry.status, 'PASS', 'an authorization that expired mid-attempt must not strand the receipt (the lease is the execution credential)');
   assert.equal(releaseWriter(fx.root, l2.token).status, 'PASS');
   assert.equal(env.redispatchTask(fx.root, 't-expiry', { expectedRevision: BASE, baselineHeadSha: HEAD_B, dispatchedBy: 'coordinator' }).status, 'PASS');
   const l3 = acquireWriter(fx.root, 'w3');
-  rejected('claim-after-inherited-expiry', { body: env.claimTask(fx.root, 't-expiry', { attempt: 2, expectedRevision: BASE, owner: 'w3', leaseId: l3.id }) }, 'authorization-expired');
+  rejected('claim-after-inherited-expiry', { body: env.claimTask(fx.root, 't-expiry', { attempt: 2, expectedRevision: BASE, owner: 'w3', leaseId: l3.id, writerToken: l3.token }) }, 'authorization-expired');
   assert.equal(releaseWriter(fx.root, l3.token).status, 'PASS');
 
   // The tolerated lost-race interleaving itself: a valid suspended event appearing under an
   // already-executed attempt keeps verify PASS and the fold on the terminal state.
   assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-stray', baselineHeadSha: fx.head }).status, 'PASS');
   const l4 = acquireWriter(fx.root, 'w4');
-  assert.equal(env.claimTask(fx.root, 't-stray', { attempt: 1, expectedRevision: BASE, owner: 'w4', leaseId: l4.id }).status, 'PASS');
+  assert.equal(env.claimTask(fx.root, 't-stray', { attempt: 1, expectedRevision: BASE, owner: 'w4', leaseId: l4.id, writerToken: l4.token }).status, 'PASS');
   assert.equal(env.completeTask(fx.root, 't-stray', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
-    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l4.id }).status, 'PASS');
+    evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l4.id, writerToken: l4.token }).status, 'PASS');
   const strayDir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-stray');
   fs.writeFileSync(path.join(strayDir, '1.suspended.json'), JSON.stringify(
     { schema: 1, attempt: 1, class: 'suspended', waitOn: 'ci', waitRef: 'run-lost-race', at: new Date().toISOString() }));
   assert.equal(env.verifyTask(fx.root, 't-stray').status, 'PASS', 'a tolerated interleaving must not fail verify');
   assert.equal(env.showEnvelope(fx.root, 't-stray').view.state, 'executed', 'the terminal receipt wins the fold over a stray suspension');
-  rejected('resume-over-terminal-stray', { body: env.resumeTask(fx.root, 't-stray', { attempt: 1, leaseId: l4.id }) }, 'not-suspended');
+  rejected('resume-over-terminal-stray', { body: env.resumeTask(fx.root, 't-stray', { attempt: 1, leaseId: l4.id, writerToken: l4.token }) }, 'not-suspended');
   assert.equal(releaseWriter(fx.root, l4.token).status, 'PASS');
 });

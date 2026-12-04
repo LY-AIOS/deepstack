@@ -212,3 +212,65 @@ test('audit: candidate config cannot select an arbitrary remote path', {skip:pos
   const result=run(repo,bin,head);
   assert.equal(result.out.reason,'untrusted-remote',JSON.stringify(result.out));
 });
+
+test('Phase 3.3: non-origin --remote binds gh lookup to trusted remote slug or enters restricted-local without querying origin', { skip: posixOnly }, (t) => {
+  // Case A: GitHub upstream remote -> gh must receive explicit -R <upstream-owner/repo>
+  {
+    const { dir, repo, write } = fixture(t, { localChecks: [] });
+    const upstreamRemote = path.join(dir, 'upstream-bare.git');
+    spawnSync('git', ['clone', '--bare', repo, upstreamRemote], { encoding: 'utf8' });
+    write('deepstack.config.json', JSON.stringify({
+      git: { workflow: 'branch-pr', baseBranch: 'main', remote: 'upstream', writerPolicy: 'none' },
+      verification: { requiredWorkflows: ['validate'], requiredLocalChecks: [] },
+    }));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'bind upstream');
+    const head = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'remote', 'set-url', 'origin', 'https://github.com/wrong-org/wrong-repo.git');
+    git(repo, 'remote', 'add', 'upstream', 'https://github.com/trusted-org/trusted-repo.git');
+    // Seed upstream/main tracking ref locally and verify ls-remote override isn't needed if we stub git? Wait:
+    // use a non-GitHub bare remote for full ls-remote reachability (Case B) and log gh calls for both!
+    git(repo, 'remote', 'set-url', 'upstream', upstreamRemote);
+    git(repo, 'fetch', 'upstream');
+    const logFile = path.join(dir, 'gh-calls.log');
+    const bin2 = path.join(dir, 'bin2');
+    fs.mkdirSync(bin2);
+    fs.writeFileSync(path.join(bin2, 'gh'), `#!/bin/sh\necho "$*" >> "${logFile}"\nexit 0\n`, { mode: 0o755 });
+    const res = run(repo, bin2, head, '--remote', 'upstream');
+    assert.equal(res.out.restrictedLocalMode, true, JSON.stringify(res.out));
+    assert.equal(res.out.ci.status, 'UNKNOWN');
+    assert.equal(fs.existsSync(logFile), false, 'non-GitHub --remote upstream must never invoke gh against origin');
+  }
+  // Case B: GitHub upstream remote with --base main -> every gh repo view binds -R trusted-org/trusted-repo
+  {
+    const { dir, repo, write } = fixture(t, { localChecks: [] });
+    write('deepstack.config.json', JSON.stringify({
+      git: { workflow: 'branch-pr', baseBranch: 'main', remote: 'upstream', writerPolicy: 'none' },
+      verification: { requiredWorkflows: ['validate'], requiredLocalChecks: [] },
+    }));
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'github upstream');
+    const head = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'remote', 'set-url', 'origin', 'https://github.com/wrong-org/wrong-repo.git');
+    git(repo, 'remote', 'add', 'upstream', 'https://github.com/trusted-org/trusted-repo.git');
+    const logFile = path.join(dir, 'gh-calls-gh.log');
+    const bin3 = path.join(dir, 'bin3');
+    fs.mkdirSync(bin3);
+    fs.writeFileSync(path.join(bin3, 'gh'), `#!/bin/sh
+echo "$*" >> "${logFile}"
+case "$1 $2" in
+  "repo view") echo "trusted-org/trusted-repo" ;;
+  "run list") echo '[{"databaseId":1,"workflowName":"validate","workflowDatabaseId":10,"status":"completed","conclusion":"success","headSha":"'"$SHA"'","event":"push","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:01:00Z","attempt":1}]' ;;
+  "api repos/trusted-org/trusted-repo/actions/workflows") echo '[{"id":10,"path":".github/workflows/validate.yml"}]' ;;
+  "run view") echo '{"jobs":[{"name":"validate","status":"completed","conclusion":"success"}],"attempt":1,"updatedAt":"2026-01-01T00:01:00Z","workflowDatabaseId":10}' ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+    const res = run(repo, bin3, head, '--remote', 'upstream', '--base', 'main', '--allow-policy-change');
+    assert.equal(res.code, 0, JSON.stringify(res.out));
+    assert.equal(res.out.repository, 'trusted-org/trusted-repo');
+    const logged = fs.readFileSync(logFile, 'utf8');
+    assert.match(logged, /repo view trusted-org\/trusted-repo/);
+    assert.doesNotMatch(logged, /wrong-org/);
+  }
+});

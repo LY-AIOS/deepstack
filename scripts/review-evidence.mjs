@@ -71,6 +71,15 @@ if (!validRemote(trustedRemote) || !validRemote(candidateRemote) || candidateRem
 }
 const configuredRemotes = run('git', ['remote'], repo);
 const remoteConfigured = configuredRemotes.status === 0 && configuredRemotes.stdout.split(/\r?\n/).includes(trustedRemote);
+function parseGithubSlug(remoteUrl) {
+  if (typeof remoteUrl !== 'string') return null;
+  const trimmed = remoteUrl.trim();
+  const match = /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i.exec(trimmed)
+    || /^(?:ssh:\/\/)?git@github\.com[:/]([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+?)(?:\.git)?$/i.exec(trimmed);
+  return match ? match[1] : null;
+}
+const remoteUrlRes = remoteConfigured ? run('git', ['remote', 'get-url', '--', trustedRemote], repo) : { status: 1, stdout: '' };
+const remoteGithubSlug = remoteUrlRes.status === 0 ? parseGithubSlug(remoteUrlRes.stdout) : null;
 function probeRemote(argv) {
   if (!remoteConfigured) result({ status: 'BLOCKED', reason: 'untrusted-remote', commitSha }, 1);
   return run('git', ['ls-remote', ...argv, '--', trustedRemote, argv.includes('--heads') ? `refs/heads/${baseBranchUsed}` : 'HEAD'], repo);
@@ -113,11 +122,29 @@ if (baseRef) {
   const ancestor = run('git', ['merge-base', '--is-ancestor', baselineRef, commitSha], repo);
   if (ancestor.status !== 0) result({ status: 'BLOCKED', reason: 'base-ref-not-ancestor', commitSha }, 2);
 } else {
-  // Trust the remote repository's default branch, not the commit under review.
-  const slugForBase = run('gh', ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'], repo);
-  const defaultBranch = slugForBase.status === 0 && slugForBase.stdout.trim() ? slugForBase.stdout.trim() : 'main';
+  // Trust the bound remote repository's default branch, never falling back to origin for a non-origin --remote.
+  let defaultBranch = '';
+  let resolvedDefault = false;
+  if (remoteGithubSlug || trustedRemote === 'origin') {
+    const ghArgs = remoteGithubSlug
+      ? ['repo', 'view', remoteGithubSlug, '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name']
+      : ['repo', 'view', '--json', 'defaultBranchRef', '--jq', '.defaultBranchRef.name'];
+    const slugForBase = run('gh', ghArgs, repo);
+    if (slugForBase.status === 0 && slugForBase.stdout.trim()) {
+      defaultBranch = slugForBase.stdout.trim();
+      resolvedDefault = true;
+    }
+  } else if (remoteConfigured) {
+    const symref = run('git', ['ls-remote', '--symref', '--', trustedRemote, 'HEAD'], repo);
+    const match = symref.status === 0 ? /^ref:\s+refs\/heads\/([^\s]+)\s+HEAD$/m.exec(symref.stdout) : null;
+    if (match) {
+      defaultBranch = match[1];
+      resolvedDefault = true;
+    }
+  }
+  if (!defaultBranch) defaultBranch = 'main';
   baseBranchUsed = defaultBranch;
-  if (slugForBase.status !== 0 || !slugForBase.stdout.trim()) warnings.push('default-branch-unresolved');
+  if (!resolvedDefault) warnings.push('default-branch-unresolved');
   // A locally moved default-branch ref must not become the baseline: bind to the remote SHA.
   // The refname is matched exactly (ls-remote patterns also match longer refs that end with it).
   const remoteName = trustedRemote;
@@ -168,10 +195,16 @@ if (baselineRef) {
   }
 }
 
-const slug = run('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], repo);
 let repository = null;
 let restrictedLocalMode = false;
-if (slug.status !== 0 || !slug.stdout.trim()) {
+if (remoteGithubSlug || trustedRemote === 'origin') {
+  const slugArgs = remoteGithubSlug
+    ? ['repo', 'view', remoteGithubSlug, '--json', 'nameWithOwner', '--jq', '.nameWithOwner']
+    : ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'];
+  const slug = run('gh', slugArgs, repo);
+  if (slug.status === 0 && slug.stdout.trim()) repository = slug.stdout.trim();
+}
+if (!repository) {
   // Restricted-local acceptance (a non-GitHub but reachable remote): the git baseline protocol is
   // fully checkable here, so adjudication proceeds with CI honestly UNKNOWN instead of collapsing
   // the whole verdict into github-repo-unavailable. Without ANY reachable remote there is nothing
@@ -180,8 +213,6 @@ if (slug.status !== 0 || !slug.stdout.trim()) {
   if (remoteProbe.status !== 0) result({ status: 'INCOMPLETE', reason: 'github-repo-unavailable', commitSha });
   restrictedLocalMode = true;
   warnings.push('restricted-local-mode: no GitHub slug; CI evidence stays UNKNOWN');
-} else {
-  repository = slug.stdout.trim();
 }
 let ci;
 if (restrictedLocalMode) {

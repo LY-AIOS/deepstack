@@ -186,48 +186,67 @@ test('archetype ② issue-primary + branch-pr: takeover fencing and rework-cap s
     dispatchedBy: 'coordinator', reworkCap: 2 }).status, 'PASS');
 
   const w1 = leaseLib.acquireWriter(fx.root, 'w1');
-  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 1, expectedRevision: fx.head, owner: 'w1', leaseId: w1.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 1, expectedRevision: fx.head, owner: 'w1', leaseId: w1.id, writerToken: w1.token }).status, 'PASS');
   // 旧回执被拒绝: an attempt-1 receipt after the task moved to attempt 2 is fenced out.
   assert.equal(envelopeLib.handoffTask(fx.root, 'issue-98', {
-    attempt: 1, stopReason: 'context budget exhausted', workspaceClean: true, leaseReleased: true, leaseId: w1.id }).status, 'PASS');
+    attempt: 1, stopReason: 'context budget exhausted', workspaceClean: true, leaseReleased: true, leaseId: w1.id, writerToken: w1.token }).status, 'PASS');
   assert.equal(leaseLib.releaseWriter(fx.root, w1.token).status, 'PASS');
   assert.equal(envelopeLib.redispatchTask(fx.root, 'issue-98', {
     expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'flaky suite' }).status, 'PASS');
-  const staleReceipt = envelopeLib.completeTask(fx.root, 'issue-98', {
+  // Released token is refused at the credential boundary; the new live writer is still fenced on attempt 1.
+  rejected('revokedTokenReceipt', { body: envelopeLib.completeTask(fx.root, 'issue-98', {
     attempt: 1, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
-    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w1.id });
-  assert.equal(staleReceipt.status, 'FAIL');
-  coveredRejection('staleReceipt', { body: staleReceipt }, 'stale-attempt', 'archetype ②');
+    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w1.id, writerToken: w1.token }) }, 'writer-lease-not-held');
 
-  // 旧 Writer 不破坏接管者租约: re-presenting the consumed lease identity is refused; the takeover
-  // claim needs a freshly acquired lease, and the old writer cannot complete the new attempt.
-  const oldLeaseReplay = envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 2, expectedRevision: fx.head, owner: 'w1', leaseId: w1.id });
-  assert.equal(oldLeaseReplay.status, 'FAIL');
-  assert.equal(oldLeaseReplay.reason, 'lease-reused');
+  // 旧 Writer 不破坏接管者租约: the takeover claim needs a freshly acquired lease; even a live
+  // writer cannot submit a stale receipt on attempt 1 or spoof the old leaseId.
   const w2 = leaseLib.acquireWriter(fx.root, 'w2');
   assert.equal(w2.status, 'PASS');
   assert.notEqual(w2.id, w1.id);
-  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 2, expectedRevision: fx.head, owner: 'w2', leaseId: w2.id }).status, 'PASS');
+  const staleReceipt = envelopeLib.completeTask(fx.root, 'issue-98', {
+    attempt: 1, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
+    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w2.id, writerToken: w2.token });
+  assert.equal(staleReceipt.status, 'FAIL');
+  coveredRejection('staleReceipt', { body: staleReceipt }, 'stale-attempt', 'archetype ②');
+  const oldLeaseReplay = envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 2, expectedRevision: fx.head, owner: 'w1', leaseId: w1.id, writerToken: w2.token });
+  assert.equal(oldLeaseReplay.status, 'FAIL');
+  assert.equal(oldLeaseReplay.reason, 'writer-lease-not-current');
+  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 2, expectedRevision: fx.head, owner: 'w2', leaseId: w2.id, writerToken: w2.token }).status, 'PASS');
   coveredOutcome('oldWriterLease', envelopeLib.completeTask(fx.root, 'issue-98', {
     attempt: 2, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
-    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w2.id }).status, 'PASS', 'archetype ②');
+    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w2.id, writerToken: w2.token }).status, 'PASS', 'archetype ②');
   assert.equal(leaseLib.releaseWriter(fx.root, w2.token).status, 'PASS');
 
-  // 返工达到上限后安全停止: same canonical cause twice reaches the cap; escalate terminates.
+  // 返工达到上限后安全停止: attempt 1 was a handoff relay (not a failure rework under H07);
+  // two failure reworks with distinct candidate trees for the same canonical cause hit the cap; escalate terminates.
   const rd2 = envelopeLib.redispatchTask(fx.root, 'issue-98', {
     expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'Flaky Suite!' });
-  assert.equal(rd2.status, 'PASS', 'a rephrased cause is the same bucket but under the cap on pass two');
+  assert.equal(rd2.status, 'PASS', 'first failure rework opens attempt 3');
   const w3 = leaseLib.acquireWriter(fx.root, 'w3');
   assert.equal(w3.status, 'PASS');
-  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 3, expectedRevision: fx.head, owner: 'w3', leaseId: w3.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 3, expectedRevision: fx.head, owner: 'w3', leaseId: w3.id, writerToken: w3.token }).status, 'PASS');
+  const tree3 = '3'.repeat(40);
   assert.equal(envelopeLib.completeTask(fx.root, 'issue-98', {
-    attempt: 3, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
-    evidenceRefs: [`check:c@${fx.tree}`], resultStatus: 'completed', leaseId: w3.id }).status, 'PASS');
+    attempt: 3, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: tree3,
+    evidenceRefs: [`check:c@${tree3}`], resultStatus: 'completed', leaseId: w3.id, writerToken: w3.token }).status, 'PASS');
   assert.equal(leaseLib.releaseWriter(fx.root, w3.token).status, 'PASS');
+
   const rd3 = envelopeLib.redispatchTask(fx.root, 'issue-98', {
-    expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'flaky suite' });
-  assert.equal(rd3.status, 'FAIL');
-  coveredOutcome('reworkCap', rd3.reason, 'rework-cap-reached', 'archetype ②');
+    expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'flaky  suite' });
+  assert.equal(rd3.status, 'PASS', 'second failure rework opens attempt 4');
+  const w4 = leaseLib.acquireWriter(fx.root, 'w4');
+  assert.equal(w4.status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 'issue-98', { attempt: 4, expectedRevision: fx.head, owner: 'w4', leaseId: w4.id, writerToken: w4.token }).status, 'PASS');
+  const tree4 = '4'.repeat(40);
+  assert.equal(envelopeLib.completeTask(fx.root, 'issue-98', {
+    attempt: 4, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: tree4,
+    evidenceRefs: [`check:c@${tree4}`], resultStatus: 'completed', leaseId: w4.id, writerToken: w4.token }).status, 'PASS');
+  assert.equal(leaseLib.releaseWriter(fx.root, w4.token).status, 'PASS');
+
+  const rd4 = envelopeLib.redispatchTask(fx.root, 'issue-98', {
+    expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator', failureRootCause: 'FLAKY SUITE' });
+  assert.equal(rd4.status, 'FAIL');
+  coveredOutcome('reworkCap', rd4.reason, 'rework-cap-reached', 'archetype ②');
   assert.equal(envelopeLib.escalateTask(fx.root, 'issue-98', {
     reason: 'same root cause reworked to cap', escalatedBy: 'coordinator' }).status, 'PASS');
   const afterEscalate = envelopeLib.redispatchTask(fx.root, 'issue-98', {
@@ -250,10 +269,10 @@ test('archetype ③ local git without GitHub: full ladder runs offline with hone
     dispatchedBy: 'coordinator' }).status, 'PASS');
   const lease = leaseLib.acquireWriter(fx.root, 'w1');
   assert.equal(lease.status, 'PASS');
-  assert.equal(envelopeLib.claimTask(fx.root, 'local-1', { attempt: 1, expectedRevision: fx.head, owner: 'w1', leaseId: lease.id }).status, 'PASS');
+  assert.equal(envelopeLib.claimTask(fx.root, 'local-1', { attempt: 1, expectedRevision: fx.head, owner: 'w1', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.completeTask(fx.root, 'local-1', {
     attempt: 1, expectedRevision: fx.head, candidateHeadSha: fx.head, candidateTreeSha: fx.tree,
-    evidenceRefs: [`check:offline@${fx.tree}`], resultStatus: 'completed', leaseId: lease.id }).status, 'PASS');
+    evidenceRefs: [`check:offline@${fx.tree}`], resultStatus: 'completed', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   assert.equal(envelopeLib.recordVerification(fx.root, 'local-1', {
     attempt: 1, evidenceRefs: [`check:offline@${fx.tree}`], verifiedBy: 'verifier' }).status, 'PASS');
   const independent = envelopeLib.recordReview(fx.root, 'local-1', {

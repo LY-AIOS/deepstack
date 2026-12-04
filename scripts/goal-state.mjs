@@ -99,27 +99,45 @@ function claimPathFor(file, revision) {
 
 function parseClaim(file, name) {
   const match = CLAIM_RE.exec(name);
-  if (!match) return null;
+  if (!match) return { claim: null, corrupt: null };
   const claimFile = path.join(path.dirname(file), name);
   try {
     const text = fs.readFileSync(claimFile, "utf8");
     const data = decode(text);
-    if (data.revision !== Number(match[1]) || validateData(data).length) return null;
-    return { revision: data.revision, text, data, path: claimFile };
+    if (data.revision !== Number(match[1]) || validateData(data).length) return { claim: null, corrupt: name };
+    return { claim: { revision: data.revision, text, data, path: claimFile }, corrupt: null };
   } catch {
-    // A partial claim (fallback path without hard links) is ignored, never trusted.
-    return null;
+    return { claim: null, corrupt: name };
   }
 }
 
 function readClaims(file) {
   let names = [];
-  try { names = fs.readdirSync(path.dirname(file)); } catch { return []; }
-  return names.map((name) => parseClaim(file, name)).filter(Boolean).sort((a, b) => a.revision - b.revision);
+  try { names = fs.readdirSync(path.dirname(file)); } catch { return { claims: [], corrupt: [] }; }
+  const claims = [];
+  const corrupt = [];
+  for (const name of names) {
+    const parsed = parseClaim(file, name);
+    if (parsed.corrupt) corrupt.push(parsed.corrupt);
+    else if (parsed.claim) claims.push(parsed.claim);
+  }
+  claims.sort((a, b) => a.revision - b.revision);
+  return { claims, corrupt };
+}
+
+function assertNoCorruptClaims(corrupt) {
+  if (corrupt.length) {
+    throw new Error(`corrupt-checkpoint-claim: ${corrupt.join(", ")}; stop writers and inspect claims before recovery`);
+  }
 }
 
 function decodeIfPossible(file) {
-  try { return decode(readCheckpointText(file)); } catch { return null; }
+  try {
+    const data = decode(readCheckpointText(file));
+    return validateData(data).length === 0 ? data : null;
+  } catch {
+    return null;
+  }
 }
 
 function writeGoalFile(file, text) {
@@ -135,12 +153,44 @@ function writeGoalFile(file, text) {
 }
 
 /**
+ * Lock-free monotonic projection: write the highest committed claim to goal.md, then re-verify
+ * after renameSync so a delayed lower-revision rename never leaves goal.md regressed and a SIGKILL
+ * at any boundary never leaves a stuck lock directory.
+ */
+function syncGoalProjection(file) {
+  let wrote = false;
+  for (let pass = 0; pass < 5; pass += 1) {
+    const { claims, corrupt } = readClaims(file);
+    assertNoCorruptClaims(corrupt);
+    const highest = claims.length ? claims[claims.length - 1] : null;
+    if (!highest) return { highest: null, wrote };
+    const current = decodeIfPossible(file);
+    if (current && current.revision >= highest.revision) {
+      return { highest, wrote };
+    }
+    writeGoalFile(file, highest.text);
+    wrote = true;
+    const after = readClaims(file);
+    assertNoCorruptClaims(after.corrupt);
+    const latest = after.claims.length ? after.claims[after.claims.length - 1] : null;
+    const goalNow = decodeIfPossible(file);
+    if (latest && goalNow && goalNow.revision >= latest.revision) {
+      return { highest: latest, wrote };
+    }
+  }
+  const { claims, corrupt } = readClaims(file);
+  assertNoCorruptClaims(corrupt);
+  return { highest: claims.length ? claims[claims.length - 1] : null, wrote };
+}
+
+/**
  * The checkpoint head is the highest of goal.md and the immutable per-revision claim files.
  * A claim that outlives goal.md (crash between claim and rename, or a deleted goal.md) is repaired
- * here, so readers never see a lost committed revision.
+ * monotonically under .goal.lock, so concurrent readers or delayed writers never regress goal.md.
  */
 function readCheckpoint(file) {
-  const claims = readClaims(file);
+  const { claims, corrupt } = readClaims(file);
+  assertNoCorruptClaims(corrupt);
   const highest = claims.length ? claims[claims.length - 1] : null;
   let data = null;
   let problem = null;
@@ -159,18 +209,20 @@ function readCheckpoint(file) {
       if (!fs.existsSync(file)) throw new Error(`checkpoint missing: ${file}; run init first`);
       throw new Error(`${file}: ${problem || "unreadable checkpoint"}`);
     }
-    data = highest.data;
-    writeGoalFile(file, highest.text);
+    const synced = syncGoalProjection(file);
+    data = synced.highest ? synced.highest.data : highest.data;
+    return { data, revision: data.revision, repaired: true };
   } else if (highest && highest.revision > data.revision) {
-    // A committed claim outlived goal.md (crash between claim and rename, or a deleted file).
-    data = highest.data;
-    writeGoalFile(file, highest.text);
+    const synced = syncGoalProjection(file);
+    data = synced.highest ? synced.highest.data : highest.data;
+    return { data, revision: data.revision, repaired: true };
   }
-  return { data, revision: data.revision, repaired: Boolean(problem) };
+  return { data, revision: data.revision, repaired: false };
 }
 
 function headRevision(file) {
-  const claims = readClaims(file);
+  const { claims, corrupt } = readClaims(file);
+  assertNoCorruptClaims(corrupt);
   const claimRevision = claims.length ? claims[claims.length - 1].revision : 0;
   const goal = decodeIfPossible(file);
   const goalRevision = goal && Number.isSafeInteger(goal.revision) ? goal.revision : 0;
@@ -234,14 +286,15 @@ function commitCheckpoint(file, data, expectedRevision) {
     } catch (error) {
       if (error.code === "EEXIST") {
         // Never reclaim an invalid claim automatically: a legacy writer may still be publishing it.
-        if (!parseClaim(file, path.basename(claim))) throw new Error("checkpoint claim invalid; stop writers and inspect the claim before recovery");
+        const existingClaim = parseClaim(file, path.basename(claim));
+        if (!existingClaim.claim) throw new Error("checkpoint claim invalid; stop writers and inspect the claim before recovery");
         throw conflictMessage(expectedRevision, headRevision(file));
       } else {
         throw error;
       }
     }
     fs.unlinkSync(temporary);
-    writeGoalFile(file, text);
+    syncGoalProjection(file);
   } catch (error) {
     try { fs.unlinkSync(temporary); } catch { /* already unlinked */ }
     throw error;
@@ -290,13 +343,17 @@ function init(repo, initArgs) {
   const flags = parseFlags(initArgs, new Set([...Object.keys(SCALAR_FLAGS), ...Object.keys(LIST_FLAGS), "force"]), new Set(["force"]));
   let previous = null;
   let previousHead = 0;
-  if (fs.existsSync(file) || readClaims(file).length) {
+  const existingClaims = readClaims(file);
+  assertNoCorruptClaims(existingClaims.corrupt);
+  if (fs.existsSync(file) || existingClaims.claims.length) {
     try {
       previous = readCheckpoint(file).data;
       previousHead = previous.revision;
-    } catch {
+    } catch (error) {
+      if (/^corrupt-checkpoint-claim:/.test(error.message)) throw error;
       previous = null;
-      const claims = readClaims(file);
+      const { claims, corrupt } = readClaims(file);
+      assertNoCorruptClaims(corrupt);
       previousHead = claims.length ? claims[claims.length - 1].revision : 0;
     }
     if (!flags.has("force")) throw new Error(`checkpoint exists: ${file}; use --force only for an explicit reset`);

@@ -22,9 +22,37 @@ function collectMjsFiles(dirs) {
 }
 
 function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[ \t])\/\/[^\n]*/gm, '$1');
+  let out = '';
+  let i = 0;
+  let state = 'code'; // code | single | double | template | line | block
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (state === 'line') {
+      if (ch === '\n') { state = 'code'; out += '\n'; }
+      i += 1;
+    } else if (state === 'block') {
+      if (ch === '*' && next === '/') { state = 'code'; i += 2; }
+      else { if (ch === '\n') out += '\n'; i += 1; }
+    } else if (state === 'single' || state === 'double' || state === 'template') {
+      const quote = state === 'single' ? '\'' : state === 'double' ? '"' : '`';
+      if (ch === '\\') { out += ch + (next ?? ''); i += 2; continue; }
+      out += ch;
+      if (ch === quote) state = 'code';
+      i += 1;
+    } else {
+      if (ch === '/' && next === '/') { state = 'line'; i += 2; }
+      else if (ch === '/' && next === '*') { state = 'block'; i += 2; }
+      else {
+        out += ch;
+        if (ch === '\'') state = 'single';
+        else if (ch === '"') state = 'double';
+        else if (ch === '`') state = 'template';
+        i += 1;
+      }
+    }
+  }
+  return out;
 }
 
 const sourceFiles = collectMjsFiles(['scripts', 'lib']);
@@ -79,6 +107,8 @@ test('scripts and lib contain zero dynamic code execution or shell execution', (
     ['new Function', /\bnew\s+Function\b/],
     ['node:vm', /\bnode:vm\b/],
     ['child_process exec/execSync', /\bimport\s*\{[^}]*\b(?:exec|execSync)\b[^}]*\}\s*from\s*['"]node:child_process['"]/s],
+    ['child_process namespace/default import', /\bimport\s+(?:\*\s+as\s+\w+|[A-Za-z_$][\w$]*)\s+from\s+['"]node:child_process['"]/],
+    ['spawn/spawnSync invoking shell binary', /\bspawn(?:Sync)?\s*\(\s*['"](?:sh|bash|zsh|cmd|cmd\.exe|powershell|pwsh)['"]/i],
     // Module-loading indirection defeats static import scanning.
     ['createRequire', /\bcreateRequire\b/],
     ['process.getBuiltinModule', /\bgetBuiltinModule\b/],

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { judgeCiEvidence } from '../lib/ci-evidence.mjs';
 import { compactCiEvidence } from '../lib/compact-output.mjs';
+import { cleanGitEnv } from '../lib/git-env.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -60,7 +61,7 @@ if (prereq.reasons.includes('invalid-full-sha') || prereq.reasons.includes('requ
   emit(prereq); process.exit(prereq.status === 'FAIL' ? 1 : 3);
 }
 const gh = spawnSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], {
-  cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false,
+  cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false, env: cleanGitEnv(),
 });
 if (gh.status !== 0 || !gh.stdout.trim()) {
   emit({ status: 'UNKNOWN', reasons: ['github-repository-or-auth-unavailable'] }); process.exit(3);
@@ -68,7 +69,7 @@ if (gh.status !== 0 || !gh.stdout.trim()) {
 const repository = gh.stdout.trim();
 const runs = spawnSync('gh', ['run', 'list', '-R', repository, '--commit', sha, '--limit', '100',
   '--json', 'databaseId,workflowName,workflowDatabaseId,status,conclusion,headSha,event,createdAt,updatedAt,attempt'], {
-  cwd: repo, encoding: 'utf8', timeout: 35_000, shell: false,
+  cwd: repo, encoding: 'utf8', timeout: 35_000, shell: false, env: cleanGitEnv(),
 });
 if (runs.status !== 0) {
   emit({ status: 'UNKNOWN', reasons: ['github-actions-unavailable'] }); process.exit(3);
@@ -78,7 +79,7 @@ try {
   const parsedRuns = JSON.parse(runs.stdout);
   if (Array.isArray(parsedRuns)) {
     const wfRes = spawnSync('gh', ['api', `repos/${repository}/actions/workflows`, '--jq', '.workflows'], {
-      cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false,
+      cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false, env: cleanGitEnv(),
     });
     if (wfRes.status === 0 && wfRes.stdout.trim()) {
       try {
@@ -101,7 +102,7 @@ try {
         if (hydratedIds.has(run.databaseId)) continue;
         hydratedIds.add(run.databaseId);
         const view = spawnSync('gh', ['run', 'view', String(run.databaseId), '-R', repository, '--json', 'jobs,attempt,updatedAt,workflowDatabaseId'], {
-          cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false,
+          cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false, env: cleanGitEnv(),
         });
         if (view.status === 0 && view.stdout.trim()) {
           try {

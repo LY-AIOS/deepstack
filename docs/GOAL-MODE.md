@@ -13,6 +13,7 @@
 | Claude Code | `plan` 权限模式和可恢复会话 | 已验证 |
 | Codex CLI | 持久线程和 `exec resume` | 已验证 |
 | Pi Agent | 会话文件、`--session` 和 `--resume` | 已验证 |
+| Pi Web | Web 会话与 `pi-web` 会话恢复 | 已验证（v0.3.10）；并行能力 `unknown` |
 
 这些入口的语义不同：MiniMax 和 ZCode 提供显式 Goal；其他三个已确认的是计划或可恢复会话。`goal-adapters.json` 另外记录 `recovery`：原生 Goal 入口只能证明当前目标能力，不能自动证明跨会话恢复。DeepStack 只负责选择适配面和报告证据，不把它们伪装成同一种 API。
 
@@ -39,7 +40,7 @@ node scripts/goal-state.mjs update <repo> --expect-revision 1 --phase "2" \
 | 规则 | 行为 |
 |---|---|
 | 原子保存 | 临时文件写完后 `rename`；进程在保存中被强杀，磁盘上永远是最后一个完整检查点 |
-| 原子提交 | 每个 revision 用 `COPYFILE_EXCL` 创建独立的 `.goal-<N>.commit` 认领文件（独占创建即 CAS）：同一 revision 只能被一个进程认领，失败者得到 `revision-conflict`；`goal.md` 是可从认领文件修复的派生视图 |
+| 原子提交 | 先写临时文件并 `fsync`，再通过硬链接 `fs.linkSync` 独占发布 `.goal-<N>.commit` 认领文件（失败者得到 `revision-conflict`）；全部历史 `.goal-<N>.commit` 围栏予以保留，`goal.md` 通过无锁单调投影收敛至最高合法 revision（永不被旧 revision 降级覆盖），且损坏的 `.goal-<N>.commit` 认领文件会直接 fail-closed 报错 |
 | 并发冲突 | `update` 必须携带 `summary` 给出的 `--expect-revision`；检查点已被别的会话推进时返回 `revision-conflict`，不覆盖 |
 | 重放安全 | 同一条证据、阻塞项重复追加是幂等的；丢失结果的更新可以直接重放 |
 | 状态 | `active` / `blocked` / `complete`；`blocked` 必须有未解决阻塞项，其他状态不得有 |

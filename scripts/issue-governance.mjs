@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { parseIndexedIssue, selectCandidates, parseBoundaryItems, renderMatrix, writeMatrix } from '../lib/issue-governance.mjs';
 import { compactIssueGovernance } from '../lib/compact-output.mjs';
 import { canonicalPath } from '../lib/path-utils.mjs';
+import { cleanGitEnv } from '../lib/git-env.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -16,7 +17,7 @@ function respond(payload, code = null) {
   if (code !== null) process.exitCode = code;
 }
 function run(cwd, argv) {
-  const result = spawnSync('gh', argv, { cwd, encoding: 'utf8', timeout: 30_000, shell: false });
+  const result = spawnSync('gh', argv, { cwd, encoding: 'utf8', timeout: 30_000, shell: false, env: cleanGitEnv() });
   if (result.status !== 0) throw new Error('github-unavailable');
   return result.stdout.trim();
 }

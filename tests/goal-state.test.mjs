@@ -413,3 +413,83 @@ fs.linkSync=function(from,to) {
   assert.deepEqual(fields(path.join(repo,'.deepstack','goal.md')).evidence,['A']);
   assert.deepEqual(fields(path.join(repo,'.deepstack','.goal-2.commit')).evidence,['A']);
 });
+
+test('Phase 3.2: delayed lower-revision rename, reader repair, and corrupt claim fences hold', async (t) => {
+  // 1) Delayed Rev 2 writer paused inside renameSync(goal.md) while Rev 3 commits must converge to Rev 3!
+  {
+    const repo = fixture(t);
+    assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
+    const ready = path.join(repo, 'rev2-ready');
+    const release = path.join(repo, 'rev2-release');
+    const hold = preload(repo, 'hold-rev2-rename.mjs', `
+import fs from 'node:fs';
+const orig = fs.renameSync;
+let held = false;
+fs.renameSync = function (from, to) {
+  if (!held && String(to).endsWith('goal.md')) {
+    held = true;
+    fs.writeFileSync(${JSON.stringify(ready)}, '1');
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(${JSON.stringify(release)})) {
+      if (Date.now() > deadline) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  return orig.apply(fs, arguments);
+};`);
+    const pRev2 = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'rev2'], { import: [hold] });
+    await waitForFile(ready);
+    // While rev2 is paused inside renameSync(goal.md), rev3 sees .goal-2.commit, commits rev3, and updates goal.md to 3
+    const rev3 = goal(['update', repo, '--expect-revision', '2', '--evidence', 'rev3']);
+    assert.equal(rev3.code, 0, rev3.err);
+    assert.equal(fields(path.join(repo, '.deepstack', 'goal.md')).revision, 3);
+    // Now release delayed rev2 renameSync(goal.md); rev2's post-check detects .goal-3.commit and restores goal.md to 3!
+    fs.writeFileSync(release, '1');
+    assert.equal((await pRev2.done).code, 0);
+    assert.equal(fields(path.join(repo, '.deepstack', 'goal.md')).revision, 3, 'delayed Rev 2 rename must converge back to Rev 3');
+  }
+  // 1b) Pause delayed Rev 2 writer BEFORE syncGoalProjection lock (on fs.unlinkSync of temporary after claim):
+  // Rev 3 commits and writes goal.md(3), then delayed Rev 2 resumes syncGoalProjection and must NOT overwrite goal.md back to 2!
+  {
+    const repo = fixture(t);
+    assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
+    const ready = path.join(repo, 'rev2-unlink-ready');
+    const release = path.join(repo, 'rev2-unlink-release');
+    const hold = preload(repo, 'hold-before-proj.mjs', `
+import fs from 'node:fs';
+const orig = fs.unlinkSync;
+let held = false;
+fs.unlinkSync = function (target) {
+  const out = orig.call(fs, target);
+  if (!held && String(target).includes('.goal.')) {
+    held = true;
+    fs.writeFileSync(${JSON.stringify(ready)}, '1');
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(${JSON.stringify(release)})) {
+      if (Date.now() > deadline) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+  return out;
+};`);
+    const pRev2 = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'rev2'], { import: [hold] });
+    await waitForFile(ready);
+    const rev3 = goal(['update', repo, '--expect-revision', '2', '--evidence', 'rev3']);
+    assert.equal(rev3.code, 0, rev3.err);
+    assert.equal(fields(path.join(repo, '.deepstack', 'goal.md')).revision, 3);
+    fs.writeFileSync(release, '1');
+    assert.equal((await pRev2.done).code, 0);
+    assert.equal(fields(path.join(repo, '.deepstack', 'goal.md')).revision, 3, 'delayed Rev 2 writer must never downgrade goal.md');
+  }
+  // 2) Corrupt .goal-2.commit must fail closed on validate, summary, and update
+  {
+    const repo = fixture(t);
+    assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
+    fs.writeFileSync(path.join(repo, '.deepstack', '.goal-2.commit'), 'corrupt-claim-bytes');
+    for (const cmd of [['validate', repo], ['summary', repo], ['update', repo, '--expect-revision', '1', '--phase', '2']]) {
+      const res = goal(cmd);
+      assert.notEqual(res.code, 0, cmd.join(' '));
+      assert.match(res.err, /corrupt-checkpoint-claim: \.goal-2\.commit/, cmd.join(' '));
+    }
+  }
+});

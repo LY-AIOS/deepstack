@@ -108,3 +108,46 @@ test('repository without Node or Python markers reports empty technologies', (t)
   git(dir, 'commit', '-m', 'plain');
   assert.deepEqual(inspectProject(dir).technologies, []);
 });
+
+test('Phase 3.3: GIT_DIR and GIT_WORK_TREE cannot redirect inspectProject or staged-check into a foreign repository', async (t) => {
+  const { repo } = fixture(t);
+  const foreign = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-foreign-'));
+  t.after(() => fs.rmSync(foreign, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
+  git(foreign, 'init', '-b', 'main');
+  git(foreign, 'config', 'user.email', 'f@example.test');
+  git(foreign, 'config', 'user.name', 'f');
+  fs.writeFileSync(path.join(foreign, 'FOREIGN.md'), 'foreign\n');
+  git(foreign, 'add', '.');
+  git(foreign, 'commit', '-m', 'foreign commit');
+  const foreignHead = git(foreign, 'rev-parse', 'HEAD');
+  const targetHead = git(repo, 'rev-parse', 'HEAD');
+  const priorDir = process.env.GIT_DIR;
+  const priorTree = process.env.GIT_WORK_TREE;
+  process.env.GIT_DIR = path.join(foreign, '.git');
+  process.env.GIT_WORK_TREE = foreign;
+  let doctor;
+  let staged;
+  try {
+    doctor = inspectProject(repo);
+    assert.equal(doctor.repo, fs.realpathSync(repo));
+    assert.notEqual(doctor.repo, fs.realpathSync(foreign));
+    assert.equal(doctor.task.status, 'ONE_CURRENT_DECLARATION');
+    assert.equal(doctor.status, 'READONLY_READY');
+  } finally {
+    if (priorDir === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = priorDir;
+    if (priorTree === undefined) delete process.env.GIT_WORK_TREE; else process.env.GIT_WORK_TREE = priorTree;
+  }
+  fs.writeFileSync(path.join(repo, 'staged.txt'), 'ok\n');
+  git(repo, 'add', 'staged.txt');
+  process.env.GIT_DIR = path.join(foreign, '.git');
+  process.env.GIT_WORK_TREE = foreign;
+  try {
+    const { inspectStagedSnapshot } = await import('../lib/staged-check.mjs');
+    staged = inspectStagedSnapshot(repo);
+    assert.equal(staged.headSha, targetHead);
+    assert.deepEqual(staged.stagedPaths, ['staged.txt']);
+  } finally {
+    if (priorDir === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = priorDir;
+    if (priorTree === undefined) delete process.env.GIT_WORK_TREE; else process.env.GIT_WORK_TREE = priorTree;
+  }
+});

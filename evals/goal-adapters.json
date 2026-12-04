@@ -46,7 +46,7 @@
       "mode": "web-ui",
       "entry": "unverified",
       "persistence": "unknown",
-      "recovery": "unverified",
+      "recovery": "verified",
       "fallback": "pickup"
     },
     {

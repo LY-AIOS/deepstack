@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cleanGitEnv } from "../lib/git-env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const results = [];
@@ -64,10 +65,11 @@ function runQualityGateSuite() {
 
 function runReadonlyGuardSuite() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepstack-rg-"));
-  const baseline = path.join(os.tmpdir(), `deepstack-rg-baseline-${Date.now()}.json`);
+  const baselineDir = fs.mkdtempSync(path.join(os.tmpdir(), "deepstack-rg-out-"));
+  const baseline = path.join(baselineDir, "baseline.json");
   try {
     fs.writeFileSync(path.join(dir, "README.md"), "seed\n");
-    const gitProbe = (args) => spawnSync("git", args, { cwd: dir, encoding: "utf8", shell: false, timeout: 15_000 });
+    const gitProbe = (args) => spawnSync("git", args, { cwd: dir, encoding: "utf8", shell: false, timeout: 15_000, env: cleanGitEnv() });
     gitProbe(["init"]);
     gitProbe(["add", "README.md"]);
     gitProbe(["-c", "user.email=verify@local", "-c", "user.name=verify", "commit", "-m", "init"]);
@@ -80,7 +82,7 @@ function runReadonlyGuardSuite() {
     record("readonly-guard:dirty", dirty.status === 2, `exit ${dirty.status}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
-    fs.rmSync(baseline, { force: true });
+    fs.rmSync(baselineDir, { recursive: true, force: true });
   }
 }
 
@@ -238,14 +240,16 @@ function runCiContractCheck() {
   // Node 20 cannot expand `tests/*.test.mjs` on the Windows runner, so CI lists the files explicitly.
   // The Windows job may split them across steps; every test file must be listed exactly once.
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/validate.yml"), "utf8");
-  const listed = new Set(
-    [...workflow.matchAll(/tests\/[^\s*]+\.test\.mjs/g)].map((match) => match[0]),
-  );
+  const matches = [...workflow.matchAll(/tests\/[^\s*]+\.test\.mjs/g)].map((match) => match[0]);
+  const counts = new Map();
+  for (const file of matches) counts.set(file, (counts.get(file) || 0) + 1);
+  const duplicates = [...counts.entries()].filter(([, count]) => count > 1).map(([file]) => file);
+  const listed = new Set(matches);
   const expected = testFiles();
   const missing = expected.filter((file) => !listed.has(file));
   const extra = [...listed].filter((file) => !expected.includes(file));
-  record("ci:windows-test-list", missing.length === 0 && extra.length === 0,
-    `${listed.size} listed, ${expected.length} present${missing.length ? `; missing ${missing.join(",")}` : ""}${extra.length ? `; extra ${extra.join(",")}` : ""}`);
+  record("ci:windows-test-list", missing.length === 0 && extra.length === 0 && duplicates.length === 0,
+    `${listed.size} listed, ${expected.length} present${missing.length ? `; missing ${missing.join(",")}` : ""}${extra.length ? `; extra ${extra.join(",")}` : ""}${duplicates.length ? `; duplicate ${duplicates.join(",")}` : ""}`);
 }
 
 runNodeTestSuite();

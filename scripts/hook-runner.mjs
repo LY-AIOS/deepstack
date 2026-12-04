@@ -11,6 +11,7 @@ import {
   loadProtectedPathsConfig,
   parseHookStdin,
 } from '../lib/hook-runner.mjs';
+import { cleanGitEnv } from '../lib/git-env.mjs';
 
 const deepstackRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rawArgs = process.argv.slice(2);
@@ -60,6 +61,7 @@ function gitRoot(cwd) {
     encoding: 'utf8',
     shell: false,
     timeout: 15_000,
+    env: cleanGitEnv(),
   });
   return r.status === 0 && r.stdout.trim() ? path.resolve(r.stdout.trim()) : null;
 }
@@ -130,7 +132,7 @@ if (event === 'stop-gate') {
 
     const repoRoot = gitRoot(effectiveCwd);
     const diffCached = repoRoot
-      ? spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], { encoding: 'utf8', shell: false, timeout: 15_000 })
+      ? spawnSync('git', ['-C', repoRoot, 'diff', '--cached', '--quiet', '--'], { encoding: 'utf8', shell: false, timeout: 15_000, env: cleanGitEnv() })
       : null;
     const hasStagedChanges = diffCached?.status === 1;
     if (!hasStagedChanges) {
@@ -197,10 +199,8 @@ if (event === 'stop-gate') {
   }
   // `git commit -o/-i/-a` runs the hook against a temporary index: worktree changes outside the
   // committed paths are not part of the claim and must not block the commit.
-  const cleanEnv = { ...process.env };
-  delete cleanEnv.GIT_INDEX_FILE;
   const indexProbe = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--git-path', 'index'], {
-    encoding: 'utf8', shell: false, env: cleanEnv, timeout: 15_000,
+    encoding: 'utf8', shell: false, env: cleanGitEnv(), timeout: 15_000,
   });
   const canonical = (target) => { try { return fs.realpathSync(target); } catch { return target; } };
   const defaultIndex = indexProbe.status === 0 ? canonical(path.resolve(repoRoot, indexProbe.stdout.trim())) : null;

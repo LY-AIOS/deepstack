@@ -50,9 +50,9 @@ node scripts/host-acceptance.mjs probe-live
 
 `evals/route-acceptance.json` 与 `evals/hosts.json` 的 `acceptance` 字段对齐：
 
-- **zcode**：`experimental`，建议首个 live 捕获目标（需本地 opt-in）。
-- **fixture-sim**：CI 唯一实跑宿主。
-- **cursor-agent**：本云环境无 DeepStack 宿主 CLI → harness 已验证，真实宿主待运行。
+- **fixture-sim**：CI 唯一实跑宿主（`fixture`）。
+- **pi-agent / pi-web / claude-code / codex-cli / dsh / zcode / minimax-code**：宿主能力与 `scope: current` 观察均以 `evals/hosts.json` 为单一事实源；并行场景准入另外要求单次连贯 `hostVersion` 上覆盖全部 `parallelCapabilities`（不允许跨 `hostVersion` 拼装证据）。
+- **cursor-agent / 无本地宿主 CLI 的环境**：harness 已验证，真实宿主未配置时保持 `BLOCKED_NOT_CONFIGURED` / `UNVERIFIED`。
 
 ## 边界
 

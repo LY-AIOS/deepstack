@@ -13,7 +13,7 @@
 
 - `piweb-e0310/`：Pi Web 0.15.0（引擎 pi 1.5.0）三个独立浏览器会话完成的人工协调接力（任务 `e0310-relay`），事件推进至 `2.reviewed.json`；执行者/审查者会话 id 记录在 `2.reviewed.json`。
 - `pi-cli-f0310/`：纯 bash 外部协调者经 `pi -p --session-id` 自动派发的接力（任务 `f0310`，F-RELAY-PASS），推进至 `2.reviewed.json`，流程内部零人工搬运报告。
-- 两组事件均来自各自隔离 scratch 仓库的 `<git-common-dir>/deepstack/envelopes/`，可用 `node scripts/task-envelope.mjs verify <repo> --task-id <id>` 在同一树重放校验语义。
+- 两组事件均来自各自隔离 scratch 仓库的 `<git-common-dir>/deepstack/envelopes/`，可用 `node scripts/task-envelope.mjs verify <repo> --task-id <id>` 在同一树重放校验结构绑定（不带 `--verify-git-objects` 时报告 `evidenceBinding: structural-only`；如在真实 Git 仓库验证真实候选提交/树存在性与一致性，可加 `--verify-git-objects`）。
 
 ## 生成来源
 

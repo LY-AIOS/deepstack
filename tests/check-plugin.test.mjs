@@ -243,3 +243,31 @@ test('a stale duplicate marketplace entry cannot hide behind the first match', (
   assert.equal(result.code, 1);
   assert.match(result.text, /plugin entry #2 version differs from canonical manifest/);
 });
+
+test('H06: check-plugin rejects split-hostVersion parallel claims or missing hostVersion/kind on scope=current', (t) => {
+  const dir = copyTree(t);
+  const hostsFile = path.join(dir, 'evals/hosts.json');
+  const reg = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
+  const canon = JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')).version;
+  const h = reg.hosts.find((item) => item.id === 'pi-agent');
+  h.confirmed = [...new Set([...h.confirmed, 'parallel-agents', 'isolated-workspace'])];
+  h.unknown = h.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  h.manualObservations.push(
+    { id: 'cur-par', recordedAt: '2026-12-04', pluginVersion: canon, hostVersion: '1.0.0', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'p', capabilities: ['parallel-agents'] },
+    { id: 'cur-iso', recordedAt: '2026-12-04', pluginVersion: canon, hostVersion: '2.0.0', kind: 'host-manual', scope: 'current', outcome: 'PASS', ciAsserts: false, summary: 'i', capabilities: ['isolated-workspace'] },
+  );
+  fs.writeFileSync(hostsFile, `${JSON.stringify(reg, null, 2)}\n`);
+  const splitRes = check(dir);
+  assert.equal(splitRes.code, 1);
+  assert.match(splitRes.text, /across split hostVersions without one coherent hostVersion/);
+
+  const dir2 = copyTree(t);
+  const hostsFile2 = path.join(dir2, 'evals/hosts.json');
+  const reg2 = JSON.parse(fs.readFileSync(hostsFile2, 'utf8'));
+  const pw = reg2.hosts.find((item) => item.id === 'pi-web');
+  pw.manualObservations.find((o) => o.scope === 'current').hostVersion = '';
+  fs.writeFileSync(hostsFile2, `${JSON.stringify(reg2, null, 2)}\n`);
+  const blankHv = check(dir2);
+  assert.equal(blankHv.code, 1);
+  assert.match(blankHv.text, /must declare a non-empty hostVersion/);
+});

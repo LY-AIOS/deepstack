@@ -57,10 +57,11 @@ stateDiagram-v2
 | 字段 | 含义 |
 |---|---|
 | `requiresIndependentReview` | 恒为 `true`：本协议的验收前提是独立审查 |
-| `reviewRecorded` | `true` 仅当 `evidenceState === 'REVIEWED'`（有独立审查记录） |
+| `reviewRecorded` | `true` 仅当 `evidenceState === 'REVIEWED'`（已完成回执且有独立审查记录） |
+| `deliveryEligible` | `true` 仅当 `resultStatus === 'completed' && evidenceState === 'REVIEWED'`；`stopped` 回执仅保留事后复盘审查记录，永不可变成可交付状态 |
 | `identityTrust` | 恒为 `'caller-declared'`（有审查时）或 `null`——**信任级别与标志同行** |
-| `evidenceState` | `EXECUTED` / `VERIFIED` / `REVIEWED` |
-| `basis` | 人类可读依据（缺 Reviewer / 已记录但身份仅声明 / 尚无回执） |
+| `evidenceState` | `EXECUTED` / `VERIFIED` / `REVIEWED`（`stopped` 回执最高停在 `VERIFIED`） |
+| `basis` | 人类可读依据（缺 Reviewer / stopped 回执非可交付完成候选 / 已记录但身份仅声明 / 尚无回执） |
 
 **刻意没有裸布尔**：只读 `reviewRecorded` 的消费方会把"调用方声明的会话对"误读为"已核验的独立性"，因此信任级别必须与标志一起读。消费方在项目权威记录 ACCEPTED 前检查 `acceptance.reviewRecorded`：`VERIFIED`（有确定性验证但无独立审查）时为 `false`，即**必要 Reviewer 缺失，必须拒绝验收**；若消费方要求"已证明的独立性"，则还需 `identityTrust` 达到 attested（本协议尚无该来源，故永不可达）。`verify` 输出同样携带 `evidenceState`/`identityTrust`/`acceptance`。
 - 裁决 `rework-required` 同样不推进状态；它是有界执行的信号之一。
@@ -68,7 +69,11 @@ stateDiagram-v2
 
 ## 有界执行（DS-04）
 
-- **返工上限**：create 时以 `--rework-cap`（1–10，默认 2）固化进 task.json 并纳入创建摘要；redispatch 重放不能悄悄放宽。
+- **返工与接力分账**：`reworkCount` 只累计**失败后重派**（前一 attempt 终态为 `executed` 且再派发），受 `--rework-cap`（1–10，默认 2）与根因分桶、无进展连击上限约束；正常接力交接后的再派发（前一 attempt 终态为 `handoff`）计入 `relayCount`（受 `DEFAULT_RELAY_CAP = 4`、`relay-cap-reached` 与总上限 `1 + reworkCap + relayCap` 约束），不消耗失败返工预算，但 `handoff` 仍不清零 `noProgressStreak`。
+- **双层互斥与租约边界（H04 + H01）**：
+  - 六个 Writer 受保护操作（`claimTask`、`completeTask`、`handoffTask`、`recordTransfer`、`suspendTask`、`resumeTask`）在公共 lib 与 CLI 入口均强制校验活跃 `writerToken`（缺失→`writer-token-required`，无效/已撤销→`writer-lease-not-held`），不再仅凭公开 `leaseId` 放行。
+  - 每个任务以 `<taskDir>/.tx.lock`（Level 1 短临界区）串行化「重读权威状态 → 校验 → 发布事件」，不同任务互不阻塞；Writer 受保护操作在 `.tx.lock` 内持有 `<git-common-dir>/deepstack/writer.active/*.op`（Level 2 活跃操作标记），`releaseWriter`/`breakWriter` 先摘除租约成员再等待 `writer.active` 排空后才删除锁目录。进程被强杀后绝不按时间戳自动抢锁（fail-closed 返回 `envelope-tx-busy` / `writer-op-busy` / `writer-op-in-progress`），须由人工使用 `task-envelope recover-lock --force --reason <text>` 与 `writer-lease recover-op-lock --force --reason <text>` 显式恢复。
+- **实体对象核验（H02）**：`verifyTask` 默认做结构性 40 位 hex 与 `@<treeSha>` 绑定校验并显式标注 `evidenceBinding: 'structural-only'`；传入 `--verify-git-objects`（或 `{ verifyGitObjects: true }`）时额外通过 `git cat-file` / `git rev-parse` 核验基线提交与候选提交/树存在于本地 Git 对象库（`evidenceBinding: 'git-objects-verified'`）。
 - **同根因熔断**：redispatch 携带 `--failure-root-cause`；根因按 canonical 键比较（大小写/空白/标点变体视为同一根因；键为 Unicode 感知，中文根因不会全部塌缩到同一个桶），不声明根因的重派本身也是一类根因（空键）。
 - **无进展熔断**：进展只看候选树是否变化（明确不数 commit/模型调用/token）；相邻 executed 回执候选树相同的连击达到上限 → `no-progress-cap-reached`。**中途的接管（handoff）不是进展事件，也不会清零连击**——否则一次交接就能让死循环永远不被发现。
 - **全局返工预算**：除了按根因分桶，还有一个与标签无关的总预算——交替使用两个根因名（或给根因编号）不能把预算翻倍。三道闸按信息量排序：**同根因 → 无进展 → 全局预算**。
@@ -78,7 +83,7 @@ stateDiagram-v2
 
 ## 租约绑定
 
-`claim`、`complete`、`handoff`、`suspend`、`resume` 五个执行者命令都必须以 `DEEPSTACK_WRITER_TOKEN` 证明**当前仍持有**活动租约（CLI 先 `verifyWriter`，lib 再绑定 `leaseId === claimed 事件记录的租约 id`）。被撤销的 Writer 无法为其丢失的 attempt 补交回执或交接单；租约 id 单次使用（`lease-reused`），接管者必须以新获取的租约领取。旧锁未释放时接管者的 `acquire` 必然 BLOCKED——互斥由租约层结构性保证。`record-verified`/`record-review` 是验证者/审查者角色命令，刻意不要求写租约。
+`claim`、`complete`、`handoff`、`transfer`、`suspend`、`resume` 六个执行者命令/公共库入口都必须以 secret `writerToken`（CLI 通过 `DEEPSTACK_WRITER_TOKEN` 环境变量传递，绝不写入信封或命令行参数）证明**当前仍持有**活动租约，并校验 `leaseId === claimed 事件记录的租约 id`。公开 `leaseId` 不得作为凭据单独放行。被撤销的 Writer 无法为其丢失的 attempt 补交回执或交接单；租约 id 单次使用（`lease-reused`），接管者必须以新获取的租约领取。旧锁未释放时接管者的 `acquire` 必然 BLOCKED——互斥由租约层结构性保证。`record-verified`/`record-review`/`create`/`redispatch`/`escalate` 刻意不要求写租约（协调/验证/审查/停止职责分离）。
 
 **token 不落盘**：token 只在 `acquire` 结果里交付一次，锁文件只存其 SHA-256 摘要（schema 3）。worktree 共享 git-common-dir，任何同 UID 会话都能读盘，但摘要不可还原，读盘拿不到可用凭据；丢失 token 即失去租约，唯一恢复路径是人工 `break --force --reason --expect-id`。v0.3.7 的明文租约成员（schema 2）按外来污染 fail-closed：不作为凭据、不可验证，经 `break --expect-id unknown` 人工恢复后重新领取。目录中污染物与有效租约共存时，`break --expect-id unknown` 只清除污染物（返回 FAIL 并带出有效租约 id），须再以 `break --expect-id <id>` 完成两步恢复。**不要让 pre-0.3.8 二进制对本目录执行 break**：旧版把健康 schema 3 租约误读为 CORRUPT 且其 break 一步即删（`status` 的 CORRUPT `hint` 字段会提示此风险）。
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { verifyWriter } from '../lib/writer-lease.mjs';
 import { createTask, claimTask, completeTask, handoffTask, redispatchTask, verifyTask, showEnvelope,
-  recordVerification, recordReview, suspendTask, resumeTask, escalateTask, recordTransfer } from '../lib/task-envelope.mjs';
+  recordVerification, recordReview, suspendTask, resumeTask, escalateTask, recordTransfer, recoverTaskLock } from '../lib/task-envelope.mjs';
 
 const COMMANDS = new Set(['create', 'claim', 'complete', 'handoff', 'redispatch', 'record-verified',
-  'record-review', 'suspend', 'resume', 'escalate', 'transfer', 'show', 'verify']);
+  'record-review', 'suspend', 'resume', 'escalate', 'transfer', 'recover-lock', 'show', 'verify']);
 const [command, repo, ...rest] = process.argv.slice(2);
 
 function usage() {
@@ -32,6 +32,7 @@ function usage() {
   console.error('  redispatch: --expected-revision <40-hex> --baseline-head <40-hex> --dispatched-by <owner>');
   console.error('          [--failure-root-cause <text>] [--authorization-ref <ref>] [--authorization-expires-at <iso>] [--scope-ref <ref>] [--authority-revision <id>]');
   console.error('  escalate: --reason <text> --escalated-by <owner>');
+  console.error('  recover-lock: --force --reason <text>');
   console.error('  show:   (view only)   verify: [--expected-tree <40-hex>]');
   console.error('The envelope never carries formal integration rights (push/merge): no field may claim them.');
   console.error('Exit codes: 0 PASS, 1 FAIL, 3 UNKNOWN.');
@@ -39,14 +40,19 @@ function usage() {
 }
 if (!repo || !COMMANDS.has(command)) usage();
 
-// Flags take exactly one value unless declared repeatable; unknown, repeated, or valueless flags are errors.
-function parseArgs(list, allowed, repeatable = new Set()) {
+// Flags take exactly one value unless declared repeatable or switches; unknown, repeated, or valueless flags are errors.
+function parseArgs(list, allowed, repeatable = new Set(), switches = new Set()) {
   const values = new Map();
   for (let index = 0; index < list.length; index += 1) {
     const raw = list[index];
     if (!raw.startsWith('--')) { console.error(`ERROR unexpected argument: ${raw}`); process.exit(2); }
     const name = raw.slice(2);
     if (!allowed.has(name)) { console.error(`ERROR unknown flag: ${raw}`); process.exit(2); }
+    if (switches.has(name)) {
+      if (values.has(name)) { console.error(`ERROR ${raw} given more than once`); process.exit(2); }
+      values.set(name, ['true']);
+      continue;
+    }
     const value = list[index + 1];
     if (value === undefined || value.startsWith('--')) { console.error(`ERROR ${raw} requires a value`); process.exit(2); }
     if (values.has(name) && !repeatable.has(name)) { console.error(`ERROR ${raw} given more than once`); process.exit(2); }
@@ -73,12 +79,13 @@ function emit(result) {
 /** Executor commands act only while their claim lease is still live; the lease id binds the action
  * to the attempt's claim, so a revoked writer cannot finish (or hand off) an attempt it lost. */
 function liveLease(repo) {
-  const lease = verifyWriter(repo, process.env.DEEPSTACK_WRITER_TOKEN);
+  const writerToken = process.env.DEEPSTACK_WRITER_TOKEN;
+  const lease = verifyWriter(repo, writerToken);
   if (lease.status !== 'PASS') {
     emit({ status: 'FAIL', reason: 'writer-lease-not-held', lease });
     process.exit(1);
   }
-  return lease.id;
+  return { leaseId: lease.id, writerToken };
 }
 
 try {
@@ -118,17 +125,17 @@ try {
     }));
   } else if (command === 'claim') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'owner']));
-    const leaseId = liveLease(repo);
+    const auth = liveLease(repo);
     emit(claimTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       expectedRevision: flags.one('expected-revision'),
       owner: flags.one('owner'),
-      leaseId,
+      ...auth,
     }));
   } else if (command === 'complete') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'candidate-head', 'candidate-tree',
       'evidence-ref', 'result-status', 'next-step', 'stop-reason']), new Set(['evidence-ref']));
-    const leaseId = liveLease(repo);
+    const auth = liveLease(repo);
     emit(completeTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       expectedRevision: flags.one('expected-revision'),
@@ -138,23 +145,23 @@ try {
       resultStatus: flags.one('result-status') ?? 'completed',
       nextStep: flags.one('next-step'),
       stopReason: flags.one('stop-reason'),
-      leaseId,
+      ...auth,
     }));
   } else if (command === 'handoff') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'stop-reason', 'workspace-clean', 'external-effects-ref', 'lease-released']));
-    const leaseId = liveLease(repo);
+    const auth = liveLease(repo);
     emit(handoffTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       stopReason: flags.one('stop-reason'),
       workspaceClean: truthyFlag(flags.one('workspace-clean'), 'workspace-clean'),
       externalEffectsRef: flags.one('external-effects-ref'),
       leaseReleased: truthyFlag(flags.one('lease-released'), 'lease-released'),
-      leaseId,
+      ...auth,
     }));
   } else if (command === 'transfer') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'to-package-id', 'to-workspace', 'candidate-head',
       'candidate-tree', 'evidence-ref', 'transfer-ref', 'transferred-by']), new Set(['evidence-ref']));
-    const leaseId = liveLease(repo);
+    const auth = liveLease(repo);
     emit(recordTransfer(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       toPackageId: flags.one('to-package-id'),
@@ -164,7 +171,7 @@ try {
       evidenceRefs: flags.many('evidence-ref'),
       transferRef: flags.one('transfer-ref'),
       transferredBy: flags.one('transferred-by'),
-      leaseId,
+      ...auth,
     }));
   } else if (command === 'redispatch') {
     const flags = parseArgs(rest, new Set(['task-id', 'expected-revision', 'baseline-head', 'dispatched-by',
@@ -201,19 +208,19 @@ try {
     }));
   } else if (command === 'suspend') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'wait-on', 'wait-ref']));
-    const leaseId = liveLease(repo);
+    const auth = liveLease(repo);
     emit(suspendTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       waitOn: flags.one('wait-on'),
       waitRef: flags.one('wait-ref'),
-      leaseId,
+      ...auth,
     }));
   } else if (command === 'resume') {
     const flags = parseArgs(rest, new Set(['task-id', 'attempt']));
-    const leaseId = liveLease(repo);
+    const auth = liveLease(repo);
     emit(resumeTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
-      leaseId,
+      ...auth,
     }));
   } else if (command === 'escalate') {
     const flags = parseArgs(rest, new Set(['task-id', 'reason', 'escalated-by']));
@@ -221,9 +228,18 @@ try {
       reason: flags.one('reason'),
       escalatedBy: flags.one('escalated-by'),
     }));
+  } else if (command === 'recover-lock') {
+    const flags = parseArgs(rest, new Set(['task-id', 'force', 'reason']), new Set(), new Set(['force']));
+    emit(recoverTaskLock(repo, flags.one('task-id'), {
+      force: flags.has('force'),
+      reason: flags.one('reason') ?? '',
+    }));
   } else if (command === 'verify') {
-    const flags = parseArgs(rest, new Set(['task-id', 'expected-tree']));
-    emit(verifyTask(repo, flags.one('task-id'), { expectedTreeSha: flags.one('expected-tree') }));
+    const flags = parseArgs(rest, new Set(['task-id', 'expected-tree', 'verify-git-objects']), new Set(), new Set(['verify-git-objects']));
+    emit(verifyTask(repo, flags.one('task-id'), {
+      expectedTreeSha: flags.one('expected-tree'),
+      verifyGitObjects: flags.has('verify-git-objects'),
+    }));
   } else {
     const flags = parseArgs(rest, new Set(['task-id']));
     emit(showEnvelope(repo, flags.one('task-id')));

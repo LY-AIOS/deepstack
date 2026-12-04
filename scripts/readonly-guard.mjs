@@ -24,7 +24,14 @@ try {
 } catch (error) {
   fail(`cannot resolve Git root: ${error.message}`);
 }
-const baselinePath = path.resolve(baselineArg);
+const resolvedBaseline = path.resolve(baselineArg);
+let baselineParent;
+try {
+  baselineParent = canonicalPath(path.dirname(resolvedBaseline));
+} catch {
+  baselineParent = path.dirname(resolvedBaseline);
+}
+const baselinePath = path.join(baselineParent, path.basename(resolvedBaseline));
 const baselineRelative = path.relative(repo, baselinePath);
 if (baselineRelative === "" || (!baselineRelative.startsWith("..") && !path.isAbsolute(baselineRelative))) {
   fail("baseline must be stored outside the Git root");
