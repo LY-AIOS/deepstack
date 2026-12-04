@@ -166,3 +166,35 @@ test('opt-in hook templates are valid and root hooks/hooks.json is absent', () =
     }
   }
 });
+
+test('M1: every git spawn in scripts/lib passes cleanGitEnv (hostile GIT_* never reaches the VCS)', () => {
+  const violations = [];
+  for (const file of sourceFiles) {
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const match of code.matchAll(/\bspawnSync\(\s*['"]git['"]/g)) {
+      const callEnd = code.indexOf('});', match.index);
+      const call = code.slice(match.index, callEnd > 0 ? callEnd + 3 : match.index + 1200);
+      if (!call.includes('cleanGitEnv')) {
+        violations.push(`${path.relative(root, file)}: git spawn at offset ${match.index} without cleanGitEnv`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});
+
+test('M1: evidence-boundary status literals stay single-sourced in lib/route-contract.mjs', () => {
+  // These statuses decide parallel admission; a re-spelled copy outside the single source is
+  // exactly the drift the R03 shared adjudicator removed — so the vocabulary may only be IMPORTED.
+  const statuses = ['VERIFIED_CURRENT', 'PARTIAL_CURRENT', 'HISTORICAL_ONLY'];
+  const violations = [];
+  for (const file of sourceFiles) {
+    if (file.endsWith(path.join('lib', 'route-contract.mjs'))) continue;
+    const code = stripComments(fs.readFileSync(file, 'utf8'));
+    for (const status of statuses) {
+      if (new RegExp(`['"\`]${status}['"\`]`).test(code)) {
+        violations.push(`${path.relative(root, file)}: re-declares evidence-boundary status literal ${status}`);
+      }
+    }
+  }
+  assert.deepEqual(violations, []);
+});

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { compactCheckPlugin } from "../lib/compact-output.mjs";
 import { ALLOWED_ROUTES, CURRENT_EVIDENCE_STATUSES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
 import { CRITICAL_TRIGGER_NAMES, ENGINEERING_TRIGGER_NAMES, runModelPolicyCli } from "../lib/model-policy.mjs";
-import { KNOWN_OBSERVATION_KINDS, collectLiveCurrentEvidence } from "../lib/host-gates.mjs";
+import { KNOWN_ADMISSION_VALUES, KNOWN_OBSERVATION_KINDS, collectLiveCurrentEvidence } from "../lib/host-gates.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
@@ -263,7 +263,7 @@ if (fs.existsSync(path.join(root, "evals/host-capabilities.json")) || fs.existsS
   errors.push("deprecated host evidence files present; use evals/hosts.json as the single source");
 }
 
-const KNOWN_ADMISSIONS = new Set(["experimental", "verified", "unverified", "fixture"]);
+const KNOWN_ADMISSIONS = new Set(KNOWN_ADMISSION_VALUES);
 const hostRegistry = readJsonFile("evals/hosts.json");
 if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.capabilities) || !Array.isArray(hostRegistry.hosts)) {
   errors.push("evals/hosts.json: expected version 2, capabilities, and hosts");
