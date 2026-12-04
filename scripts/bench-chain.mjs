@@ -26,6 +26,10 @@ const readArg = (name, fallback) => {
   return index === -1 ? fallback : args[index + 1];
 };
 const n = Number(readArg('--n', '5'));
+if (!Number.isSafeInteger(n) || n < 1) {
+  console.error('ERROR --n must be a positive integer');
+  process.exit(2);
+}
 const existingRepo = readArg('--repo', null);
 
 function git(argsList, cwd) {
@@ -81,7 +85,11 @@ function cliChain(taskId) {
   const lease = run('writer-lease.mjs', ['acquire', repo, 'bench']);
   const leaseBody = JSON.parse(lease.stdout);
   env.DEEPSTACK_WRITER_TOKEN = leaseBody.token;
-  const show = () => JSON.parse(run('task-envelope.mjs', ['show', repo, '--task-id', taskId]).stdout).view.expectedRevision;
+  let shows = 0;
+  const show = () => {
+    shows += 1;
+    return JSON.parse(run('task-envelope.mjs', ['show', repo, '--task-id', taskId]).stdout).view.expectedRevision;
+  };
   const steps = [
     run('task-envelope.mjs', ['create', repo, '--task-id', taskId, '--authority-kind', 'current',
       '--authority-ref', 'ref', '--authority-revision', 'rev-1', '--expected-revision', 'a'.repeat(40),
@@ -101,7 +109,7 @@ function cliChain(taskId) {
   ];
   run('writer-lease.mjs', ['release', repo]);
   const failed = steps.filter((step) => step.status !== 0);
-  return { ok: failed.length === 0, processes: steps.length + 2,
+  return { ok: failed.length === 0, processes: steps.length + 2 + shows,
     failures: failed.map((step) => ({ code: step.status, stdout: String(step.stdout).slice(0, 300), stderr: String(step.stderr).slice(0, 200) })) };
 }
 

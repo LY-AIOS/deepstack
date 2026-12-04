@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { verifyWriter } from '../lib/writer-lease.mjs';
+import { cliFlagSchema, parseFlagArgs, flagAccessors } from '../lib/flag-schema.mjs';
 import { createTask, claimTask, completeTask, handoffTask, redispatchTask, verifyTask, showEnvelope,
   recordVerification, recordReview, suspendTask, resumeTask, escalateTask, recordTransfer, recoverTaskLock, inspectTaskLock } from '../lib/task-envelope.mjs';
 
@@ -41,30 +42,16 @@ function usage() {
 }
 if (!repo || !COMMANDS.has(command)) usage();
 
-// Flags take exactly one value unless declared repeatable or switches; unknown, repeated, or valueless flags are errors.
-function parseArgs(list, allowed, repeatable = new Set(), switches = new Set()) {
-  const values = new Map();
-  for (let index = 0; index < list.length; index += 1) {
-    const raw = list[index];
-    if (!raw.startsWith('--')) { console.error(`ERROR unexpected argument: ${raw}`); process.exit(2); }
-    const name = raw.slice(2);
-    if (!allowed.has(name)) { console.error(`ERROR unknown flag: ${raw}`); process.exit(2); }
-    if (switches.has(name)) {
-      if (values.has(name)) { console.error(`ERROR ${raw} given more than once`); process.exit(2); }
-      values.set(name, ['true']);
-      continue;
-    }
-    const value = list[index + 1];
-    if (value === undefined || value.startsWith('--')) { console.error(`ERROR ${raw} requires a value`); process.exit(2); }
-    if (values.has(name) && !repeatable.has(name)) { console.error(`ERROR ${raw} given more than once`); process.exit(2); }
-    values.set(name, [...(values.get(name) || []), value]);
-    index += 1;
+// Flags are validated against the SHARED schema (lib/flag-schema.mjs): the CLI and the batch
+// runner accept exactly the same flag names, and a flag nobody declared is refused instead of
+// being dropped.
+function flagsFor(command) {
+  const parsed = parseFlagArgs(rest, cliFlagSchema(command));
+  if (!parsed.ok) {
+    console.error(`ERROR ${parsed.error}`);
+    process.exit(2);
   }
-  return {
-    has: (name) => values.has(name),
-    one: (name) => (values.has(name) ? values.get(name)[0] : undefined),
-    many: (name) => (values.has(name) ? values.get(name) : []),
-  };
+  return flagAccessors(parsed.values);
 }
 
 const truthyFlag = (value, name) => {
@@ -91,10 +78,7 @@ function liveLease(repo) {
 
 try {
   if (command === 'create') {
-    const flags = parseArgs(rest, new Set(['task-id', 'authority-kind', 'authority-ref', 'authority-revision',
-      'expected-revision', 'baseline-head', 'authorization-ref', 'authorization-expires-at', 'scope-ref',
-      'dispatched-by', 'rework-cap', 'package-id', 'package-roles', 'package-issuer', 'package-workspace',
-      'package-expires-at']));
+    const flags = flagsFor('create');
     // The execution-package block is optional: without it the task is bound to no package and a
     // packaged executor may not act on it.
     const packageId = flags.one('package-id');
@@ -125,7 +109,7 @@ try {
       package: taskPackage,
     }));
   } else if (command === 'claim') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'owner']));
+    const flags = flagsFor('claim');
     const auth = liveLease(repo);
     emit(claimTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
@@ -134,8 +118,7 @@ try {
       ...auth,
     }));
   } else if (command === 'complete') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'expected-revision', 'candidate-head', 'candidate-tree',
-      'evidence-ref', 'result-status', 'next-step', 'stop-reason']), new Set(['evidence-ref']));
+    const flags = flagsFor('complete');
     const auth = liveLease(repo);
     emit(completeTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
@@ -149,7 +132,7 @@ try {
       ...auth,
     }));
   } else if (command === 'handoff') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'stop-reason', 'workspace-clean', 'external-effects-ref', 'lease-released']));
+    const flags = flagsFor('handoff');
     const auth = liveLease(repo);
     emit(handoffTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
@@ -160,8 +143,7 @@ try {
       ...auth,
     }));
   } else if (command === 'transfer') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'to-package-id', 'to-workspace', 'candidate-head',
-      'candidate-tree', 'evidence-ref', 'transfer-ref', 'transferred-by']), new Set(['evidence-ref']));
+    const flags = flagsFor('transfer');
     const auth = liveLease(repo);
     emit(recordTransfer(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
@@ -175,8 +157,7 @@ try {
       ...auth,
     }));
   } else if (command === 'redispatch') {
-    const flags = parseArgs(rest, new Set(['task-id', 'expected-revision', 'baseline-head', 'dispatched-by',
-      'failure-root-cause', 'authorization-ref', 'authorization-expires-at', 'scope-ref', 'authority-revision']));
+    const flags = flagsFor('redispatch');
     emit(redispatchTask(repo, flags.one('task-id'), {
       expectedRevision: flags.one('expected-revision'),
       baselineHeadSha: flags.one('baseline-head'),
@@ -188,16 +169,14 @@ try {
       authorityRevision: flags.one('authority-revision'),
     }));
   } else if (command === 'record-verified') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'evidence-ref', 'verified-by']), new Set(['evidence-ref']));
+    const flags = flagsFor('record-verified');
     emit(recordVerification(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       evidenceRefs: flags.many('evidence-ref'),
       verifiedBy: flags.one('verified-by'),
     }));
   } else if (command === 'record-review') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'review-ref', 'independence', 'adjudication',
-      'recorded-by', 'reviewer-session-id', 'reviewer-model', 'reviewer-host',
-      'executor-session-id', 'executor-model', 'executor-host']));
+    const flags = flagsFor('record-review');
     emit(recordReview(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       reviewRef: flags.one('review-ref'),
@@ -208,7 +187,7 @@ try {
       executor: { sessionId: flags.one('executor-session-id'), model: flags.one('executor-model'), hostId: flags.one('executor-host') },
     }));
   } else if (command === 'suspend') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt', 'wait-on', 'wait-ref']));
+    const flags = flagsFor('suspend');
     const auth = liveLease(repo);
     emit(suspendTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
@@ -217,36 +196,36 @@ try {
       ...auth,
     }));
   } else if (command === 'resume') {
-    const flags = parseArgs(rest, new Set(['task-id', 'attempt']));
+    const flags = flagsFor('resume');
     const auth = liveLease(repo);
     emit(resumeTask(repo, flags.one('task-id'), {
       attempt: Number(flags.one('attempt')),
       ...auth,
     }));
   } else if (command === 'escalate') {
-    const flags = parseArgs(rest, new Set(['task-id', 'reason', 'escalated-by']));
+    const flags = flagsFor('escalate');
     emit(escalateTask(repo, flags.one('task-id'), {
       reason: flags.one('reason'),
       escalatedBy: flags.one('escalated-by'),
     }));
   } else if (command === 'recover-lock') {
-    const flags = parseArgs(rest, new Set(['task-id', 'force', 'reason', 'expect-owner']), new Set(), new Set(['force']));
+    const flags = flagsFor('recover-lock');
     emit(recoverTaskLock(repo, flags.one('task-id'), {
       force: flags.has('force'),
       reason: flags.one('reason') ?? '',
       expectOwner: flags.one('expect-owner') ?? '',
     }));
   } else if (command === 'inspect-lock') {
-    const flags = parseArgs(rest, new Set(['task-id']));
+    const flags = flagsFor('inspect-lock');
     emit(inspectTaskLock(repo, flags.one('task-id')));
   } else if (command === 'verify') {
-    const flags = parseArgs(rest, new Set(['task-id', 'expected-tree', 'verify-git-objects']), new Set(), new Set(['verify-git-objects']));
+    const flags = flagsFor('verify');
     emit(verifyTask(repo, flags.one('task-id'), {
       expectedTreeSha: flags.one('expected-tree'),
       verifyGitObjects: flags.has('verify-git-objects'),
     }));
   } else {
-    const flags = parseArgs(rest, new Set(['task-id']));
+    const flags = flagsFor('show');
     emit(showEnvelope(repo, flags.one('task-id')));
   }
 } catch (error) {

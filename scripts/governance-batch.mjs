@@ -61,8 +61,10 @@ function readPlan(rest) {
       if (value === undefined) { console.error(`ERROR ${raw} requires a value`); process.exit(2); }
       try {
         plan = raw === '--plan' ? JSON.parse(fs.readFileSync(value, 'utf8')) : JSON.parse(value);
-      } catch (error) {
-        console.error(`ERROR invalid plan: ${error.message}`);
+      } catch {
+        // The parse error of JSON.parse carries a fragment of the INPUT. A plan may live in a
+        // user-controlled file, so the message stays generic.
+        console.error('ERROR invalid plan: not a readable JSON document');
         process.exit(2);
       }
       index += 1;

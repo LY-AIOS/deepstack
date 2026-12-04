@@ -17,6 +17,9 @@ const LEASE_URL = pathToFileURL(path.join(ROOT, 'lib', 'writer-lease.mjs')).href
 const BASE = 'a'.repeat(40);
 
 const { runGovernanceChain } = await import(BATCH_URL);
+const { ENVELOPE_OPS, cliFlagSchema, CLI_COMMANDS } = await import(
+  pathToFileURL(path.join(ROOT, 'lib', 'flag-schema.mjs')).href);
+const { durabilityModeOf } = await import(pathToFileURL(path.join(ROOT, 'lib', 'task-envelope.mjs')).href);
 const { gitResolutionCount, resetGitResolutionCount } = await import(GIT_ENV_URL);
 const { inspectWriter } = await import(LEASE_URL);
 
@@ -193,4 +196,68 @@ test('relaxed durability is opt-in and is reported with the result', (t) => {
   const relaxed = runGovernanceChain(fx.root, plan(fx, 't-relaxed'), { durability: 'relaxed' });
   assert.equal(relaxed.status, 'PASS', JSON.stringify(relaxed));
   assert.equal(relaxed.durability, 'relaxed');
+});
+
+test('a failed chain releases the lease it acquired (the repository must not stay locked)', (t) => {
+  const fx = fixture(t);
+  const steps = [
+    { op: 'lease-acquire', flags: { owner: 'batch-host' } },
+    // The task does not exist, so the revision cannot be resolved and the chain stops.
+    { op: 'envelope-claim', flags: { attempt: 1, 'expected-revision': 'current', owner: 'batch-host' } },
+  ];
+  const result = runGovernanceChain(fx.root, { taskId: 't-missing', steps });
+  assert.equal(result.status, 'FAIL');
+  assert.equal(result.leaseRelease, 'released', JSON.stringify(result));
+  assert.equal(inspectWriter(fx.root).status, 'UNLOCKED', 'the lease must not outlive the failed chain');
+});
+
+test('the durability mode is restored after a run, so a relaxed run cannot leak into the next call', (t) => {
+  const fx = fixture(t);
+  const before = durabilityModeOf();
+  const relaxed = runGovernanceChain(fx.root, plan(fx, 't-relaxed-restore'), { durability: 'relaxed' });
+  assert.equal(relaxed.status, 'PASS', JSON.stringify(relaxed));
+  assert.equal(relaxed.durability, 'relaxed');
+  assert.equal(durabilityModeOf(), before, 'the process must not stay relaxed after the run');
+});
+
+test('names inherited from Object.prototype are refused like any unknown flag', (t) => {
+  const fx = fixture(t);
+  for (const name of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
+    const result = runGovernanceChain(fx.root, {
+      steps: [{ op: 'lease-acquire', flags: { owner: 'batch-host', [name]: 'x' } }],
+    });
+    assert.equal(result.status, 'FAIL', name);
+    assert.equal(result.steps[0].reason, 'unknown-flag', name);
+  }
+});
+
+test('a step that names a different task than the plan is refused', (t) => {
+  const fx = fixture(t);
+  const result = runGovernanceChain(fx.root, {
+    taskId: 't-plan',
+    steps: [{ op: 'envelope-create', flags: {
+      'task-id': 't-other', 'authority-kind': 'current', 'authority-ref': 'CURRENT.md',
+      'authority-revision': 'rev-7', 'expected-revision': BASE, 'baseline-head': fx.head,
+      'authorization-ref': 'auth:manual', 'dispatched-by': 'coordinator',
+    } }],
+  });
+  assert.equal(result.status, 'FAIL');
+  assert.equal(result.reason, 'task-id-mismatch');
+});
+
+test('the report names the task that was actually created', (t) => {
+  const fx = fixture(t);
+  const result = runGovernanceChain(fx.root, plan(fx, 't-reported'));
+  assert.equal(result.status, 'PASS', JSON.stringify(result));
+  assert.equal(result.taskId, 't-reported');
+});
+
+test('the CLI and the batch runner accept exactly the same flag names', () => {
+  for (const [command, op] of Object.entries(CLI_COMMANDS)) {
+    if (!ENVELOPE_OPS[op]) continue;
+    assert.equal(cliFlagSchema(command), ENVELOPE_OPS[op].flags, `${command} must share the plan table`);
+  }
+  // The names that had drifted apart are the ones worth pinning down.
+  assert.ok(Object.hasOwn(ENVELOPE_OPS['envelope-create'].flags, 'authorization-expires-at'));
+  assert.ok(Object.hasOwn(ENVELOPE_OPS['envelope-create'].flags, 'package-expires-at'));
 });
