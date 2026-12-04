@@ -49,6 +49,10 @@ node scripts/governance-batch.mjs <repo> --plan-json '<json>'
 | 计划里出现不在该操作 schema 内的 flag → `unknown-flag` | 丢弃一个不认识的 flag，可能把"拒绝"变成"放行" |
 | 写者操作先校验**活租约**，再读任何信封状态 | 授权门不泄漏它无权触碰的任务状态 |
 | 第一步非 PASS 即停止，后续步骤不执行、不报告 | 报告里的每一步都真的发生过 |
+| 每个步骤条目携带该裁决在 CLI 下的**证据投影**（`evidenceState` / `evidenceBinding` / `evidenceConsumption` / `identityTrust` / `acceptance` / `binding` / `integration` / `candidateTreeSha`） | 一个裸 PASS 会藏住判断裁决所需的全部限定——证据是否被消费、绑定是结构还是对象核验、身份是否 caller-declared、交付是否合格 |
+| **一链一任务**对无顶层 `taskId` 的计划同样生效：任务由 create 或第一个任务步骤确定，后续步骤换任务 → `task-id-mismatch` | 报告声称的任务和证据实际落点的任务必须一致 |
+| 收尾释放租约**结果未决**（成员删除失败）→ 整体裁决 `UNKNOWN` / `lease-release-failed` | 仓库可能仍被锁死；这绝不能读成完整成功。租约已不归本链所有（被 break 或 busy-已释放）的情形如实记在 `leaseRelease` 字段，不改步骤裁决 |
+| `record-review` 的 reviewer/executor 身份是 **caller-declared**：执行器只如实记录并携带 `identityTrust`，不验证独立性、也不制造独立性 | 独立性的认证是协调面专项（Pi-Web 原生 Extension），不在批量执行器里伪造 |
 | 链自己取得的租约，**无论成败都在收尾时释放** | 租约永不过期、无人自动回收；一条失败的链若把租约留下，整个仓库会对所有写者锁死，直到人工 break |
 | 耐久模式在链结束后**还原** | relaxed 只属于这一次运行，不会渗到同一进程的下一次调用 |
 | 写者令牌由 `lease-acquire` 产生时**只留在内存** | 不写进计划、不写进报告、不传给后续步骤的环境 |
