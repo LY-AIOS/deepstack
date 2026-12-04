@@ -49,4 +49,4 @@ jobs:
       - name: suites (v0.3.8 concurrency and contracts)
         if: always()
         timeout-minutes: 10
-        run: node --test --test-timeout=180000 tests/check-plugin.test.mjs tests/ds-par.test.mjs tests/envelope-security-concurrency.test.mjs tests/evidence-baselines.test.mjs tests/synthetic-acceptance.test.mjs tests/goal-state.test.mjs tests/review-evidence-cli.test.mjs tests/task-envelope.test.mjs tests/writer-lease.test.mjs
+        run: node --test --test-timeout=180000 tests/check-plugin.test.mjs tests/ds-par.test.mjs tests/envelope-evidence-consumption.test.mjs tests/envelope-security-concurrency.test.mjs tests/evidence-baselines.test.mjs tests/synthetic-acceptance.test.mjs tests/goal-state.test.mjs tests/review-evidence-cli.test.mjs tests/task-envelope.test.mjs tests/writer-lease.test.mjs

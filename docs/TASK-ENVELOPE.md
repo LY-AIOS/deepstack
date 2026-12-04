@@ -64,6 +64,20 @@ stateDiagram-v2
 | `basis` | 人类可读依据（缺 Reviewer / stopped 回执非可交付完成候选 / 已记录但身份仅声明 / 尚无回执） |
 
 **刻意没有裸布尔**：只读 `reviewRecorded` 的消费方会把"调用方声明的会话对"误读为"已核验的独立性"，因此信任级别必须与标志一起读。消费方在项目权威记录 ACCEPTED 前检查 `acceptance.reviewRecorded`：`VERIFIED`（有确定性验证但无独立审查）时为 `false`，即**必要 Reviewer 缺失，必须拒绝验收**；若消费方要求"已证明的独立性"，则还需 `identityTrust` 达到 attested（本协议尚无该来源，故永不可达）。`verify` 输出同样携带 `evidenceState`/`identityTrust`/`acceptance`。
+
+### 三层资格与证据消费边界（R01，v0.3.11）
+
+`verifyTask` 的输出把三件事分开陈述，消费方不得合并解读：
+
+| 层 | 判据 | 输出信号 |
+|---|---|---|
+| ① 结构有效 | 事件形状/摘要/迁移/树绑定引用全部成立 | `problems` 为空 |
+| ② Git 对象真实且绑定正确 | `verifyGitObjects:true` 时候选/基线 commit+tree 在本地对象库存在且互相吻合 | `evidenceBinding: 'git-objects-verified'` |
+| ③ 工程证据真实且结果正确 | **信封从不取数**：引用（report/ci/check/human/review）是被声明的字符串 | `evidenceConsumption` |
+
+- 未提供 `resolveEvidence(ref, ctx)` 时，结果显式携带 `evidenceConsumption.performed: false`，且 `acceptance.basis` 追加"evidence refs were not resolved by a consumer"——**结构+Git 双 PASS ≠ 验收**；伪造的报告/CI/评审引用在①②层可以完全成立。
+- 提供解析回调（同步返回 `'ok' | 'missing' | 'unknown'`，回调内部自行复用 `review-evidence`/`ci-evidence`/项目 Authority 的查询）即形成最小消费边界：`missing` → `FAIL evidence-ref-missing`；`unknown` → `UNKNOWN evidence-ref-unresolved`；全部 `ok` 且前两成立 → `evidenceConsumption.performed:true`。回调抛异常按 `unknown` 处理（fail-closed）。
+- `deliveryEligible` 的语义是"结构资格"：消费方只有同时看到 `acceptance.evidenceConsumed === true` 与 `identityTrust` 的可接受等级，才可把它当作交付准入。信封不建第二权威、不实现证据查询服务。
 - 裁决 `rework-required` 同样不推进状态；它是有界执行的信号之一。
 - `verify` 对 verified/reviewed 引用做树绑定复核：同一 attempt 内证据树与候选树不符（伪造或错绑）判 `stale-verification` / `stale-review`。跨 attempt 时不存在"沿用旧证据"——新 attempt 必须提交自己的回执与证据，旧 attempt 的证据不会被折叠进新视图。
 
@@ -126,6 +140,8 @@ node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]
 | `transfer-source-mismatch` | 接力声明的来源包/工作区与当前绑定不符 | 伪造接力被拒绝（DS-PAR-3） |
 | `transfer-conflict` / `transfer-not-a-relay` / `transfer-workspace-required` | 同 attempt 第二个不同接力 / 接力未移动工作 / 未声明目标工作区 | 接力槽位与语义 |
 | `stale-transfer-evidence` / `transfer-source-mismatch:<n>` | 接力文件的证据树 ≠ 被交接候选树 / 来源被手改 | 结构校验 fail-closed |
+| `evidence-ref-missing` / `evidence-ref-unresolved` / `invalid-evidence-resolver` | 消费方解析回调判定引用缺失 / 无法判定 / 回调本身非法 | 证据消费边界（R01），未消费不构成验收 |
+| `transfer-commit-missing` / `transfer-tree-mismatch` | 接力声明的候选 commit/tree 不在本地对象库 / tree 与 commit 不吻合 | 接力对象实体核验（R02），未同步≠已核验 |
 | `parallel-scenario-missing` | 宿主注册表未声明并行场景能力集合 | 注册表不变量（DS-PAR-4） |
 
 证据引用格式：`<kind>:<identifier>@<40 位树 SHA>`（如 `review:reports/r1.json@abc…`），kind 即产生方式（review/ci/check/human）。complete/record-verified/record-review 的引用绑定树必须等于候选树——候选树只在 redispatch 后通过新 attempt 的新回执变化，因此"候选变化 ⇒ 旧证据对新 attempt 不再有效"由协议结构强制，而非约定。`completed` 回执不接受 `stopReason`（仅 `stopped` 接受），两条重放路径（视图比较与 EEXIST 冲突比较）因此逐字节一致。
