@@ -261,3 +261,142 @@ test('the CLI and the batch runner accept exactly the same flag names', () => {
   assert.ok(Object.hasOwn(ENVELOPE_OPS['envelope-create'].flags, 'authorization-expires-at'));
   assert.ok(Object.hasOwn(ENVELOPE_OPS['envelope-create'].flags, 'package-expires-at'));
 });
+
+// -- Independent re-review counterexamples (v0.3.11 closing round) -----------------------------
+
+test('the verify and review entries carry the evidence projection a consumer needs', (t) => {
+  const fx = fixture(t);
+  const result = runGovernanceChain(fx.root, plan(fx, 't-cx2-project'));
+  assert.equal(result.status, 'PASS', JSON.stringify(result));
+  const verify = result.steps.find((step) => step.op === 'envelope-verify');
+  assert.equal(verify.status, 'PASS');
+  // A bare PASS would hide exactly the fields that qualify the verdict — the caller must see
+  // consumption, binding, identity trust and the explicit no-integration-rights statement.
+  assert.equal(verify.evidenceState, 'REVIEWED');
+  assert.equal(verify.evidenceBinding, 'git-objects-verified');
+  assert.equal(verify.evidenceConsumption.performed, false);
+  assert.match(verify.evidenceConsumption.note, /must resolve/);
+  assert.equal(verify.identityTrust, 'caller-declared');
+  assert.equal(verify.acceptance.deliveryEligible, true);
+  assert.match(verify.acceptance.basis, /caller-declared/);
+  assert.equal(verify.integration.rights, 'none');
+  assert.equal(verify.candidateTreeSha, fx.tree);
+  assert.equal(verify.evidenceCount, 1);
+  const review = result.steps.find((step) => step.op === 'envelope-record-review');
+  assert.equal(review.evidenceState, 'REVIEWED');
+});
+
+test('a chain without a top-level task pins its task at the first step that establishes one', (t) => {
+  const fx = fixture(t);
+  const result = runGovernanceChain(fx.root, { steps: [
+    { op: 'lease-acquire', flags: { owner: 'batch-host' } },
+    { op: 'envelope-create', flags: {
+      'task-id': 't-adopted', 'authority-kind': 'current', 'authority-ref': 'CURRENT.md',
+      'authority-revision': 'rev-7', 'expected-revision': BASE, 'baseline-head': fx.head,
+      'authorization-ref': 'auth:manual', 'dispatched-by': 'coordinator',
+    } },
+    // Later steps name no task: they inherit the one the chain established.
+    { op: 'envelope-claim', flags: { attempt: 1, 'expected-revision': 'current', owner: 'batch-host' } },
+    { op: 'envelope-complete', flags: { attempt: 1, 'expected-revision': 'current',
+      'candidate-head': fx.head, 'candidate-tree': fx.tree, 'evidence-ref': [`ci:run-1@${fx.tree}`] } },
+    { op: 'lease-release' },
+  ] });
+  assert.equal(result.status, 'PASS', JSON.stringify(result));
+  assert.equal(result.taskId, 't-adopted');
+});
+
+test('a chain without a top-level task still refuses to switch tasks', (t) => {
+  const fx = fixture(t);
+  // Seed the OTHER task so a switch would actually succeed if it were allowed.
+  const seed = runGovernanceChain(fx.root, { steps: [
+    { op: 'lease-acquire', flags: { owner: 'batch-host' } },
+    { op: 'envelope-create', flags: {
+      'task-id': 't-b', 'authority-kind': 'current', 'authority-ref': 'CURRENT.md',
+      'authority-revision': 'rev-7', 'expected-revision': BASE, 'baseline-head': fx.head,
+      'authorization-ref': 'auth:manual', 'dispatched-by': 'coordinator',
+    } },
+    { op: 'lease-release' },
+  ] });
+  assert.equal(seed.status, 'PASS', JSON.stringify(seed));
+  const result = runGovernanceChain(fx.root, { steps: [
+    { op: 'lease-acquire', flags: { owner: 'batch-host' } },
+    { op: 'envelope-create', flags: {
+      'task-id': 't-a', 'authority-kind': 'current', 'authority-ref': 'CURRENT.md',
+      'authority-revision': 'rev-7', 'expected-revision': BASE, 'baseline-head': fx.head,
+      'authorization-ref': 'auth:manual', 'dispatched-by': 'coordinator',
+    } },
+    { op: 'envelope-claim', flags: { 'task-id': 't-a', attempt: 1, 'expected-revision': 'current', owner: 'batch-host' } },
+    { op: 'envelope-complete', flags: { 'task-id': 't-a', attempt: 1, 'expected-revision': 'current',
+      'candidate-head': fx.head, 'candidate-tree': fx.tree, 'evidence-ref': [`ci:run-1@${fx.tree}`] } },
+    // The switch: evidence for the chain that reports t-a, written onto t-b.
+    { op: 'envelope-record-verified', flags: { 'task-id': 't-b', attempt: 1,
+      'evidence-ref': [`ci:run-1@${fx.tree}`], 'verified-by': 'verifier' } },
+    { op: 'lease-release' },
+  ] });
+  assert.equal(result.status, 'FAIL');
+  assert.equal(result.reason, 'task-id-mismatch');
+  assert.equal(result.stoppedAt, 4);
+  assert.equal(result.taskId, 't-a', 'the report must still name the task the chain established');
+});
+
+test('an unresolved lease release never reads as complete success', (t) => {
+  const fx = fixture(t);
+  const realUnlink = fs.unlinkSync;
+  fs.unlinkSync = function patched(p, ...rest) {
+    if (String(p).includes('writer.lock')) {
+      const error = new Error('simulated IO failure during release'); error.code = 'EACCES'; throw error;
+    }
+    return realUnlink.call(fs, p, ...rest);
+  };
+  let result, lock;
+  try {
+    result = runGovernanceChain(fx.root, { taskId: 't-cx4', steps: [
+      { op: 'lease-acquire', flags: { owner: 'batch-host' } },
+      { op: 'envelope-create', flags: {
+        'task-id': 't-cx4', 'authority-kind': 'current', 'authority-ref': 'CURRENT.md',
+        'authority-revision': 'rev-7', 'expected-revision': BASE, 'baseline-head': fx.head,
+        'authorization-ref': 'auth:manual', 'dispatched-by': 'coordinator',
+      } },
+      // No lease-release step: the finally block owns the release, and it must fail.
+    ] });
+  } finally { fs.unlinkSync = realUnlink; }
+  lock = inspectWriter(fx.root);
+  assert.equal(result.status, 'UNKNOWN', JSON.stringify(result));
+  assert.equal(result.reason, 'lease-release-failed');
+  assert.equal(result.leaseRelease, 'release-failed');
+  assert.equal(lock.status, 'LOCKED', 'the report must match a repository that is still locked');
+  assert.equal(lock.held, true);
+});
+
+test('the durability mode does not leak across runs and unknown values fall back to strict', (t) => {
+  const fx = fixture(t);
+  const before = durabilityModeOf();
+  const relaxed = runGovernanceChain(fx.root, { steps: [{ op: 'lease-acquire', flags: { owner: 'h1' } }] }, { durability: 'relaxed' });
+  assert.equal(relaxed.durability, 'relaxed');
+  assert.equal(durabilityModeOf(), before, 'relaxed must not outlive its run');
+  const strictAgain = runGovernanceChain(fx.root, { steps: [{ op: 'lease-acquire', flags: { owner: 'h2' } }] });
+  assert.equal(strictAgain.durability, 'strict', 'the default must survive a relaxed run before it');
+  const coerced = runGovernanceChain(fx.root, { steps: [{ op: 'lease-acquire', flags: { owner: 'h3' } }] }, { durability: 'banana' });
+  assert.equal(coerced.durability, 'strict', 'an unknown value must never disable fsync silently');
+  const cli = spawnSync('node', [SCRIPT, fx.root, '--plan-json', '{"steps":[{"op":"lease-acquire","flags":{"owner":"x"}}]}', '--durability', 'banana'], { encoding: 'utf8', timeout: 20_000 });
+  assert.equal(cli.status, 2, 'the CLI refuses an unknown durability instead of coercing it');
+});
+
+test('a replayed chain is refused with specific reasons, not silently duplicated', (t) => {
+  const fx = fixture(t);
+  const planDef = plan(fx, 't-cx6-replay');
+  planDef.steps = planDef.steps.map((step) => step.op === 'envelope-record-review'
+    ? { ...step, flags: { ...step.flags, adjudication: 'banana' } } : step);
+  const first = runGovernanceChain(fx.root, planDef);
+  assert.equal(first.status, 'FAIL');
+  assert.equal(first.reason, 'invalid-adjudication');
+  assert.equal(first.stoppedAt, 5);
+  assert.equal(first.steps.filter((step) => step.status === 'PASS').length, 5,
+    'the committed prefix is reported step by step, not erased');
+  const replay = runGovernanceChain(fx.root, planDef);
+  assert.equal(replay.status, 'FAIL');
+  assert.equal(replay.steps[2].op, 'envelope-claim');
+  assert.equal(replay.steps[2].status, 'FAIL');
+  assert.equal(replay.steps[2].reason, 'illegal-transition');
+  assert.equal(replay.stoppedAt, 2);
+});
