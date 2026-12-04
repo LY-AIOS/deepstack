@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
+import { readJsonFrom } from '../lib/runtime.mjs';
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,9 +9,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DISCLAIMER = "Deterministic offline metrics only; does not measure live LLM routing or task pass rates.";
 
-function readJson(relativePath) {
-  return JSON.parse(fs.readFileSync(path.join(root, relativePath), "utf8"));
-}
+const readJson = (rel) => readJsonFrom(root, rel);
 
 function measureFileBudget(relativePath, limit) {
   const abs = path.join(root, relativePath);

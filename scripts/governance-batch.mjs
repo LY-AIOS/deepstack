@@ -27,6 +27,7 @@
  */
 import fs from 'node:fs';
 import { runGovernanceChain } from '../lib/governance-batch.mjs';
+import { statusExitCode } from '../lib/runtime.mjs';
 
 const [repo, ...rest] = process.argv.slice(2);
 
@@ -81,4 +82,4 @@ if (!repo) usage();
 const { plan, durability } = readPlan(rest);
 const result = runGovernanceChain(repo, plan, { durability });
 console.log(JSON.stringify(result));
-if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { judgeCiEvidence } from '../lib/ci-evidence.mjs';
 import { compactCiEvidence } from '../lib/compact-output.mjs';
 import { cleanGitEnv } from '../lib/git-env.mjs';
+import { statusExitCode } from '../lib/runtime.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -58,7 +59,7 @@ for (const spec of jobSpecs) {
 
 const prereq = judgeCiEvidence(sha, required, []);
 if (prereq.reasons.includes('invalid-full-sha') || prereq.reasons.includes('required-workflows-not-configured')) {
-  emit(prereq); process.exit(prereq.status === 'FAIL' ? 1 : 3);
+  emit(prereq); process.exit(statusExitCode(prereq.status));
 }
 const gh = spawnSync('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'], {
   cwd: repo, encoding: 'utf8', timeout: 20_000, shell: false, env: cleanGitEnv(),
@@ -120,7 +121,7 @@ try {
 
   const result = judgeCiEvidence(sha, required, parsedRuns);
   emit({ ...result, repository });
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 } catch {
   emit({ status: 'UNKNOWN', reasons: ['github-actions-response-malformed'] }); process.exitCode = 3;
 }

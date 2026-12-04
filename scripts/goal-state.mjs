@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { compactGoalState } from "../lib/compact-output.mjs";
+import { readJsonFrom } from '../lib/runtime.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GOAL_SCHEMA = 2;
@@ -34,9 +35,7 @@ function usage() {
   process.exitCode = 2;
 }
 
-function readJson(relativePath) {
-  return JSON.parse(fs.readFileSync(path.join(root, relativePath), "utf8"));
-}
+const readJson = (rel) => readJsonFrom(root, rel);
 
 // Flags take exactly one value unless listed as switches; unknown, repeated, or valueless flags are
 // errors rather than silent no-ops.

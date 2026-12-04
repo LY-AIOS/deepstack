@@ -12,20 +12,19 @@ import {
   parseRouteOutput,
 } from "../lib/route-contract.mjs";
 import { compactHostAcceptance } from "../lib/compact-output.mjs";
+import { readJsonFrom } from '../lib/runtime.mjs';
 import { canonicalPath } from "../lib/path-utils.mjs";
 import { adjudicateSkillGates } from "../lib/host-gates.mjs";
-import { cleanGitEnv } from "../lib/git-env.mjs";
+import { spawnGit } from "../lib/git-env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-function readJson(rel) {
-  return JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
-}
+const readJson = (rel) => readJsonFrom(root, rel);
 
 function gitHeadSha() {
-  const r = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8", shell: false, timeout: 15_000, env: cleanGitEnv() });
+  const r = spawnGit(["rev-parse", "HEAD"], { cwd: root });
   return r.status === 0 ? r.stdout.trim() : "unknown";
 }
 

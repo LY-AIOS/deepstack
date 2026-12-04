@@ -5,7 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cleanGitEnv } from "../lib/git-env.mjs";
+import { readJsonFrom } from '../lib/runtime.mjs';
+import { spawnGit } from "../lib/git-env.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const results = [];
@@ -25,9 +26,7 @@ function record(name, ok, detail = "") {
   if (!ok) process.exitCode = 1;
 }
 
-function readJson(relativePath) {
-  return JSON.parse(fs.readFileSync(path.join(root, relativePath), "utf8"));
-}
+const readJson = (rel) => readJsonFrom(root, rel);
 
 function runCheckPlugin() {
   const child = runNode("scripts/check-plugin.mjs");
@@ -69,7 +68,7 @@ function runReadonlyGuardSuite() {
   const baseline = path.join(baselineDir, "baseline.json");
   try {
     fs.writeFileSync(path.join(dir, "README.md"), "seed\n");
-    const gitProbe = (args) => spawnSync("git", args, { cwd: dir, encoding: "utf8", shell: false, timeout: 15_000, env: cleanGitEnv() });
+    const gitProbe = (args) => spawnGit(args, { cwd: dir });
     gitProbe(["init"]);
     gitProbe(["add", "README.md"]);
     gitProbe(["-c", "user.email=verify@local", "-c", "user.name=verify", "commit", "-m", "init"]);

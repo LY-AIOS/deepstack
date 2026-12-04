@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { verifyWriter } from '../lib/writer-lease.mjs';
 import { cliFlagSchema, parseFlagArgs, flagAccessors } from '../lib/flag-schema.mjs';
+import { statusExitCode } from '../lib/runtime.mjs';
 import { createTask, claimTask, completeTask, handoffTask, redispatchTask, verifyTask, showEnvelope,
   recordVerification, recordReview, suspendTask, resumeTask, escalateTask, recordTransfer, recoverTaskLock, inspectTaskLock } from '../lib/task-envelope.mjs';
 
@@ -61,7 +62,7 @@ const truthyFlag = (value, name) => {
 
 function emit(result) {
   console.log(JSON.stringify(result));
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 }
 
 /** Executor commands act only while their claim lease is still live; the lease id binds the action

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter, recoverWriterOpLock } from '../lib/writer-lease.mjs';
+import { statusExitCode } from '../lib/runtime.mjs';
 const [command, repo, ...rest] = process.argv.slice(2);
 if (!repo || !['acquire', 'verify', 'release', 'status', 'break', 'recover-op-lock'].includes(command)) {
   console.error('Usage: node scripts/writer-lease.mjs <acquire|verify|release|status|break|recover-op-lock> <repo> [owner|--force --reason <text> [--expect-id <lease-id-from-status>]]');
@@ -38,11 +39,11 @@ if (command === 'status') {
 } else if (command === 'break') {
   const result = breakWriter(repo, { force: flags.has('--force'), reason: flag('--reason') ?? '', expectId: flag('--expect-id') ?? '' });
   console.log(JSON.stringify(result));
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 } else if (command === 'recover-op-lock') {
   const result = recoverWriterOpLock(repo, { force: flags.has('--force'), reason: flag('--reason') ?? '' });
   console.log(JSON.stringify(result));
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 } else {
   const result = command === 'acquire'
     ? acquireWriter(repo, positional[0] || 'local-agent', {
@@ -53,5 +54,5 @@ if (command === 'status') {
     : command === 'verify' ? verifyWriter(repo, process.env.DEEPSTACK_WRITER_TOKEN)
       : releaseWriter(repo, process.env.DEEPSTACK_WRITER_TOKEN);
   console.log(JSON.stringify(result));
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 }
