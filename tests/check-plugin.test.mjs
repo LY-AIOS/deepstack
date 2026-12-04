@@ -271,3 +271,54 @@ test('H06: check-plugin rejects split-hostVersion parallel claims or missing hos
   assert.equal(blankHv.code, 1);
   assert.match(blankHv.text, /must declare a non-empty hostVersion/);
 });
+
+test('the gated mirror refuses fixture-sim current PASS and unknown kinds for parallel capabilities (R03)', (t) => {
+  // Same-hostVersion drift guard: the CI mirror consumes the SHARED adjudicator, so a registry
+  // that reopens the parallel door through a simulated or misspelled observation fails CI.
+  const dir = copyTree(t);
+  const hostsFile = path.join(dir, 'evals/hosts.json');
+  const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
+  const piAgent = hosts.hosts.find((host) => host.id === 'pi-agent');
+  piAgent.confirmed.push('parallel-agents', 'isolated-workspace');
+  piAgent.unknown = piAgent.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  const liveObs = piAgent.manualObservations.find((observation) => observation.scope === 'current'
+    && observation.outcome === 'PASS' && observation.pluginVersion === piAgent.evidenceBoundary.currentPluginVersion);
+  liveObs.capabilities = ['parallel-agents', 'isolated-workspace'];
+  liveObs.kind = 'fixture-sim';
+  fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
+  const sim = check(dir);
+  assert.equal(sim.code, 1);
+  assert.match(sim.text, /confirms parallel-agents \(a parallel-gated capability\) without a current-version PASS observation/);
+
+  // An unknown kind spelling on a current observation is rejected by the closed vocabulary.
+  const dir2 = copyTree(t);
+  const hostsFile2 = path.join(dir2, 'evals/hosts.json');
+  const hosts2 = JSON.parse(fs.readFileSync(hostsFile2, 'utf8'));
+  const piAgent2 = hosts2.hosts.find((host) => host.id === 'pi-agent');
+  const obs2 = piAgent2.manualObservations.find((observation) => observation.scope === 'current');
+  obs2.kind = 'host-manuall';
+  fs.writeFileSync(hostsFile2, `${JSON.stringify(hosts2, null, 2)}\n`);
+  const typo = check(dir2);
+  assert.equal(typo.code, 1);
+  assert.match(typo.text, /kind "host-manuall" must be one of/);
+
+  // A boundary build anchor that no observation matches fails the mirror; a matching one passes.
+  const dir3 = copyTree(t);
+  const hostsFile3 = path.join(dir3, 'evals/hosts.json');
+  const hosts3 = JSON.parse(fs.readFileSync(hostsFile3, 'utf8'));
+  const piAgent3 = hosts3.hosts.find((host) => host.id === 'pi-agent');
+  piAgent3.confirmed.push('parallel-agents', 'isolated-workspace');
+  piAgent3.unknown = piAgent3.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  const obs3 = piAgent3.manualObservations.find((observation) => observation.scope === 'current'
+    && observation.outcome === 'PASS' && observation.pluginVersion === piAgent3.evidenceBoundary.currentPluginVersion);
+  obs3.capabilities = ['parallel-agents', 'isolated-workspace'];
+  piAgent3.evidenceBoundary.currentPluginBuild = 'build-x';
+  fs.writeFileSync(hostsFile3, `${JSON.stringify(hosts3, null, 2)}\n`);
+  const anchorless = check(dir3);
+  assert.equal(anchorless.code, 1);
+  assert.match(anchorless.text, /without a current-version PASS observation/);
+  obs3.pluginBuild = 'build-x';
+  fs.writeFileSync(hostsFile3, `${JSON.stringify(hosts3, null, 2)}\n`);
+  const anchored = check(dir3);
+  assert.equal(anchored.code, 0, anchored.text);
+});

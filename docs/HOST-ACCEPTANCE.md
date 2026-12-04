@@ -13,6 +13,8 @@
 | host-manual-current | `evals/hosts.json` (`scope: "current"`) | 否 | 仍需匹配 `pluginVersion` 与原始证据 |
 | host-live | `DEEPSTACK_HOST_ACCEPTANCE` + `probe-live` | 未配置则 BLOCKED（不算失败） | 仅当 `verificationTier=host-live` 且逐用例原始输出完整裁决 |
 
+> 并行门裁决（v0.3.11 起唯一实现：`lib/host-gates.mjs` 的 `collectLiveCurrentEvidence`，check-plugin 镜像消费同一函数）：仅 `kind ∈ {host-manual, host-live}` 的 scope=current 记录可构成 live 证据（fixture-sim / import 自报 / 未知拼写一律不算）；同一 hostVersion 下多条记录矛盾时按 `recordedAt` 后到者裁决、时间戳相同的 PASS/BLOCKED 冲突 fail-closed；`evidenceBoundary` 声明 `currentPluginBuild` 时，live 证据必须携带同一 `pluginBuild`（未声明构建锚点的旧注册表保持兼容）。
+
 ## 五字段契约
 
 判定器要求宿主文本中出现**官方字段标签行**（见 `skills/deepstack/SKILL.md`）。仅 JSON、无标签的输出判为 **MALFORMED**，防止伪造捷径。

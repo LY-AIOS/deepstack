@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compactCheckPlugin } from "../lib/compact-output.mjs";
 import { ALLOWED_ROUTES, CURRENT_EVIDENCE_STATUSES, DOWNGRADES, HOST_EVIDENCE_STATUSES, MODEL_POLICIES, ROUTER_STATUSES } from "../lib/route-contract.mjs";
 import { CRITICAL_TRIGGER_NAMES, ENGINEERING_TRIGGER_NAMES } from "../lib/model-policy.mjs";
+import { KNOWN_OBSERVATION_KINDS, collectLiveCurrentEvidence } from "../lib/host-gates.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const compact = process.argv.slice(2).includes("--compact");
@@ -359,30 +360,32 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     if (confirmsParallel && boundary && boundary.verifiedAtCurrentVersion !== true) {
       errors.push(`evals/hosts.json: ${host.id} confirms parallel capabilities while verifiedAtCurrentVersion=${boundary.verifiedAtCurrentVersion}`);
     }
-    // H06 + DS-0310-B mirror: require non-empty hostVersion and kind on current observations, and
-    // verify confirmed gated capabilities are backed by a single coherent hostVersion.
+    // H06 + DS-0310-B + R03 mirror: current observations need a non-empty hostVersion and a kind
+    // from the CLOSED vocabulary; the live-evidence adjudication itself (trusted kinds, latest-
+    // recordedAt contradiction rule, build anchor) is shared with the runtime gate via
+    // collectLiveCurrentEvidence, so validator and gate can no longer drift apart.
     for (const observation of host.manualObservations || []) {
       if (observation.scope !== "current") continue;
       if (typeof observation.hostVersion !== "string" || !observation.hostVersion.trim()) {
         errors.push(`evals/hosts.json: ${host.id} observation ${observation.id} (scope=current) must declare a non-empty hostVersion`);
       }
-      if (typeof observation.kind !== "string" || !observation.kind.trim()) {
-        errors.push(`evals/hosts.json: ${host.id} observation ${observation.id} (scope=current) must declare a non-empty kind`);
+      if (typeof observation.kind !== "string" || !KNOWN_OBSERVATION_KINDS.includes(observation.kind.trim())) {
+        errors.push(`evals/hosts.json: ${host.id} observation ${observation.id} (scope=current) kind ${JSON.stringify(observation.kind)} must be one of ${KNOWN_OBSERVATION_KINDS.join("|")}`);
       }
     }
-    const mirrorAnchor = boundary?.currentPluginVersion;
-    const confirmedGated = [...gatedCaps].filter((cap) => confirmed.has(cap));
-    const currentPassByVersion = new Map();
-    for (const observation of host.manualObservations || []) {
-      if (observation.scope !== "current" || observation.outcome !== "PASS" || observation.pluginVersion !== mirrorAnchor) continue;
-      if (typeof observation.hostVersion !== "string" || !observation.hostVersion.trim() || !Array.isArray(observation.capabilities)) continue;
-      const hv = observation.hostVersion.trim();
-      if (!currentPassByVersion.has(hv)) currentPassByVersion.set(hv, new Set());
-      const hvCaps = currentPassByVersion.get(hv);
-      for (const cap of observation.capabilities) hvCaps.add(cap);
+    if (boundary && boundary.currentPluginBuild !== undefined
+      && !(typeof boundary.currentPluginBuild === "string" && boundary.currentPluginBuild.trim())) {
+      errors.push(`evals/hosts.json: ${host.id} evidenceBoundary.currentPluginBuild must be a non-empty string when declared`);
     }
+    for (const observation of host.manualObservations || []) {
+      if (observation.pluginBuild !== undefined && !(typeof observation.pluginBuild === "string" && observation.pluginBuild.trim())) {
+        errors.push(`evals/hosts.json: ${host.id} observation ${observation.id} pluginBuild must be a non-empty string when declared`);
+      }
+    }
+    const confirmedGated = [...gatedCaps].filter((cap) => confirmed.has(cap));
+    const { byHostVersion: currentPassByVersion } = collectLiveCurrentEvidence(host);
     for (const capability of confirmedGated) {
-      const live = typeof mirrorAnchor === "string" && [...currentPassByVersion.values()].some((hvCaps) => hvCaps.has(capability));
+      const live = [...currentPassByVersion.values()].some((hvCaps) => hvCaps.has(capability));
       if (!live) {
         errors.push(`evals/hosts.json: ${host.id} confirms ${capability} (a parallel-gated capability) without a current-version PASS observation covering it`);
       }

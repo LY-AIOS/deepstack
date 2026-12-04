@@ -202,3 +202,48 @@ test('Phase 4 H06: parallel capabilities stitched across different hostVersions 
   assert.equal(sameHv.parallelAllowed, true);
   assert.equal(sameHv.parallelScenario.coherentHostVersion, '1.5.0');
 });
+
+test('R03a/R03b: fixture-sim, kind-less and unknown-spelling current PASS are not live evidence', () => {
+  // The runtime gate must agree with the registry validator: only a real host speaking for
+  // itself (host-manual / host-live) produces live evidence — a simulation never does.
+  const sim = gate(host({ manualObservations: [{ ...pairCurrent[0], kind: 'fixture-sim' }] }));
+  assert.equal(sim.decision, 'DECLINE');
+  assert.deepEqual(sim.gates[0].stale, ['parallel-agents', 'isolated-workspace']);
+  const { kind: _kind, ...kindless } = pairCurrent[0];
+  assert.equal(gate(host({ manualObservations: [kindless] })).decision, 'DECLINE');
+  assert.equal(gate(host({ manualObservations: [{ ...pairCurrent[0], kind: 'host-manuall' }] })).decision, 'DECLINE');
+  assert.equal(gate(host({ manualObservations: [{ ...pairCurrent[0], kind: 'import-self-reported' }] })).decision, 'DECLINE');
+  // host-live remains trusted alongside host-manual.
+  assert.equal(gate(host({ manualObservations: [{ ...pairCurrent[0], kind: 'host-live' }] })).decision, 'ALLOW');
+});
+
+test('R03c: same-hostVersion contradictions resolve by recordedAt; ties fail closed', () => {
+  const revoked = gate(host({ manualObservations: [
+    { ...pairCurrent[0], id: 'p', recordedAt: '2026-11-01' },
+    { ...pairCurrent[0], id: 'b', recordedAt: '2026-12-01', outcome: 'BLOCKED' },
+  ] }));
+  assert.equal(revoked.decision, 'DECLINE', 'a later BLOCKED must revoke the earlier PASS');
+  assert.deepEqual(revoked.gates[0].stale, ['parallel-agents', 'isolated-workspace']);
+  const recovered = gate(host({ manualObservations: [
+    { ...pairCurrent[0], id: 'b', recordedAt: '2026-11-01', outcome: 'BLOCKED' },
+    { ...pairCurrent[0], id: 'p', recordedAt: '2026-12-01' },
+  ] }));
+  assert.equal(recovered.decision, 'ALLOW', 'a later PASS must recover — no permanent rejection');
+  const tie = gate(host({ manualObservations: [
+    { ...pairCurrent[0], id: 'p' },
+    { ...pairCurrent[0], id: 'b', outcome: 'BLOCKED' },
+  ] }));
+  assert.equal(tie.decision, 'DECLINE', 'same-timestamp PASS vs BLOCKED cannot be adjudicated: fail closed');
+});
+
+test('R03d: a declared boundary build anchor binds live evidence to that exact build', () => {
+  const anchored = (manualObservations) => host({
+    evidenceBoundary: { currentPluginVersion: CURRENT, verifiedAtCurrentVersion: true, status: 'VERIFIED_CURRENT', currentPluginBuild: 'build-x' },
+    manualObservations,
+  });
+  assert.equal(gate(anchored(pairCurrent)).decision, 'DECLINE', 'evidence without a build cannot authorize a build-anchored boundary');
+  assert.equal(gate(anchored([{ ...pairCurrent[0], pluginBuild: 'build-y' }])).decision, 'DECLINE');
+  assert.equal(gate(anchored([{ ...pairCurrent[0], pluginBuild: 'build-x' }])).decision, 'ALLOW');
+  // Legacy boundary WITHOUT a build anchor tolerates build-less observations (registry unchanged).
+  assert.equal(gate(host({ manualObservations: pairCurrent })).decision, 'ALLOW');
+});
