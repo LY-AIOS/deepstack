@@ -22,6 +22,18 @@
 
 **原子发布**：每个文件先完整写入临时文件并 fsync，再用 `link()` 发布——`link` 原子且独占，名字出现的瞬间内容必然完整，N 个并发进程恰有一个胜出，其余得到 EEXIST。因此**独占名下的非法内容绝不可能是本代码写入的**（只会是外来污染）：协议一律 fail-closed 返回 UNKNOWN，由人工清理，绝不自动删除——与 writer-lease 的 CORRUPT 处理哲学一致。attempt 内回执与交接共用同一个 `<N>.terminal.json` 名字，从结构上杜绝"回执与交接各写一名、双双通过、信封永久 double-terminal 卡死"的竞态。
 
+## 模块职责图（lib/task-envelope.mjs 认知地图）
+
+单文件按职责分七个区（不迁移为多文件：协议是一个内聚的判定单元，拆分会把「fail-closed 语义」切碎到 import 图里）：
+
+1. **词汇与形状校验**：常量（schema、TASK_ID、FULL_SHA、EVIDENCE_REF）、payload/事件字段校验器——一切输入先过形状，非法即 FAIL。
+2. **原子发布与读取**：temp+fsync+`link()` 发布、`listEvents`/`readTaskHeader`、digest 复核。
+3. **foldView 派生状态**：事件→attempt 分桶→状态机/证据阶梯/返工与接力预算/acceptance 投影的唯一推导处（只读，不落盘、不判 ACCEPTED）。
+4. **互斥与恢复**：`withTaskLock`（Level 1 身份成员锁）、`authorizeWriterOp`/`withExistingTaskLock`（两类入口）、`inspectTaskLock`/`recoverTaskLock`（人工点名恢复）。
+5. **操作区**：dispatch/claim/complete/handoff/transfer/redispatch/suspend/resume/escalate/recordVerification/recordReview——每个操作 = 锁内「重读→守卫链→appendEvent」，守卫顺序即语义优先级。
+6. **严格验证**：`verifyTask` 三层（结构 / Git 对象 / 证据消费边界）与 `verifyCommitAndTree`、`collectCandidateObjects`、`collectEvidenceRefs`。
+7. **展示**：`showEnvelope`（只读视图，不判定）。
+
 ## 生命周期
 
 ```mermaid
