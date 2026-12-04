@@ -4,13 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // R01: a structurally valid envelope with REAL git objects can still cite GHOST evidence (a report
 // that does not exist, a CI run that never ran, a reviewer identity the caller invented). verify
 // must keep the three layers separate and offer a minimal consumption boundary: the envelope
 // never fetches, but `resolveEvidence` lets the consumer's existence/outcome check decide.
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB_URL = pathToFileURL(path.join(ROOT, 'lib', 'task-envelope.mjs')).href;
 const LEASE_URL = pathToFileURL(path.join(ROOT, 'lib', 'writer-lease.mjs')).href;
 
