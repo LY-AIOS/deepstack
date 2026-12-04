@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(root, 'scripts/model-policy.mjs');
@@ -220,5 +220,25 @@ test('--compact preserves the full payload whenever the task is not a plain L0',
     assert.equal(res.status, 0, res.stderr);
     const out = JSON.parse(res.stdout);
     assert.ok(out.escalation !== undefined || out.preset !== undefined, `${args.join(' ')} must keep the full payload`);
+  }
+});
+
+test('P3: the CLI wrapper and the in-process runModelPolicyCli are byte-identical on representative cases', async (t) => {
+  const lib = await import(pathToFileURL(path.join(root, 'lib', 'model-policy.mjs')).href);
+  const cases = [
+    ['保持行为的重构清理'],
+    ['--compact', '解释一下这个概念'],
+    ['--gate-failed', '--rework-count', '2', '--stage', 'verify', '生产回滚 database'],
+    ['--single-model', '--preset', 'budget-sandwich', '实现新功能 api'],
+    ['--bogus', 'text'],
+    ['--independent-review', 'maybe', 'text'],
+    [],
+  ];
+  for (const args of cases) {
+    const cli = spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', shell: false, input: '' });
+    const inproc = lib.runModelPolicyCli(args, { readStdin: () => '' });
+    assert.equal(inproc.exitCode, cli.status, `exit differs for ${JSON.stringify(args)}`);
+    assert.equal(inproc.stdout, cli.stdout, `stdout differs for ${JSON.stringify(args)}`);
+    assert.equal(inproc.stderr, cli.stderr, `stderr differs for ${JSON.stringify(args)}`);
   }
 });
