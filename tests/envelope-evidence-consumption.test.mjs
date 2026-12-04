@@ -147,6 +147,122 @@ test('R01e: a changed candidate tree fails before any consumption is trusted', a
   void tree;
 });
 
+// R02: a relay (transfer) is an entity claim about git objects in the same object store, just
+// like a receipt. Strict verification must check the WHOLE trail — the outgoing relay before
+// redispatch, and a consumed inbound relay even after the receiving attempt has its own receipt.
+const GHOST_HEAD = 'b'.repeat(40);
+const GHOST_TREE = 'c'.repeat(40);
+
+// Attempt 1: dispatch -> claim -> handoff -> relay out citing (head, tree); lease released after.
+async function relayedTask(t, id, relay) {
+  const env = await import(LIB_URL);
+  const lease = await import(LEASE_URL);
+  const fx = fixture(t);
+  assert.equal(env.createTask(fx.root, {
+    taskId: id, authorityKind: 'issue', authorityRef: '1', authorityRevision: 'rev-1',
+    expectedRevision: fx.head, baselineHeadSha: fx.head,
+    authorizationRef: 'auth:test', dispatchedBy: 'coordinator',
+  }).status, 'PASS');
+  const l1 = lease.acquireWriter(fx.root, 'executor-a');
+  assert.equal(env.claimTask(fx.root, id, { attempt: 1, expectedRevision: fx.head, owner: 'executor-a', writerToken: l1.token }).status, 'PASS');
+  assert.equal(env.handoffTask(fx.root, id, {
+    attempt: 1, stopReason: 'relay to package b', workspaceClean: true, leaseReleased: true, writerToken: l1.token,
+  }).status, 'PASS');
+  const relayTree = relay.tree ?? fx.tree;
+  assert.equal(env.recordTransfer(fx.root, id, {
+    attempt: 1, toPackageId: 'pkg-b',
+    candidateHeadSha: relay.head ?? fx.head, candidateTreeSha: relayTree,
+    evidenceRefs: [`report:relay@${relayTree}`],
+    transferRef: 'relay-1', transferredBy: 'relay-owner', writerToken: l1.token,
+  }).status, 'PASS');
+  lease.releaseWriter(fx.root, l1.token);
+  return { fx, env, lease };
+}
+
+// Attempt 2: redispatch -> claim (package b) -> complete with a real second commit.
+function receiveAndComplete(env, lease, fx, id) {
+  assert.equal(env.redispatchTask(fx.root, id, { attempt: 2, expectedRevision: fx.head, baselineHeadSha: fx.head, dispatchedBy: 'coordinator' }).status, 'PASS');
+  const l2 = lease.acquireWriter(fx.root, 'executor-b', { packageId: 'pkg-b' });
+  assert.equal(env.claimTask(fx.root, id, { attempt: 2, expectedRevision: fx.head, owner: 'executor-b', writerToken: l2.token }).status, 'PASS');
+  fs.writeFileSync(path.join(fx.root, 'done.md'), 'attempt two\n');
+  fx.git(['add', '.']);
+  fx.git(['commit', '-m', 'attempt two']);
+  const head2 = fx.git(['rev-parse', 'HEAD']).stdout.trim();
+  const tree2 = fx.git(['rev-parse', 'HEAD^{tree}']).stdout.trim();
+  assert.equal(env.completeTask(fx.root, id, {
+    attempt: 2, expectedRevision: fx.head, candidateHeadSha: head2, candidateTreeSha: tree2,
+    evidenceRefs: [`report:done@${tree2}`], resultStatus: 'completed', writerToken: l2.token,
+  }).status, 'PASS');
+  lease.releaseWriter(fx.root, l2.token);
+  return { head2, tree2 };
+}
+
+test('R02a: an outgoing relay citing nonexistent commits fails strict git-object verification', async (t) => {
+  const { env, fx } = await relayedTask(t, 'r02a', { head: GHOST_HEAD, tree: GHOST_TREE });
+  const v = env.verifyTask(fx.root, 'r02a', { verifyGitObjects: true });
+  assert.equal(v.status, 'FAIL');
+  assert.equal(v.reason, 'transfer-commit-missing');
+});
+
+test('R02b: a consumed ghost relay still fails after attempt 2 completes with real objects', async (t) => {
+  const { env, fx, lease } = await relayedTask(t, 'r02b', { head: GHOST_HEAD, tree: GHOST_TREE });
+  receiveAndComplete(env, lease, fx, 'r02b');
+  const v = env.verifyTask(fx.root, 'r02b', { verifyGitObjects: true });
+  assert.equal(v.status, 'FAIL');
+  assert.equal(v.reason, 'transfer-commit-missing');
+});
+
+test('R02c: a relay citing a real commit with the wrong tree fails transfer-tree-mismatch', async (t) => {
+  const { env, fx } = await relayedTask(t, 'r02c', { tree: GHOST_TREE });
+  const v = env.verifyTask(fx.root, 'r02c', { verifyGitObjects: true });
+  assert.equal(v.status, 'FAIL');
+  assert.equal(v.reason, 'transfer-tree-mismatch');
+});
+
+test('R02d: a relay whose objects really exist verifies PASS across the whole trail', async (t) => {
+  const { env, fx, lease } = await relayedTask(t, 'r02d', {});
+  const { tree2 } = receiveAndComplete(env, lease, fx, 'r02d');
+  const v = env.verifyTask(fx.root, 'r02d', { verifyGitObjects: true, expectedTreeSha: tree2 });
+  assert.equal(v.status, 'PASS');
+  assert.equal(v.evidenceBinding, 'git-objects-verified');
+});
+
+test('R02e: a relay object that was real at write time but later garbage-collected fails closed', async (t) => {
+  const env = await import(LIB_URL);
+  const lease = await import(LEASE_URL);
+  const fx = fixture(t);
+  const id = 'r02e';
+  assert.equal(env.createTask(fx.root, {
+    taskId: id, authorityKind: 'issue', authorityRef: '1', authorityRevision: 'rev-1',
+    expectedRevision: fx.head, baselineHeadSha: fx.head,
+    authorizationRef: 'auth:test', dispatchedBy: 'coordinator',
+  }).status, 'PASS');
+  fs.writeFileSync(path.join(fx.root, 'ephemeral.md'), 'gone soon\n');
+  fx.git(['add', '.']);
+  fx.git(['commit', '-m', 'ephemeral']);
+  const ephHead = fx.git(['rev-parse', 'HEAD']).stdout.trim();
+  const ephTree = fx.git(['rev-parse', 'HEAD^{tree}']).stdout.trim();
+  const l1 = lease.acquireWriter(fx.root, 'executor-a');
+  assert.equal(env.claimTask(fx.root, id, { attempt: 1, expectedRevision: fx.head, owner: 'executor-a', writerToken: l1.token }).status, 'PASS');
+  assert.equal(env.handoffTask(fx.root, id, {
+    attempt: 1, stopReason: 'relay to package b', workspaceClean: true, leaseReleased: true, writerToken: l1.token,
+  }).status, 'PASS');
+  assert.equal(env.recordTransfer(fx.root, id, {
+    attempt: 1, toPackageId: 'pkg-b', candidateHeadSha: ephHead, candidateTreeSha: ephTree,
+    evidenceRefs: [`report:relay@${ephTree}`],
+    transferRef: 'relay-1', transferredBy: 'relay-owner', writerToken: l1.token,
+  }).status, 'PASS');
+  lease.releaseWriter(fx.root, l1.token);
+  // The cited commit becomes unreachable and is pruned.
+  fx.git(['reset', '--hard', fx.head]);
+  fx.git(['reflog', 'expire', '--expire=now', '--all']);
+  const gc = fx.git(['gc', '--prune=now', '--quiet']);
+  assert.equal(gc.status, 0, `gc failed: ${gc.stderr}`);
+  const v = env.verifyTask(fx.root, id, { verifyGitObjects: true });
+  assert.equal(v.status, 'FAIL');
+  assert.equal(v.reason, 'transfer-commit-missing');
+});
+
 test('R01f: a malformed resolver is refused, and expired/stale refs never reach PASS', async (t) => {
   const { env, fx } = await reviewedEnvelopeWithRefs(t, 'r01f');
   assert.equal(env.verifyTask(fx.root, 'r01f', { resolveEvidence: 'yes' }).reason, 'invalid-evidence-resolver');
