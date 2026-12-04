@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inspectProject } from '../lib/project-doctor.mjs';
+import { canonicalPath } from '../lib/path-utils.mjs';
 
 function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -129,8 +130,8 @@ test('Phase 3.3: GIT_DIR and GIT_WORK_TREE cannot redirect inspectProject or sta
   let staged;
   try {
     doctor = inspectProject(repo);
-    assert.equal(doctor.repo, fs.realpathSync(repo));
-    assert.notEqual(doctor.repo, fs.realpathSync(foreign));
+    assert.equal(doctor.repo, canonicalPath(repo));
+    assert.notEqual(doctor.repo, canonicalPath(foreign));
     assert.equal(doctor.task.status, 'ONE_CURRENT_DECLARATION');
     assert.equal(doctor.status, 'READONLY_READY');
   } finally {

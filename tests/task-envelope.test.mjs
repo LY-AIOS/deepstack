@@ -1214,12 +1214,12 @@ test('DS-0310-C: waiting slots, rework budget, authorization expiry and terminal
   // C06: expiry gates ENTRY (claim); once claimed, the live lease governs the attempt. An
   // authorization expiring mid-attempt neither strands the receipt nor carries into attempt 2
   // without re-authorization.
+  const expiresAtMs = Date.now() + 2500;
   assert.equal(env.createTask(fx.root, { ...dispatch, taskId: 't-expiry', baselineHeadSha: fx.head,
-    authorizationExpiresAt: new Date(Date.now() + 300).toISOString() }).status, 'PASS');
+    authorizationExpiresAt: new Date(expiresAtMs).toISOString() }).status, 'PASS');
   const l2 = acquireWriter(fx.root, 'w2');
   assert.equal(env.claimTask(fx.root, 't-expiry', { attempt: 1, expectedRevision: BASE, owner: 'w2', leaseId: l2.id, writerToken: l2.token }).status, 'PASS');
-  const busyUntil = Date.now() + 400;
-  while (Date.now() < busyUntil) { /* deterministic busy sleep so the authorization expires mid-attempt */ }
+  while (Date.now() <= expiresAtMs + 50) { /* deterministic wait so authorization expires mid-attempt */ }
   const midExpiry = env.completeTask(fx.root, 't-expiry', {
     attempt: 1, expectedRevision: BASE, candidateHeadSha: HEAD_B, candidateTreeSha: TREE_B,
     evidenceRefs: [`check:c@${TREE_B}`], resultStatus: 'completed', leaseId: l2.id, writerToken: l2.token });

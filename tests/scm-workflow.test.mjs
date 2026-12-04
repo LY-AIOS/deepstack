@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inspectWorkflow, issuePreflight, verifyPreflight, checkPush, loadWorkflowConfig } from '../lib/scm-workflow.mjs';
 import { acquireWriter, inspectWriter, breakWriter } from '../lib/writer-lease.mjs';
+import { canonicalPath } from '../lib/path-utils.mjs';
 
 function git(cwd, ...args) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -481,7 +482,7 @@ test('audit: SCM inspection stays in the requested worktree despite inherited Gi
   process.env.GIT_WORK_TREE=foreign.repo;
   try {
     const inspected=inspectWorkflow(target.repo,main);
-    assert.equal(inspected.repo,fs.realpathSync(target.repo));
+    assert.equal(inspected.repo,canonicalPath(target.repo));
     assert.equal(inspected.branch,'main');
     assert.equal(inspected.status,'PASS');
   } finally {for(const [k,v] of Object.entries(prior)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
