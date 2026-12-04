@@ -12,6 +12,24 @@ import {
   parseHookStdin,
 } from '../lib/hook-runner.mjs';
 import { cleanGitEnv } from '../lib/git-env.mjs';
+import { canonicalPath } from '../lib/path-utils.mjs';
+
+/**
+ * Canonical form of a path, resolved with the NATIVE resolver so Windows 8.3 short names
+ * (`RUNNER~1`) expand to the long name. The JS resolver does not expand them, and two spellings
+ * of one path then compare as different — which is how a path comparison silently flips a
+ * fail-closed verdict into a pass.
+ */
+const canonical = (target) => {
+  try { return canonicalPath(target); } catch { return path.resolve(target); }
+};
+/** Path equality that respects the platform's case sensitivity (Windows paths are not case sensitive). */
+const samePath = (left, right) => path.relative(left, right) === '';
+/** True when `target` lives inside `dir` (a path equal to `dir` is not inside it). */
+const isInside = (dir, target) => {
+  const relative = path.relative(dir, target);
+  return Boolean(relative) && !relative.startsWith('..') && !path.isAbsolute(relative);
+};
 
 const deepstackRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rawArgs = process.argv.slice(2);
@@ -202,10 +220,24 @@ if (event === 'stop-gate') {
   const indexProbe = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--git-path', 'index'], {
     encoding: 'utf8', shell: false, env: cleanGitEnv(), timeout: 15_000,
   });
-  const canonical = (target) => { try { return fs.realpathSync(target); } catch { return target; } };
   const defaultIndex = indexProbe.status === 0 ? canonical(path.resolve(repoRoot, indexProbe.stdout.trim())) : null;
   const envIndex = process.env.GIT_INDEX_FILE ? canonical(path.resolve(effectiveCwd, process.env.GIT_INDEX_FILE)) : null;
-  const pathspecLimited = Boolean(envIndex && defaultIndex && envIndex !== defaultIndex);
+  // The index the hook validates must be the repository's own index, or a temporary index git
+  // itself created INSIDE the git directory (`git commit -o/-i` writes `next-index-*` there).
+  // An index from anywhere else is a different snapshot: validating it proves nothing about the
+  // bytes that are about to be committed, so it is refused — not downgraded to a warning.
+  let pathspecLimited = false;
+  if (envIndex) {
+    const gitDirProbe = spawnSync('git', ['-C', repoRoot, 'rev-parse', '--path-format=absolute', '--git-dir'], {
+      encoding: 'utf8', shell: false, env: cleanGitEnv(), timeout: 15_000,
+    });
+    const gitDir = gitDirProbe.status === 0 ? canonical(gitDirProbe.stdout.trim()) : null;
+    if (!gitDir || !isInside(gitDir, canonical(envIndex))) {
+      console.error('deepstack pre-commit: GIT_INDEX_FILE points outside the git directory — refusing to validate a foreign index');
+      process.exit(1);
+    }
+    pathspecLimited = Boolean(defaultIndex) && !samePath(envIndex, defaultIndex);
+  }
   const args = ['inspect', repoRoot, ...(pathspecLimited ? ['--pathspec-limited'] : []), ...(compact ? ['--compact'] : [])];
   const scriptPath = path.join(deepstackRoot, 'scripts/staged-check.mjs');
   if (!fs.existsSync(scriptPath)) {
@@ -230,6 +262,9 @@ if (event === 'stop-gate') {
     process.exit(1);
   }
   if (!fs.existsSync(path.join(repoRoot, 'deepstack.config.json'))) {
+    // No DeepStack configuration in this repository means there is no gate to enforce here.
+    // The push is allowed, but the hook says so: a silent exit reads like "the gate passed".
+    console.error('deepstack pre-push: no deepstack.config.json in this repository — no DeepStack gate configured, push allowed');
     process.exit(0);
   }
   const remoteName = trailingArgs[0];

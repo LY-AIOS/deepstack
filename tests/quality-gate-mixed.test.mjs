@@ -128,7 +128,12 @@ test('timeout kills the whole process group, not just the direct child', async (
   assert.equal(alive, false, `grandchild ${pid} survived the group kill`);
 });
 test('missing runtime cannot be PASS', () => {
-  assert.equal(run('deepstack-quality-gate.missing.json').status, 'NOT_CONFIGURED');
+  // A configured command that cannot be spawned is an execution FAILURE. It used to report
+  // NOT_CONFIGURED, which made "the gate never ran" indistinguishable from "the gate passed"
+  // and left the exit code at 0.
+  const result = run('deepstack-quality-gate.missing.json');
+  assert.equal(result.status, 'FAIL');
+  assert.notEqual(result.exitCode, 0);
 });
 test('timeouts are not PASS', () => {
   const result = run('deepstack-quality-gate.timeout.json', 'backend', 'test', ['--timeout-ms', '100']);

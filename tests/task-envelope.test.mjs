@@ -290,8 +290,14 @@ test('envelope: foreign corruption under exclusive names fails closed for mutati
   const lease = acquireWriter(fx.root, 'w1');
   const blocked = envelopeLib.claimTask(fx.root, 't-crash', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
   assert.equal(blocked.status, 'UNKNOWN', 'mutation must fail closed on a polluted name');
-  assert.equal(blocked.reason, 'event-corrupt');
-  assert.equal(envelopeLib.verifyTask(fx.root, 't-crash').status, 'UNKNOWN');
+  // The guard fires at READ time now and names the polluted file, instead of the append path's
+  // generic event-corrupt: both are UNKNOWN, the new reason is diagnosable.
+  assert.equal(blocked.reason, 'envelope-corrupt:corrupt-event:1');
+  // verify now FAILS on the structural violation instead of UNKNOWN-with-notes: a tampered event
+  // is a broken envelope, not merely an unusual one (docs: structural violations make verify FAIL).
+  const verified = envelopeLib.verifyTask(fx.root, 't-crash');
+  assert.equal(verified.status, 'FAIL');
+  assert.ok(verified.problems.some((problem) => problem.startsWith('corrupt-event:')), JSON.stringify(verified));
   // Human cleanup (simulated: only a person may remove envelope state) restores the flow.
   fs.unlinkSync(path.join(dir, '1.claimed.json'));
   const claimed = envelopeLib.claimTask(fx.root, 't-crash', { attempt: 1, expectedRevision: BASE, owner: 'w1', leaseId: lease.id, writerToken: lease.token });
