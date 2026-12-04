@@ -2,6 +2,37 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.11] — 2026-12-04
+
+### Added
+
+- **治理链批量执行器**（`scripts/governance-batch.mjs` + `lib/governance-batch.mjs`）：一次进程执行 8 步交付链（租约→建信封→领取→完成回执→记录验证→记录审查→校验→释放），宿主往返 **8→1**（基准对照含 2 次 `show` 为 10→1）。CLI 与计划共用 `lib/flag-schema.mjs` 同一张 flag 表，不存在第二套词汇；写者令牌只经环境或 `lease-acquire` 步骤产生并仅存内存，计划携带 `writerToken`/`leaseId` 一律拒绝；失败链在收尾释放自己取得的租约；strict/relaxed 耐久模式逐次还原且如实随结果报告。实测（macOS arm64，`--n 5`）：CLI 链 1003 ms / 10 进程 → 批量 strict 72.1 ms（13.9×）/ relaxed 48.6 ms（20.6×）；单链保留全部保证的物理下界 ≈50–75 ms（fsync + 对象核验 + 仓库解析），文档同时给出"要到 100× 必须放弃哪些保证"的边界。执行器是已有治理操作的组合，不是事务型工作流引擎、不是自动审查器、更不是交付权威。见 [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) 与可复现基准 `scripts/bench-chain.mjs`。
+- **批量执行器报告保真与一链一任务**：verify/record-review 步骤条目携带与 CLI 相同的证据投影（`evidenceState`/`evidenceBinding`/`evidenceConsumption`/`identityTrust`/`acceptance`/`binding`/`integration`/`candidateTreeSha`），裸 PASS 不再隐藏交付资格限定；无顶层 `taskId` 的计划由 create 或首个任务步骤确定链任务，后续步骤换任务一律 `task-id-mismatch` 拒绝（修复"报告声称 t-a、证据落点 t-b"的切换漏洞）；收尾释放租约结果未决（成员删除失败）时整体裁决改报 `UNKNOWN`/`lease-release-failed`——仓库可能仍被锁死，绝不读作完整成功。全部带反例测试。
+- `docs/VERIFICATION.md` 新增**裁决词表**：治理链裁决（PASS/FAIL/UNKNOWN，退出码 0/1/3）、质量门状态（`NOT_CONFIGURED`/`SKIPPED` 不是通过）、`NOT_RUN` 计划项、宿主证据状态（仅 `VERIFIED_CURRENT`/`PARTIAL_CURRENT` 代表当前版本）、PreToolUse fail-closed BLOCK 与 pre-push opt-in 提示后放行、5 字段路由枚举——各域词表经源码核查无漂移后钉死。
+
+### Fixed
+
+- **Git 环境投毒面闭合**：`cleanGitEnv` 从 8 个 `GIT_*` 扩展到全部可执行注入向量（`GIT_CONFIG_COUNT`+`GIT_CONFIG_KEY_/VALUE_*`、`GIT_SSH/GIT_SSH_COMMAND`、`GIT_ASKPASS`/`SSH_ASKPASS`、`GIT_PROXY_COMMAND`、`GIT_EXTERNAL_DIFF`、各类 `GIT_*EDITOR`/`GIT_PAGER`、`GIT_TRACE*` 等）——此前 `GIT_CONFIG_COUNT`+`core.sshCommand` 可让 git 执行任意 shell（实测 PoC 成功，违反零隐蔽 shell 不变量）。`lib/staged-check.mjs` 不再把 `GIT_INDEX_FILE` 注回子进程：越出 git 目录的 index 一律拒绝（`index-outside-git-dir`），pre-commit 门禁校验的字节与提交的字节一致。
+- **恢复命令存活谓词**：`break` / `recover-op-lock` / 租约成员恢复增加机器可判存活谓词——活持有者一律拒绝（`recover-owner-live` / `writer-op-live`），只清死持有者与死进程残留；租约成员改为 tmp+fsync+link 原子发布（不再有半写状态）；busy 判决如实携带 `leaseRevoked` 并清理残留目录。
+- **剩余 fail-open 关闭**：`ci-evidence` 对乱序 run 列表补 requiredJobs 校验（缺排序元数据不再跳过）；`hosts.json` 出现 unknown 能力却被当前版本 PASS 观察覆盖的自相矛盾数据直接拒绝；SKILL 散文路由表与 `ALLOWED_ROUTES` 双向 CI 绑定；`isIsoDate` 真校验并拒绝日期翻滚；`review-evidence` 用 `core.quotePath=false` 读 diff；`skill-gate` 按 decision 决定退出码。
+- **证据阶梯分层与 relay 全核验（R01/R02）**：verify 分离结构层、git 对象层与证据消费层；`verify-git-objects` 核验回执与**全部 relay** 在同一对象库中的存在与树一致（此前只核验视图头部对象）。
+- **唯一共享 live-evidence 裁决器（R03）**：门禁与 CI 镜像共用同一 adjudicator，观察词表封闭（`host-manual`/`host-live`/`fixture-sim`/`host-acceptance-evidence`/`import-self-reported`），模拟观察与缺失 kind 永远打不开并行门。
+- **身份治理的 `.tx.lock` 恢复（R04）**：transfer 锁恢复带身份约束，闭合双持有者竞态；identityless 恢复分支如实描述剩余竞态窗口而非声称不可能。
+
+### Changed
+
+- **运行时助手与 git 执行点单点化**：`lib/runtime.mjs` 收拢 `fsyncDir`/`isPidAlive`/`sleepSyncMs`/`statusExitCode`/`readJsonFrom`；`spawnGit` 成为唯一 git 启动点（`cleanGitEnv` + 固定 `shell:false` + 超时），迁移分散的 spawnSync 样板；退出码映射（0/1/3）与 JSON 访问器各留一份实现。
+- **CLI 样板收敛（A 方案收尾）**：只收敛真实重复（退出码 ×8、`readJson` ×5、git spawn ×4，净 +46/−34）；行为、入口、参数、退出码与输出契约不变。刻意保留的差异不强行合并（错误累积型读取、Buffer 型 `git show`、各 CLI 专属 usage）。
+- **性能（P1–P3）**：每次治理操作只做一次 `git-common-dir` 解析（verify 门禁 −74.5%）；model-policy 案例进程内评估；`docs/CHAIN-RUNNER.md` 与基准脚本给出统一实测口径（8=链步、10=含 revision 读取的基准对照，不再混排）。
+- CI：Windows job 加 60 分钟超时并把最重测试套件拆分；POSIX 冗余测试步骤并入 verify；静态 tripwire 扩展覆盖 `cleanGitEnv` 与状态词表单源。
+
+### 升级、混用与回滚限制
+
+- **协议零 schema 变更**：写者租约（schema 3）与任务信封事件在 0.3.10↔0.3.11 之间完全互通；升级/回滚只需切换插件版本，无需迁移 `.deepstack/` 状态。
+- **写者令牌要求不变**：`DEEPSTACK_WRITER_TOKEN` 只经环境变量传入 `verify`/`release`，或由 `lease-acquire` 产生；批量执行器新增同样的消费方式（计划内携带令牌被拒）。令牌在磁盘上只有 SHA-256 摘要。
+- **锁恢复必须用当前版本的流程**：pre-0.3.8 二进制对 schema-3 租约读 `CORRUPT` 且其 break 是一步删除——混合版本目录下恢复只允许本版本（≥0.3.8）的 `break`/`recover-op-lock` 执行；0.3.11 进一步要求存活谓词（活持有者拒绝），旧版"无谓词 force"流程在本版本目录上是危险操作。
+- **批量执行器是新增入口**：旧宿主继续使用单步 CLI，所有既有命令的行为与退出码不变；批量报告新增证据投影字段是纯增量，旧消费者按原字段读取不受影响。
+
 ## [0.3.10] — 2026-12-02
 
 ### Added

@@ -37,7 +37,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -178,7 +178,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -272,9 +272,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.10",
+        "latestObservationVersion": "0.3.11",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -388,7 +388,7 @@
         {
           "recordedAt": "2026-12-02",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "id": "piagent-ds0310-relay-20261202",
@@ -398,6 +398,23 @@
           "capabilities": [
             "skill-loading",
             "readonly-execution",
+            "external-cli"
+          ]
+        },
+        {
+          "recordedAt": "2026-12-04",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "id": "piagent-ds0311-smoke-20261204",
+          "pluginVersion": "0.3.11",
+          "hostVersion": "1.7.0 (local gateway, strata-a quantized model)",
+          "summary": "Candidate release smoke. Probe A (read-only toolset) read the candidate SKILL.md and emitted the verbatim five-field router block with probe-priority honored (investigation), 可用模型=未确认, and no writes. Probe B (bash toolset) ran model-policy --compact (L0, exit 0, output byte-identical to a direct run) and drove one governance chain through the NEW governance-batch CLI (6 steps PASS, exit 0, strict durability), then correctly read the report's evidenceConsumption/acceptance projection including deliveryEligible=false without an independent review. Workspace clean; no commits, no pushes. Honest limits: quality-gate, native-goal, hooks and the parallel pair were not exercised this round; five-field compliance on this small local model remains the known ~50-67% constraint.",
+          "capabilities": [
+            "skill-loading",
+            "readonly-execution",
+            "model-policy",
             "external-cli"
           ]
         }
@@ -411,7 +428,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -470,9 +487,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.10",
+        "latestObservationVersion": "0.3.11",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -527,7 +544,7 @@
         {
           "recordedAt": "2026-12-02",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "id": "piweb-ds0310-accept-20261202",
@@ -541,6 +558,20 @@
             "external-cli",
             "session-recovery"
           ]
+        },
+        {
+          "recordedAt": "2026-12-04",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "id": "piweb-ds0311-smoke-20261204",
+          "pluginVersion": "0.3.11",
+          "hostVersion": "@agegr/pi-web 0.15.0 (pi engine 1.5.0)",
+          "summary": "Release smoke in the browser UI (Chrome session on the ds-smoke-311 project): the pi 1.5.0 engine read the candidate SKILL.md and emitted the verbatim five-field router block (UNVERIFIED/ROUTER_UNVERIFIED honestly, because the probe toolset could neither run the model-policy script nor read a model registry), with no writes. Model-policy script, external CLI, quality-gate, session-recovery, hooks and the parallel pair were NOT exercised this round; they stay backed by historical observations only.",
+          "capabilities": [
+            "skill-loading"
+          ]
         }
       ]
     },
@@ -552,7 +583,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
@@ -600,7 +631,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.10",
+        "currentPluginVersion": "0.3.11",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
