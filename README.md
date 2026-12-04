@@ -77,6 +77,7 @@ https://github.com/LY-AIOS/deepstack.git
 | 质量门 | 只用项目已有入口（scripts/Makefile/manifest 授权命令），不自动安装工具 |
 | Writer 租约 | 同 Git common-dir 协作式互斥锁；token 只存 SHA-256 摘要；恢复走人工 `break` |
 | 任务信封 | dispatch→claim→execute→verify→review 全链事件、attempt 粘性与旧回执拒绝、`suspend`/`handoff`/`escalate` 有界执行（当前为人工/宿主协调的协议，不是自动调度器） |
+| 治理链批量执行 | 一次进程执行 8 步交付链（租约→建信封→领取→完成→验证→审查→校验→释放），宿主往返 8→1；每步保留独立裁决与完整证据投影，失败即停并释放租约；是已有治理操作的组合，不是事务引擎、不是自动审查器（见 [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md)） |
 | 并行执行协议 | 多执行单元身份与授权边界（执行包绑定：跨包冒用/未声明/过期/角色越权/工作区不符一律拒绝）、独立工作区与集成权分离（信封永不授予 push/合并权，声称集成授权的字段与事件一律被拒）、跨工作区交接与证据验证（`transfer` 事件：handoff→transfer→redispatch，原子发布、幂等、旧 attempt 仍被拒、证据仍绑定候选树）；宿主并行准入按注册表声明的并行场景能力集合逐项要求当前版本证据（DS-0310-B / DS-PAR-4）。**仍是目标**：自动调度器、逐宿主实测矩阵补齐 |
 | 证据链 | 提交 parent/tree、暂存一致性、exact-SHA CI 对账（`review-evidence.mjs` / `ci-evidence.mjs`） |
 | 目标模式 | 优先宿主原生 Goal/会话恢复；仅在明确需要跨会话恢复时用 `.deepstack/goal.md` 回退 |
@@ -112,6 +113,7 @@ Hooks 全部 opt-in：绝不自动安装，也不修改宿主全局配置。
 | [docs/ENGINEERING-GOVERNANCE.md](docs/ENGINEERING-GOVERNANCE.md) | 工程治理内核、只读守卫与仍未实现边界 |
 | [docs/MODEL-POLICY.md](docs/MODEL-POLICY.md) | 风险分级与降级策略 |
 | [docs/TASK-ENVELOPE.md](docs/TASK-ENVELOPE.md) | 任务信封协议、租约绑定与恢复手册 |
+| [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) | 治理链批量执行器：用法、诚实边界、耐久模式与统一实测口径 |
 | [docs/GOAL-MODE.md](docs/GOAL-MODE.md) | 目标模式与回退检查点 |
 | [docs/HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md) | 宿主验收流程与证据导入 |
 | [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) | 借鉴来源与实现边界 |

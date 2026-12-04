@@ -200,10 +200,11 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   // v0.3.8: OPS-05-R1 external-environment observations are backfilled with CONSERVATIVE
   // confirmations only; the parallel pair stays unknown so sequential degradation (skill-gate
   // DECLINE) remains the safe default for pi-web. v0.3.9 added the AIOS host-surface evidence;
-  // v0.3.10 adds the first browser-driven Pi Web acceptance (skill loading, model-policy script,
-  // readonly, external CLI, independent-session readback). The boundary is PARTIAL_CURRENT,
-  // never VERIFIED_CURRENT, and every capability outside the named current observation stays
-  // historical. Version numbers are derived from the tree's canonical version, never hardcoded.
+  // v0.3.10 added the first browser-driven Pi Web acceptance; v0.3.11 re-smoked only the router
+  // readback on the candidate (skill-loading), so the 0.3.10 acceptance moved to historical.
+  // The boundary stays PARTIAL_CURRENT, never VERIFIED_CURRENT, and every capability outside
+  // the named current observation stays historical. Versions derive from the tree's canonical
+  // version, never hardcoded.
   const canonical = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8')).version;
   // skill-loading and model-policy are confirmed by the SAME current observation that the check
   // above pins: a capability covered by a current PASS observation cannot stay in `unknown`
@@ -223,13 +224,19 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   assert.equal(historical39.pluginVersion, '0.3.9');
   assert.equal(historical39.ciAsserts, false);
   assert.deepEqual([...historical39.capabilities].sort(), ['external-cli', 'session-recovery']);
-  const current = piWeb.manualObservations.find((obs) => obs.id === 'piweb-ds0310-accept-20261202');
-  assert.ok(current, 'the current-version Pi Web acceptance observation must be recorded');
+  const historical310 = piWeb.manualObservations.find((obs) => obs.id === 'piweb-ds0310-accept-20261202');
+  assert.ok(historical310, 'the v0.3.10 Pi Web acceptance observation must be recorded');
+  assert.equal(historical310.scope, 'historical', '0.3.10 evidence is historical once the canonical version moves');
+  assert.equal(historical310.pluginVersion, '0.3.10');
+  assert.deepEqual([...historical310.capabilities].sort(),
+    ['external-cli', 'model-policy', 'readonly-execution', 'session-recovery', 'skill-loading'],
+    'only capabilities actually observed on the current candidate version may be named');
+  const current = piWeb.manualObservations.find((obs) => obs.id === 'piweb-ds0311-smoke-20261204');
+  assert.ok(current, 'the current-version Pi Web release smoke must be recorded');
   assert.equal(current.scope, 'current');
   assert.equal(current.pluginVersion, canonical);
   assert.equal(current.outcome, 'PASS');
-  assert.deepEqual([...current.capabilities].sort(),
-    ['external-cli', 'model-policy', 'readonly-execution', 'session-recovery', 'skill-loading'],
+  assert.deepEqual(current.capabilities, ['skill-loading'],
     'only capabilities actually observed on the current candidate version may be named');
   assert.ok(piWeb.unknown.includes('parallel-agents'), 'the parallel pair must remain unknown');
 
