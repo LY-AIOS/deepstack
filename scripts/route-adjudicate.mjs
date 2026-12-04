@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { readJsonFrom } from '../lib/runtime.mjs';
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -8,9 +9,7 @@ import { adjudicateCase, parseRouteOutput } from "../lib/route-contract.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function readJson(rel) {
-  return JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
-}
+const readJson = (rel) => readJsonFrom(root, rel);
 
 function usage() {
   console.error(`usage:

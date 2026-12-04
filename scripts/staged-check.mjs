@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { inspectStagedSnapshot, compareStagedSnapshots } from '../lib/staged-check.mjs';
 import { compactStagedCheck } from '../lib/compact-output.mjs';
+import { statusExitCode } from '../lib/runtime.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -13,7 +14,7 @@ const [command, repoInput, ...args] = rawArgs.filter((arg) => !['--compact', '--
 
 function output(result, checkPayload = null) {
   console.log(JSON.stringify(compact ? compactStagedCheck(result, checkPayload) : result));
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 }
 if (!repoInput || !['inspect', 'run'].includes(command)) {
   console.error('Usage: node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...] [--pathspec-limited] [--compact]');

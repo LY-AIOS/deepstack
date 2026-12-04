@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { compactQualityGatePlan, compactQualityGateRun } from "../lib/compact-output.mjs";
 import { canonicalPath } from "../lib/path-utils.mjs";
 import { cleanGitEnv } from "../lib/git-env.mjs";
+import { spawnGit } from "../lib/git-env.mjs";
 import { pathUsesFilter } from "../lib/git-filters.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -217,9 +218,7 @@ function within(base, file) {
   return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 function committedBytesMatch(repo, full) {
-  const gitRoot = spawnSync("git", ["rev-parse", "--show-toplevel"], {
-    cwd: repo, encoding: "utf8", shell: false, env: cleanGitEnv(), timeout: 15_000,
-  });
+  const gitRoot = spawnGit(["rev-parse", "--show-toplevel"], { cwd: repo });
   if (gitRoot.status !== 0) return { ok: false };
   let root;
   let repoReal;

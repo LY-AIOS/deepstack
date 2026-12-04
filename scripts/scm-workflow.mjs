@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { inspectWorkflow, issuePreflight, verifyPreflight, checkPush, loadWorkflowConfig } from '../lib/scm-workflow.mjs';
+import { statusExitCode } from '../lib/runtime.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -54,7 +55,7 @@ try {
     : cmd === 'push-check' ? checkPush(repo, policy, pushOptions) : null;
   if (!result) throw new Error('Usage: node scripts/scm-workflow.mjs <check|preflight|verify-preflight|push-check> <repo> [--workflow main-only|branch-pr] [--compact]');
   console.log(compact ? JSON.stringify(result) : JSON.stringify(result, null, 2));
-  if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
+  if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 } catch (error) {
   console.error(error.message); process.exitCode = 2;
 }
