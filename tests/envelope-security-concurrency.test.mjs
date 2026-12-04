@@ -673,3 +673,50 @@ test('R04a: recovery cannot blind-wipe a lock; identity members are cleared one 
   assert.equal(env.claimTask(fx.root, 'r04-lock', { attempt: 1, expectedRevision: BASE, owner: 'w-r04', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
   leaseLib.releaseWriter(fx.root, lease.token);
 });
+
+test('R04 review P1-1/P1-2: residue is reported, identityless locks get a named recovery path', async (t) => {
+  const fx = fixture(t);
+  const env = await import(ENV_LIB_URL);
+  const leaseLib = await import(LEASE_LIB_URL);
+  assert.equal(env.createTask(fx.root, dispatch('r04-p1', fx.head)).status, 'PASS');
+  const lockDir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 'r04-p1', '.tx.lock');
+
+  // P1-1: a named member + a foreign residue -> the member clears, but cleared must stay false
+  // and the residue must be named; the lock keeps gating.
+  fs.mkdirSync(lockDir, { mode: 0o700 });
+  fs.writeFileSync(path.join(lockDir, 'aaaa.owner.json'), '{}');
+  fs.writeFileSync(path.join(lockDir, 'stray-file'), 'not ours');
+  const rec = env.recoverTaskLock(fx.root, 'r04-p1', { force: true, reason: 'residue case', expectOwner: 'aaaa' });
+  // Honest verdict: UNKNOWN recover-blocked-by-residue — the member is gone but the LOCK is not,
+  // so claiming PASS/cleared would strand the operator (the review's P1-1).
+  assert.equal(rec.status, 'UNKNOWN');
+  assert.equal(rec.reason, 'recover-blocked-by-residue');
+  assert.equal(rec.cleared, false);
+  assert.deepEqual(rec.residue, ['stray-file']);
+  assert.equal(fs.existsSync(lockDir), true);
+  // The lock still gates: acquisition fails busy before anything else happens downstream.
+  assert.equal(env.claimTask(fx.root, 'r04-p1', { attempt: 1, expectedRevision: BASE, owner: 'w', writerToken: 'x', lockTimeoutMs: 40 }).reason, 'writer-lease-not-held');
+
+  // P1-2: an identityless lock (crash between mkdir and member write) recovers by name 'none'.
+  // First strip the residue from P1-1 so the directory is genuinely empty and member-less.
+  fs.rmSync(path.join(lockDir, 'stray-file'), { force: true });
+  const lease = leaseLib.acquireWriter(fx.root, 'w-p12');
+  const insp = env.inspectTaskLock(fx.root, 'r04-p1');
+  assert.equal(insp.locked, true);
+  const recNone = env.recoverTaskLock(fx.root, 'r04-p1', { force: true, reason: 'identityless', expectOwner: 'none' });
+  assert.equal(recNone.status, 'PASS', JSON.stringify(recNone));
+  assert.equal(recNone.cleared, true);
+  assert.equal(recNone.identityless, true);
+  assert.equal(fs.existsSync(lockDir), false);
+  // With the lock gone, the normal protocol resumes.
+  assert.equal(env.claimTask(fx.root, 'r04-p1', { attempt: 1, expectedRevision: BASE, owner: 'w-p12', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
+  leaseLib.releaseWriter(fx.root, lease.token);
+
+  // 'none' must NOT match a lock that does have members.
+  assert.equal(env.createTask(fx.root, dispatch('r04-p1b', fx.head)).status, 'PASS');
+  fs.mkdirSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 'r04-p1b', '.tx.lock'), { mode: 0o700 });
+  fs.writeFileSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 'r04-p1b', '.tx.lock', 'bbbb.owner.json'), '{}');
+  const recB = env.recoverTaskLock(fx.root, 'r04-p1b', { force: true, reason: 'none vs members', expectOwner: 'none' });
+  assert.equal(recB.reason, 'recover-owner-not-found');
+  assert.deepEqual(recB.knownMembers, ['bbbb.owner.json']);
+});

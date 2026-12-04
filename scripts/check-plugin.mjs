@@ -304,6 +304,13 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
       if (!observation.id || !observation.recordedAt || !observation.summary) {
         errors.push(`evals/hosts.json: ${host.id} manual observation needs id, recordedAt, summary`);
       }
+      // P1-3 mirror: the gate orders contradictions by recordedAt, so the registry may only carry
+      // well-formed ISO dates — a lexicographic attack like "999" must fail CI, not the gate.
+      if (observation.recordedAt !== undefined
+        && !(typeof observation.recordedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(observation.recordedAt)
+          && !Number.isNaN(Date.parse(observation.recordedAt)))) {
+        errors.push(`evals/hosts.json: ${host.id}/${observation.id} recordedAt ${JSON.stringify(observation.recordedAt)} must be an ISO date (YYYY-MM-DD)`);
+      }
       if (!["historical", "current"].includes(observation.scope)) {
         errors.push(`evals/hosts.json: ${host.id}/${observation.id} needs scope historical|current`);
       }

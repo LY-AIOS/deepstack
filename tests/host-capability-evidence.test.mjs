@@ -247,3 +247,20 @@ test('R03d: a declared boundary build anchor binds live evidence to that exact b
   // Legacy boundary WITHOUT a build anchor tolerates build-less observations (registry unchanged).
   assert.equal(gate(host({ manualObservations: pairCurrent })).decision, 'ALLOW');
 });
+
+test('R03 review P1-3: malformed or undated recordedAt can never adjudicate (fail closed)', () => {
+  const allowed = gate(host({ manualObservations: pairCurrent }));
+  assert.equal(allowed.decision, 'ALLOW');
+  // A lexicographic PASS ("999") must not supersede a real ISO BLOCKED revocation.
+  const lexical = gate(host({ manualObservations: [
+    { ...pairCurrent[0], id: 'p', recordedAt: '999' },
+    { ...pairCurrent[0], id: 'b', recordedAt: '2026-12-01', outcome: 'BLOCKED' },
+  ] }));
+  assert.equal(lexical.decision, 'DECLINE');
+  // An undated trusted PASS is not adjudicable evidence at all.
+  const undated = gate(host({ manualObservations: [{ ...pairCurrent[0], recordedAt: undefined }] }));
+  assert.equal(undated.decision, 'DECLINE');
+  // Unpadded dates are not well-formed either.
+  const padded = gate(host({ manualObservations: [{ ...pairCurrent[0], recordedAt: '2026-12-1' }] }));
+  assert.equal(padded.decision, 'DECLINE');
+});

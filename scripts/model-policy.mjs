@@ -9,4 +9,5 @@ const result = runModelPolicyCli(process.argv.slice(2), {
 });
 if (result.stderr) process.stderr.write(result.stderr);
 if (result.stdout) process.stdout.write(result.stdout);
-process.exit(result.exitCode);
+// Assignment (not process.exit) lets stdout flush fully — no pipe-truncation window.
+process.exitCode = result.exitCode;
