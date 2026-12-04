@@ -73,3 +73,4 @@
 - P4 裁决：全仓唯一墙钟断言 `quality-gate-mixed` 的 `< 20_000ms`（timeout 预算 800ms）是 v0.3.10「超时后子进程存活」缺陷的回归哨兵，25× 余量防 CI 抖动，严格断言仍是 `status==='TIMEOUT'`——保留，不放宽也不收紧。
 - P5 裁决：readonly-guard 维持全量哈希，不采纳 mtime+size 先验（等价性无法证明，收益在 150 KB 量级可忽略）。
 - A5/B3/D5 裁决：A5（测试夹具 git setup 子进程 ~930 次/verify）为测试隔离性的正当成本，改动危及正确性，不动；B3（compact 输出体积）两者均 <60 B，compact 的价值在失败路径截断，维持；D5 已由 check-plugin 全量校验 manifest/marketplace/package.json 与 canonical 同步，无需新构建系统。
+- H2 进程内 vs 工具往返（同机复测，无 LLM）：完整治理链 create→claim→complete→record-verified→record-review→verify(--verify-git-objects)→release，**进程内 159.4 ms/链**（n=10，基线 271 ms，−41% 来自 P2）；同一链走 CLI 逐命令 8 进程 + token 传递 **818.3 ms/链**（n=5）。宿主侧每次工具调用还有秒级/token 级代理往返，进一步放大进程内路径的价值——但本轮按裁决不引入任何守护进程或批量引擎。
