@@ -1246,3 +1246,26 @@ test('DS-0310-C: waiting slots, rework budget, authorization expiry and terminal
   rejected('resume-over-terminal-stray', { body: env.resumeTask(fx.root, 't-stray', { attempt: 1, leaseId: l4.id, writerToken: l4.token }) }, 'not-suspended');
   assert.equal(releaseWriter(fx.root, l4.token).status, 'PASS');
 });
+
+test('P2: the per-operation git context ignores a hostile GIT_DIR and stays in the target repo', async (t) => {
+  const env = await import(LIB_URL);
+  const { acquireWriter, releaseWriter } = await import(LEASE_URL);
+  const fx = fixture(t);
+  const decoy = fixture(t);
+  assert.equal(env.createTask(fx.root, {
+    taskId: 't-ctx', authorityKind: 'issue', authorityRef: '1', authorityRevision: 'r1',
+    expectedRevision: fx.head, baselineHeadSha: fx.head, authorizationRef: 'auth:t', dispatchedBy: 'c',
+  }).status, 'PASS');
+  const lease = acquireWriter(fx.root, 'w-ctx');
+  process.env.GIT_DIR = path.join(decoy.root, '.git');
+  try {
+    const claim = env.claimTask(fx.root, 't-ctx', { attempt: 1, expectedRevision: fx.head, owner: 'w-ctx', writerToken: lease.token });
+    assert.equal(claim.status, 'PASS', JSON.stringify(claim));
+    assert.ok(fs.existsSync(path.join(fx.root, '.git', 'deepstack', 'envelopes', 't-ctx')));
+    assert.equal(fs.existsSync(path.join(decoy.root, '.git', 'deepstack')), false, 'hostile GIT_DIR must not redirect the envelope root');
+    assert.equal(env.verifyTask(fx.root, 't-ctx').status, 'PASS');
+  } finally {
+    delete process.env.GIT_DIR;
+    releaseWriter(fx.root, lease.token);
+  }
+});
