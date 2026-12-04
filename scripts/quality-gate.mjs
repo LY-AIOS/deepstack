@@ -313,7 +313,7 @@ async function runComponent(repo, manifest, options) {
   }
   const spec = componentCommand(repo, manifest, { ...options, category });
   if (spec.status !== "AUTHORIZED") return formatRun({ schema: 2, command: "run", category, component: options.component, ...spec });
-  const timeoutMs = Number(options.timeoutMs || 30_000);
+  const timeoutMs = Number(options.timeoutMs ?? 30_000);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 3_600_000) {
     return formatRun({ schema: 2, command: "run", status: "REJECTED", reason: "invalid-timeout" });
   }
@@ -321,7 +321,7 @@ async function runComponent(repo, manifest, options) {
   const executed = await spawnWithTimeout(target, {
     cwd: spec.cwd,
     timeoutMs,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env: cleanGitEnv(),
   });
   const { status, stdout: rawStdout, stderr: rawStderr } = executed;
   return formatRun({
@@ -350,7 +350,10 @@ async function runCategory(repoInput, options) {
   }
   const mode = options.mode || "write-authorized";
   const category = options.category || "test";
-  const timeoutMs = Number(options.timeoutMs || 30_000);
+  const timeoutMs = Number(options.timeoutMs ?? 30_000);
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 3_600_000) {
+    return emit({ schema: 1, action: "run", repo, mode, category, status: "REJECTED", command: null, reason: "invalid-timeout" });
+  }
   if (!["readonly", "write-authorized"].includes(mode)) throw new Error(`invalid mode: ${mode}`);
   const manifestBytes = trackedManifest(repo, path.resolve(options.manifest));
   if (!manifestBytes.ok) {

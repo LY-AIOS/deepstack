@@ -201,3 +201,14 @@ test('a stale remote-tracking default ref is blocked instead of silently used', 
   assert.equal(result.code, 1, JSON.stringify(result.out));
   assert.equal(result.out.reason, 'default-branch-ref-out-of-sync');
 });
+
+test('audit: candidate config cannot select an arbitrary remote path', {skip:posixOnly}, (t)=>{
+  const {repo,bin,dir,write}=fixture(t);
+  const cfg=JSON.parse(fs.readFileSync(path.join(repo,'deepstack.config.json'),'utf8'));
+  cfg.git.remote=path.join(dir,'remote.git');
+  write('deepstack.config.json',JSON.stringify(cfg));
+  git(repo,'add','-A');git(repo,'commit','-q','-m','candidate changes remote');
+  const head=git(repo,'rev-parse','HEAD');
+  const result=run(repo,bin,head);
+  assert.equal(result.out.reason,'untrusted-remote',JSON.stringify(result.out));
+});

@@ -305,3 +305,12 @@ test('upgrading a managed entry keeps user hooks that share it', (t) => {
   assert.equal((commands.match(/hook-runner\.mjs/g) || []).length, 1, commands);
   assert.ok(commands.includes('onFailure'), commands);
 });
+
+test('audit: uninstall removes only managed commands in a mixed entry', async () => {
+  const {buildClaudeHookEntries,removeClaudeManagedEntries}=await import('../lib/install-hooks.mjs');
+  const desired=buildClaudeHookEntries(root);
+  const user={type:'command',command:'echo user-hook'};
+  desired.PreToolUse[0].hooks.push(user);
+  const result=removeClaudeManagedEntries({hooks:desired},root);
+  assert.deepEqual(result.merged.hooks.PreToolUse,[{matcher:'Edit|Write|MultiEdit|NotebookEdit',hooks:[user]}]);
+});

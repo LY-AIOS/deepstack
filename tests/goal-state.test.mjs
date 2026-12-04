@@ -29,7 +29,7 @@ import fs from 'node:fs';
 const step = process.env.DEEPSTACK_TEST_KILL_STEP;
 const kill = () => process.kill(process.pid, 'SIGKILL');
 const isTemporary = (target) => String(target).includes('.goal.');
-const { openSync, writeFileSync, fsyncSync, renameSync, writeSync, copyFileSync } = fs;
+const { openSync, writeFileSync, fsyncSync, renameSync, writeSync, linkSync } = fs;
 let temporaryFd = null;
 fs.openSync = function (...args) {
   const fd = openSync.apply(fs, args);
@@ -56,8 +56,8 @@ fs.renameSync = function (...args) {
   if (step === 'post-rename' && temporary) kill();
   return out;
 };
-fs.copyFileSync = function (...args) {
-  const out = copyFileSync.apply(fs, args);
+fs.linkSync = function (...args) {
+  const out = linkSync.apply(fs, args);
   if (step === 'claim' && isTemporary(args[0])) kill();
   return out;
 };`;
@@ -374,4 +374,42 @@ test('update attributes an invalid --status value to the flag, not the checkpoin
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /invalid --status value: running/);
   assert.doesNotMatch(bad.stderr, /status must be active, blocked, or complete/);
+});
+
+test('audit: an in-progress exclusive claim cannot be reclaimed by a concurrent writer', async (t) => {
+  const repo=fixture(t);
+  assert.equal(goal(['init',repo,'--goal','g','--acceptance','a']).code,0);
+  const marker=path.join(repo,'claim-ready');
+  const release=path.join(repo,'claim-release');
+  const hold=preload(repo,'claim-window.mjs',`
+import fs from 'node:fs';
+const {copyFileSync,linkSync}=fs;
+function pause() {
+  fs.writeFileSync(process.env.AUDIT_MARKER,'');
+  const deadline=Date.now()+5000;
+  while(!fs.existsSync(process.env.AUDIT_RELEASE)) {
+    if(Date.now()>deadline) throw new Error('test barrier timeout');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,10);
+  }
+}
+fs.copyFileSync=function(from,to,flags) {
+  if(!String(to).endsWith('.goal-2.commit')) return copyFileSync.apply(fs,arguments);
+  const fd=fs.openSync(to,'wx',0o600);
+  try { pause(); fs.writeFileSync(fd,fs.readFileSync(from)); } finally {fs.closeSync(fd);}
+};
+fs.linkSync=function(from,to) {
+  const result=linkSync.apply(fs,arguments);
+  if(String(to).endsWith('.goal-2.commit')) pause();
+  return result;
+};`);
+  const a=startGoal(['update',repo,'--expect-revision','1','--evidence','A'],{import:[hold],env:{AUDIT_MARKER:marker,AUDIT_RELEASE:release}});
+  await waitForFile(marker);
+  let b;
+  try { b=goal(['update',repo,'--expect-revision','1','--evidence','B']); }
+  finally {fs.writeFileSync(release,'');}
+  const first=await a.done;
+  assert.equal(first.code,0,first.err);
+  assert.equal(b.code,1,JSON.stringify({first,b}));
+  assert.deepEqual(fields(path.join(repo,'.deepstack','goal.md')).evidence,['A']);
+  assert.deepEqual(fields(path.join(repo,'.deepstack','.goal-2.commit')).evidence,['A']);
 });

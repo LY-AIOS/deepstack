@@ -7,24 +7,35 @@ if (!repo || !['acquire', 'verify', 'release', 'status', 'break'].includes(comma
   console.error('verify/release use DEEPSTACK_WRITER_TOKEN environment variable, not argv');
   process.exit(2);
 }
-const flag = (name) => { const index = rest.indexOf(name); return index >= 0 ? (rest[index + 1] ?? '') : undefined; };
-// The owner stays positional; the package binding is read from named flags so the two never
-// collide (a flag value must not be mistaken for the owner).
-const PACKAGE_FLAGS = new Set(['--package-id', '--role', '--workspace']);
+const allowed = command === 'acquire' ? new Set(['--package-id', '--role', '--workspace'])
+  : command === 'break' ? new Set(['--force', '--reason', '--expect-id']) : new Set();
+const flags = new Map();
 const positional = [];
+function invalidArgs() {
+  console.error('invalid writer-lease arguments');
+  process.exit(2);
+}
 for (let index = 0; index < rest.length; index += 1) {
   const item = rest[index];
-  if (PACKAGE_FLAGS.has(item)) { index += 1; continue; }
-  if (item.startsWith('--')) continue;
-  positional.push(item);
+  if (item.startsWith('-')) {
+    if (!allowed.has(item) || flags.has(item)) invalidArgs();
+    if (item === '--force') { flags.set(item, true); continue; }
+    const value = rest[++index];
+    if (value === undefined || value.startsWith('--') || value === '') invalidArgs();
+    flags.set(item, value);
+  } else {
+    if (command !== 'acquire' || positional.length) invalidArgs();
+    positional.push(item);
+  }
 }
+const flag = (name) => flags.get(name);
 if (command === 'status') {
   const result = inspectWriter(repo);
   console.log(JSON.stringify(result));
   if (result.status === 'UNKNOWN') process.exitCode = 3;
   else if (result.status !== 'UNLOCKED' && result.status !== 'LOCKED') process.exitCode = 1;
 } else if (command === 'break') {
-  const result = breakWriter(repo, { force: rest.includes('--force'), reason: flag('--reason') ?? '', expectId: flag('--expect-id') ?? '' });
+  const result = breakWriter(repo, { force: flags.has('--force'), reason: flag('--reason') ?? '', expectId: flag('--expect-id') ?? '' });
   console.log(JSON.stringify(result));
   if (result.status !== 'PASS') process.exitCode = result.status === 'UNKNOWN' ? 3 : 1;
 } else {

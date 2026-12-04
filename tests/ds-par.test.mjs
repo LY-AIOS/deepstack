@@ -653,3 +653,91 @@ test('DS-PAR: the CLI binds the lease to a package and relays the task across wo
   assert.equal(badBinding.body.status, 'FAIL');
   assert.equal(badBinding.body.reason, 'invalid-package-id');
 });
+
+test('audit: transfer target persists through a later ordinary retry and authority revision persists', async (t) => {
+  const fx = fixture(t);
+  const { acquireWriter, releaseWriter } = await import(LEASE_URL);
+  const env = await import(LIB_URL);
+  const id = 'audit-retry';
+  assert.equal(env.createTask(fx.root, {...dispatch(id), baselineHeadSha: fx.head, package: pkg()}).status, 'PASS');
+  const a = acquireWriter(fx.root, 'w-a', {packageId:'pkg-a', role:'implementer', workspace:'workspace-a'});
+  assert.equal(env.claimTask(fx.root,id,{attempt:1,expectedRevision:BASE,owner:'w-a',leaseId:a.id}).status,'PASS');
+  assert.equal(env.handoffTask(fx.root,id,{attempt:1,stopReason:'normal relay',workspaceClean:true,leaseReleased:true,leaseId:a.id}).status,'PASS');
+  assert.equal(env.recordTransfer(fx.root,id,{attempt:1,toPackageId:'pkg-b',toWorkspace:'workspace-b',candidateHeadSha:HEAD_B,candidateTreeSha:TREE_B,evidenceRefs:[`check:local@${TREE_B}`],transferRef:'coordination:relay-1',transferredBy:'w-a',leaseId:a.id}).status,'PASS');
+  assert.equal(releaseWriter(fx.root,a.token).status,'PASS');
+  const retry = {expectedRevision:BASE,baselineHeadSha:fx.head,dispatchedBy:'coordinator'};
+  assert.equal(env.redispatchTask(fx.root,id,{...retry,authorityRevision:'rev-8'}).status,'PASS');
+  const b = acquireWriter(fx.root,'w-b',{packageId:'pkg-b',role:'implementer',workspace:'workspace-b'});
+  assert.equal(env.claimTask(fx.root,id,{attempt:2,expectedRevision:BASE,owner:'w-b',leaseId:b.id}).status,'PASS');
+  assert.equal(env.completeTask(fx.root,id,{attempt:2,expectedRevision:BASE,candidateHeadSha:HEAD_B,candidateTreeSha:TREE_B,evidenceRefs:[`check:local@${TREE_B}`],resultStatus:'stopped',stopReason:'retry needed',leaseId:b.id}).status,'PASS');
+  assert.equal(releaseWriter(fx.root,b.token).status,'PASS');
+  assert.equal(env.redispatchTask(fx.root,id,retry).status,'PASS');
+  const view = env.showEnvelope(fx.root,id).view;
+  const stored = JSON.parse(fs.readFileSync(path.join(fx.root,'.git','deepstack','envelopes',id,'3.dispatched.json'),'utf8'));
+  assert.deepEqual({packageId:view.binding.packageId,workspace:view.binding.workspace,source:view.binding.source,transferRef:view.binding.transferRef,authority:stored.authority.revision},{packageId:'pkg-b',workspace:'workspace-b',source:'transfer',transferRef:'coordination:relay-1',authority:'rev-8'});
+  const old = acquireWriter(fx.root,'w-a',{packageId:'pkg-a',role:'implementer',workspace:'workspace-a'});
+  rejected('old-package',env.claimTask(fx.root,id,{attempt:3,expectedRevision:BASE,owner:'w-a',leaseId:old.id}),'package-mismatch');
+  assert.equal(releaseWriter(fx.root,old.token).status,'PASS');
+  const next = acquireWriter(fx.root,'w-b',{packageId:'pkg-b',role:'implementer',workspace:'workspace-b'});
+  assert.equal(env.claimTask(fx.root,id,{attempt:3,expectedRevision:BASE,owner:'w-b',leaseId:next.id}).status,'PASS');
+  assert.equal(releaseWriter(fx.root,next.token).status,'PASS');
+});
+
+test('audit: partial task package flags never silently create an unbound task', async (t) => {
+  const fx = fixture(t);
+  const env = await import(LIB_URL);
+  for (const [flag,value,id] of [['--package-workspace','workspace-a','partial-ws'],['--package-expires-at',LATER,'partial-expiry']]) {
+    const result = spawnSync(process.execPath,[path.join(ROOT,'scripts','task-envelope.mjs'),'create',fx.root,'--task-id',id,'--authority-kind','current','--authority-ref','CURRENT.md','--authority-revision','rev-7','--expected-revision',BASE,'--baseline-head',fx.head,'--authorization-ref','auth:test','--dispatched-by','coordinator',flag,value],{encoding:'utf8'});
+    assert.notEqual(result.status,0,result.stdout+result.stderr);
+    assert.notEqual(env.showEnvelope(fx.root,id).status,'PASS');
+  }
+});
+
+test('audit: deep integration claims fail closed at a public mutation boundary', async (t) => {
+  const fx = fixture(t);
+  const env = await import(LIB_URL);
+  let nested = {integrationRights:'merge'};
+  for(let i=0;i<9;i++) nested={nested};
+  const result=env.createTask(fx.root,{...dispatch('deep-right'),baselineHeadSha:fx.head,extra:nested});
+  assert.equal(result.status,'FAIL',JSON.stringify(result));
+});
+
+test('audit: a released writer cannot replay a claim or suspended state', async (t) => {
+  const fx=fixture(t);
+  const env=await import(LIB_URL);
+  const {acquireWriter,releaseWriter}=await import(LEASE_URL);
+  const id='replay-audit';
+  assert.equal(env.createTask(fx.root,{...dispatch(id),baselineHeadSha:fx.head}).status,'PASS');
+  const lease=acquireWriter(fx.root,'w');
+  const claim={attempt:1,expectedRevision:BASE,owner:'w',leaseId:lease.id};
+  assert.equal(env.claimTask(fx.root,id,claim).status,'PASS');
+  assert.equal(releaseWriter(fx.root,lease.token).status,'PASS');
+  assert.equal(env.claimTask(fx.root,id,claim).status,'FAIL');
+});
+
+test('audit: Git environment cannot redirect a writer or envelope into a foreign repository', async (t) => {
+  const fx=fixture(t), foreign=fixture(t);
+  const env=await import(LIB_URL);
+  const {acquireWriter,releaseWriter}=await import(LEASE_URL);
+  const prior={GIT_DIR:process.env.GIT_DIR,GIT_WORK_TREE:process.env.GIT_WORK_TREE};
+  process.env.GIT_DIR=path.join(foreign.root,'.git');
+  process.env.GIT_WORK_TREE=foreign.root;
+  try {
+    const lease=acquireWriter(fx.root,'audit');
+    assert.equal(lease.status,'PASS');
+    assert.equal(env.createTask(fx.root,{...dispatch('git-env'),baselineHeadSha:fx.head}).status,'PASS');
+    assert.equal(fs.existsSync(path.join(foreign.root,'.git','deepstack')),false);
+    assert.equal(fs.existsSync(path.join(fx.root,'.git','deepstack','writer.lock')),true);
+    assert.equal(fs.existsSync(path.join(fx.root,'.git','deepstack','envelopes','git-env','task.json')),true);
+    assert.equal(releaseWriter(fx.root,lease.token).status,'PASS');
+  } finally {
+    for(const [key,value] of Object.entries(prior)) {if(value===undefined) delete process.env[key]; else process.env[key]=value;}
+  }
+});
+
+test('audit: unknown writer CLI flag must not become the owner', async (t) => {
+  const fx=fixture(t);
+  const result=spawnSync(process.execPath,[path.join(ROOT,'scripts','writer-lease.mjs'),'acquire',fx.root,'--unknown-flag','not-an-owner'],{encoding:'utf8'});
+  assert.notEqual(result.status,0,'unknown flag must not acquire a lease');
+  assert.equal(fs.existsSync(path.join(fx.root,'.git','deepstack','writer.lock')),false);
+});

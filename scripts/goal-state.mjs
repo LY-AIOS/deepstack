@@ -228,35 +228,26 @@ function commitCheckpoint(file, data, expectedRevision) {
     const fd = fs.openSync(temporary, "wx", 0o600);
     try { fs.writeFileSync(fd, text); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
     try {
-      // Exclusive copy: atomic claim (O_EXCL) with an independent inode, so editing goal.md in place
-      // cannot rewrite the immutable claim. A crash mid-copy leaves a partial claim that readers ignore.
-      fs.copyFileSync(temporary, claim, fs.constants.COPYFILE_EXCL);
-      try {
-        const claimFd = fs.openSync(claim, "r+");
-        try { fs.fsyncSync(claimFd); } finally { fs.closeSync(claimFd); }
-      } catch { /* durability best effort */ }
+      // Publish only the fully written, synced inode. The editable goal.md projection gets
+      // a separate inode below, so in-place edits cannot mutate the claim.
+      fs.linkSync(temporary, claim);
     } catch (error) {
       if (error.code === "EEXIST") {
-        if (!parseClaim(file, path.basename(claim))) {
-          // Only an invalid (partial) claim may be reclaimed; a valid one is a concurrent commit.
-          try { fs.unlinkSync(claim); fs.copyFileSync(temporary, claim, fs.constants.COPYFILE_EXCL); }
-          catch { throw conflictMessage(expectedRevision, headRevision(file)); }
-        } else {
-          throw conflictMessage(expectedRevision, headRevision(file));
-        }
+        // Never reclaim an invalid claim automatically: a legacy writer may still be publishing it.
+        if (!parseClaim(file, path.basename(claim))) throw new Error("checkpoint claim invalid; stop writers and inspect the claim before recovery");
+        throw conflictMessage(expectedRevision, headRevision(file));
       } else {
         throw error;
       }
     }
-    fs.renameSync(temporary, file);
+    fs.unlinkSync(temporary);
+    writeGoalFile(file, text);
   } catch (error) {
-    try { fs.unlinkSync(temporary); } catch { /* renamed already */ }
+    try { fs.unlinkSync(temporary); } catch { /* already unlinked */ }
     throw error;
   }
-  // Best effort: superseded claims are no longer needed; the head is the highest claim or goal.md.
-  for (const old of readClaims(file)) {
-    if (old.revision < revision) { try { fs.unlinkSync(old.path); } catch { /* keep it */ } }
-  }
+  // Retain revision fences: removing an older claim while a delayed writer is still trying
+  // to publish that revision would permit a second successful claim. Compact only offline.
   // Best effort: drop temporary files left by a crash inside an interrupted commit (older than an hour).
   try {
     for (const name of fs.readdirSync(path.dirname(file))) {

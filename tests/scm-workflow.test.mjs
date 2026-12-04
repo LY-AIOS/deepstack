@@ -472,3 +472,17 @@ test('a new-branch preflight is invalidated when the base branch remote advances
   assert.equal(pushed.status, 'FAIL', JSON.stringify(pushed));
   assert.ok(pushed.reasons.includes('base-remote-advanced-since-preflight'), JSON.stringify(pushed));
 });
+
+test('audit: SCM inspection stays in the requested worktree despite inherited Git env', (t) => {
+  const target=fixture(t), foreign=fixture(t);
+  git(foreign.repo,'switch','-c','other');
+  const prior={GIT_DIR:process.env.GIT_DIR,GIT_WORK_TREE:process.env.GIT_WORK_TREE};
+  process.env.GIT_DIR=path.join(foreign.repo,'.git');
+  process.env.GIT_WORK_TREE=foreign.repo;
+  try {
+    const inspected=inspectWorkflow(target.repo,main);
+    assert.equal(inspected.repo,fs.realpathSync(target.repo));
+    assert.equal(inspected.branch,'main');
+    assert.equal(inspected.status,'PASS');
+  } finally {for(const [k,v] of Object.entries(prior)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});

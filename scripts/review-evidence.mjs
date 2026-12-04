@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { judgeCiEvidence } from '../lib/ci-evidence.mjs';
 import { judgeReviewEvidence, mergePolicies } from '../lib/review-evidence.mjs';
 import { compactReviewEvidence } from '../lib/compact-output.mjs';
+import { cleanGitEnv } from '../lib/git-env.mjs';
 
 const rawArgs = process.argv.slice(2);
 const compact = rawArgs.includes('--compact');
@@ -16,7 +17,7 @@ const [repoArg, commitSha, ...args] = rawArgs.filter(
 const fullSha = /^[a-f0-9]{40}$/;
 function run(command, argv, cwd) {
   return spawnSync(command, argv, { cwd, encoding: 'utf8', shell: false,
-    timeout: 40_000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    timeout: 40_000, env: cleanGitEnv() });
 }
 function printPayload(data) {
   console.log(compact ? JSON.stringify(compactReviewEvidence(data)) : JSON.stringify(data, null, 2));
@@ -26,12 +27,14 @@ function result(data, code = 3) {
   process.exit(code);
 }
 if (!repoArg || !fullSha.test(commitSha || '')) {
-  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--base <ref>] [--allow-policy-change] [--compact]');
+  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--base <ref>] [--remote <configured-name>] [--allow-policy-change] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoArg);
 const reports = [];
 let baseRef = null;
+let trustedRemote = 'origin';
+let remoteExplicit = false;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--check-report') {
     if (!args[i + 1]) result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
@@ -40,6 +43,10 @@ for (let i = 0; i < args.length; i++) {
   } else if (args[i] === '--base') {
     if (!args[i + 1]) result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
     baseRef = args[++i];
+  } else if (args[i] === '--remote') {
+    if (remoteExplicit || !args[i + 1]) result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
+    trustedRemote = args[++i];
+    remoteExplicit = true;
   } else {
     result({ status: 'BLOCKED', reason: 'invalid-args' }, 2);
   }
@@ -53,6 +60,20 @@ try {
   policy = committedConfig.verification;
 } catch {
   result({ status: 'INCOMPLETE', reason: 'invalid-committed-verification-policy', commitSha });
+}
+// Candidate-controlled configuration must not select a transport or even a different configured
+// remote. The caller may explicitly select a trusted local remote; otherwise use origin.
+const validRemote = (name) => typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(name)
+  && !name.includes('..') && !name.includes('//');
+const candidateRemote = committedConfig?.git?.remote ?? 'origin';
+if (!validRemote(trustedRemote) || !validRemote(candidateRemote) || candidateRemote !== trustedRemote) {
+  result({ status: 'BLOCKED', reason: 'untrusted-remote', commitSha }, 1);
+}
+const configuredRemotes = run('git', ['remote'], repo);
+const remoteConfigured = configuredRemotes.status === 0 && configuredRemotes.stdout.split(/\r?\n/).includes(trustedRemote);
+function probeRemote(argv) {
+  if (!remoteConfigured) result({ status: 'BLOCKED', reason: 'untrusted-remote', commitSha }, 1);
+  return run('git', ['ls-remote', ...argv, '--', trustedRemote, argv.includes('--heads') ? `refs/heads/${baseBranchUsed}` : 'HEAD'], repo);
 }
 // The reviewed commit must not choose its own baseline: a commit could set git.baseBranch to the
 // branch under review and hide its own policy weakening.
@@ -99,11 +120,8 @@ if (baseRef) {
   if (slugForBase.status !== 0 || !slugForBase.stdout.trim()) warnings.push('default-branch-unresolved');
   // A locally moved default-branch ref must not become the baseline: bind to the remote SHA.
   // The refname is matched exactly (ls-remote patterns also match longer refs that end with it).
-  const remoteName =
-    typeof committedConfig?.git?.remote === 'string' && committedConfig.git.remote.trim()
-      ? committedConfig.git.remote.trim()
-      : 'origin';
-  const remoteDefault = run('git', ['ls-remote', '--heads', remoteName, `refs/heads/${defaultBranch}`], repo);
+  const remoteName = trustedRemote;
+  const remoteDefault = probeRemote(['--heads']);
   const remoteRef = `refs/heads/${defaultBranch}`;
   const remoteMatches = remoteDefault.status === 0
     ? remoteDefault.stdout.split('\n').map((line) => line.trim().split(/\s+/)).filter((parts) => parts.length === 2 && parts[1] === remoteRef)
@@ -158,9 +176,7 @@ if (slug.status !== 0 || !slug.stdout.trim()) {
   // fully checkable here, so adjudication proceeds with CI honestly UNKNOWN instead of collapsing
   // the whole verdict into github-repo-unavailable. Without ANY reachable remote there is nothing
   // to bind to and the old refusal stands.
-  const remoteName = typeof committedConfig?.git?.remote === 'string' && committedConfig.git.remote.trim()
-    ? committedConfig.git.remote.trim() : 'origin';
-  const remoteProbe = run('git', ['ls-remote', remoteName, 'HEAD'], repo);
+  const remoteProbe = probeRemote([]);
   if (remoteProbe.status !== 0) result({ status: 'INCOMPLETE', reason: 'github-repo-unavailable', commitSha });
   restrictedLocalMode = true;
   warnings.push('restricted-local-mode: no GitHub slug; CI evidence stays UNKNOWN');

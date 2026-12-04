@@ -131,3 +131,19 @@ test('readonly-guard sees common-dir hook changes from a linked worktree', (t) =
   assert.ok(changed.some((entry) => entry.startsWith('.git-common/hooks/')), dirty.stderr);
   assert.ok(changed.includes('.git-common/config'), dirty.stderr);
 });
+
+test('audit: readonly snapshot ignores inherited foreign Git worktree', (t) => {
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'deepstack-rg-env-'));
+  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  const repo=path.join(tmp,'repo'), foreign=path.join(tmp,'foreign');
+  for(const dir of [repo,foreign]){
+    fs.mkdirSync(dir);
+    git(dir,'init');
+    fs.writeFileSync(path.join(dir,'README.md'),'seed');
+    git(dir,'add','README.md');
+    git(dir,'-c','user.email=fixture@example.test','-c','user.name=fixture','commit','-m','seed');
+  }
+  const snap=spawnSync(process.execPath,[guardScript,'snapshot',repo,path.join(tmp,'baseline.json')],{
+    encoding:'utf8',env:{...process.env,GIT_DIR:path.join(foreign,'.git'),GIT_WORK_TREE:foreign}});
+  assert.equal(snap.status,0,snap.stderr);
+});

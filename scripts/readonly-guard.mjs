@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { canonicalPath } from "../lib/path-utils.mjs";
+import { cleanGitEnv } from "../lib/git-env.mjs";
 
 const [, , command, repoArg, baselineArg] = process.argv;
 
@@ -30,7 +31,7 @@ if (baselineRelative === "" || (!baselineRelative.startsWith("..") && !path.isAb
 }
 
 function git(args) {
-  const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", shell: false, timeout: 20_000 });
+  const result = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", shell: false, timeout: 20_000, env: cleanGitEnv() });
   if (result.error) fail(`git unavailable: ${result.error.message}`);
   if (result.status !== 0) fail((result.stderr || "git command failed").trim());
   return result.stdout;

@@ -93,6 +93,7 @@ try {
     const roles = flags.one('package-roles');
     const issuer = flags.one('package-issuer');
     const taskPackage = packageId === undefined && roles === undefined && issuer === undefined
+      && flags.one('package-workspace') === undefined && flags.one('package-expires-at') === undefined
       ? null
       : {
         packageId,

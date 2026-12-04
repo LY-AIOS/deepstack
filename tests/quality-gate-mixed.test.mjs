@@ -135,3 +135,24 @@ test('timeouts are not PASS', () => {
   assert.equal(result.status, 'TIMEOUT');
   assert.notEqual(result.exitCode, 0);
 });
+
+test('audit: both schema versions reject invalid timeout and schema 2 clears foreign Git env', (t) => {
+  const target=fs.mkdtempSync(path.join(os.tmpdir(),'deepstack-qg-env-'));
+  t.after(()=>fs.rmSync(target,{recursive:true,force:true}));
+  const git=(...args)=>{const res=spawnSync('git',args,{cwd:target,encoding:'utf8'});assert.equal(res.status,0,res.stderr);};
+  git('init');
+  fs.writeFileSync(path.join(target,'package.json'),JSON.stringify({scripts:{test:'node -e "process.exit(0)"'}}));
+  fs.writeFileSync(path.join(target,'v1.json'),JSON.stringify({schema:1,allow:{test:'npm run test'}}));
+  fs.writeFileSync(path.join(target,'v2.json'),JSON.stringify({schema:2,components:{backend:{cwd:'.',allow:{test:{executable:'node',args:['-e','process.exit(process.env.GIT_DIR||process.env.GIT_WORK_TREE?1:0)']}}}}}));
+  git('add','.');git('-c','user.name=fixture','-c','user.email=fixture@example.test','commit','-m','seed');
+  for(const manifest of ['v1.json','v2.json']){
+    for(const value of ['bad','-1','0','3600001']){
+      const output=run(manifest,'backend','test',['--timeout-ms',value],target);
+      assert.equal(output.status,'REJECTED',JSON.stringify(output));
+      assert.equal(output.reason,'invalid-timeout');
+    }
+  }
+  const prior=process.env.GIT_DIR;process.env.GIT_DIR=path.join(target,'foreign','.git');
+  try{assert.equal(run('v2.json','backend','test',[],target).status,'PASS');}
+  finally{if(prior===undefined)delete process.env.GIT_DIR;else process.env.GIT_DIR=prior;}
+});
