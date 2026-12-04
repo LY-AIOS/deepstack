@@ -64,6 +64,18 @@ node scripts/model-policy.mjs --independent-review absent "<L2 任务>"
 
 `executableCases` 在 `evals/model-policy.json`；由 `check-plugin` 实际调用脚本断言，而非只读字段。
 
+## 裁决词表（各域独立，不跨域混用）
+
+| 域 | 词表 | 语义 |
+|---|---|---|
+| 治理链 / 信封操作裁决 | `PASS` / `FAIL` / `UNKNOWN`（退出码 0/1/3） | `UNKNOWN` 只允许出现在"无法断言"的场景（IO 未决、证据未决）；它不是失败，也绝不等于通过 |
+| 质量门单项状态 | `PASS` / `FAIL` / `NOT_CONFIGURED` / `SKIPPED` / `TIMEOUT` / `REJECTED` | `NOT_CONFIGURED` 与 `SKIPPED` **不是通过**——"没跑"永远不能计为"跑过" |
+| 质量门计划项 | `NOT_RUN` | 尚未执行的项保持 `NOT_RUN`，不得缺席、不得升格 |
+| 宿主能力证据 | `VERIFIED_CURRENT` / `PARTIAL_CURRENT` / `HISTORICAL_ONLY` / `BLOCKED` / `UNVERIFIED` | 只有前两者代表"证据为当前插件版本说话"；旧版本观察只能降为 `HISTORICAL_ONLY` |
+| 钩子门决策（PreToolUse） | `BLOCKED` / 放行（`allow` + 退出码） | 无法判定写操作的目标时 BLOCK（fail-closed），绝不静默放行；未配置保护路径是"明确没有要保护的"，不是无法判定 |
+| 钩子门决策（pre-push，opt-in） | 未配置：提示后放行（exit 0） | 钩子是显式选择；一个没有治理配置的仓库不在治理之下，提示而非拦截 |
+| 路由器状态 / 降级 | `已路由` / `UNVERIFIED`；`无` / `SAME_MODEL_REVIEW` / `ROUTER_UNVERIFIED` / `未确认` | 5 字段输出契约的枚举，由 `lib/route-contract.mjs` 单点约束 |
+
 ## 宿主证据单一来源
 
 `evals/hosts.json` 是能力 **confirmed/unknown** 与 **manualObservations** 的唯一机器可读来源。`docs/HOST-VALIDATION.md` 为人类摘要；若与 `hosts.json` 冲突，以 `hosts.json` 为准，并应通过 PR 修正文档。

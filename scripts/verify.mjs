@@ -231,8 +231,16 @@ function runNodeTestSuite() {
   const child = spawnSync(process.execPath, ["--test", ...files], {
     cwd: root, encoding: "utf8", timeout: 300_000, shell: false,
   });
-  record("node-test-suite", child.status === 0,
-    child.status === 0 ? `native Node.js tests PASS (${files.length} files)` : (child.stderr || child.stdout).slice(-4000));
+  if (child.status === 0) {
+    record("node-test-suite", true, `native Node.js tests PASS (${files.length} files)`);
+    return;
+  }
+  // The TAP tail alone names only the last few subtests — a failure at #200 would be invisible.
+  // Keep the tail AND every failing subtest line, so a hosted-runner flake is nameable.
+  const output = (child.stderr || child.stdout) || "";
+  const failing = output.split("\n").filter((line) => line.startsWith("not ok "));
+  record("node-test-suite", false,
+    `${output.slice(-4000)}\n--- failing subtests ---\n${failing.join("\n") || "(none retained)"}`);
 }
 
 function runCiContractCheck() {
