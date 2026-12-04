@@ -56,3 +56,20 @@
 - 以上均为**热运行**（OS 缓存暖）；冷启动差异 <5%，不作为优化目标。
 - verify 墙钟 = 内部 `node --test` 全量（≈99 s）+ check-plugin/quality-gate/hosts/host-acceptance/goal/readonly 子进程段（≈9 s）。
 - LLM 工具往返（秒级/token 级）不在此表；本轮 H2 另测宿主侧往返与进程内调用对照。
+
+## 执行后复测（同机、同日、P1-P3/M1 提交后）
+
+| 命令 | 基线中位 | 复测 | 变化 |
+|---|---:|---:|---:|
+| `node --test tests/*.test.mjs`（320 用例） | 99.0 s | **21.7 s** | −78% |
+| `node --test tests/check-plugin.test.mjs`（单文件） | 92.5 s | **3.2 s** | −96.6% |
+| `node scripts/verify.mjs` | 107.8 s | **27.5 s** | −74.5% |
+| `node scripts/check-plugin.mjs`（单跑） | 3.7 s | **0.08 s** | −97.8% |
+| claimTask 的 git 子进程（PATH shim） | 5 | **1** | P2 每操作共享 Git Context |
+| acquire/release 各 | 2 | **1** | 同上 |
+
+- 主因：P3（49 个 model-policy 用例进程内执行，套件内 ~700 次 Node 启动消除）＋ P1（CI POSIX 矩阵双跑消除，本地等价于省一遍全量）。
+- 正确性对照：复测时 320/320 通过、四门禁退出码 0；R01-R04 修复各带反例测试（见对应提交）。
+- P4 裁决：全仓唯一墙钟断言 `quality-gate-mixed` 的 `< 20_000ms`（timeout 预算 800ms）是 v0.3.10「超时后子进程存活」缺陷的回归哨兵，25× 余量防 CI 抖动，严格断言仍是 `status==='TIMEOUT'`——保留，不放宽也不收紧。
+- P5 裁决：readonly-guard 维持全量哈希，不采纳 mtime+size 先验（等价性无法证明，收益在 150 KB 量级可忽略）。
+- A5/B3/D5 裁决：A5（测试夹具 git setup 子进程 ~930 次/verify）为测试隔离性的正当成本，改动危及正确性，不动；B3（compact 输出体积）两者均 <60 B，compact 的价值在失败路径截断，维持；D5 已由 check-plugin 全量校验 manifest/marketplace/package.json 与 canonical 同步，无需新构建系统。
