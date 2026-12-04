@@ -601,10 +601,75 @@ test('H04: SIGKILL holding .tx.lock or writer.active fails closed without auto-s
   const l2 = leaseLib.acquireWriter(fx.root, 'w-after-kill');
   assert.equal(l2.status, 'PASS', JSON.stringify(l2));
 
-  // Recover .tx.lock via CLI
-  const recTx = parseOut(await spawnNode([ENV_SCRIPT, 'recover-lock', '.', '--task-id', 'sigkill-tx', '--force', '--reason', 'holder sigkilled'], { cwd: fx.root }).done);
+  // R04: blind recovery is refused — the destructive act must name the identity member it clears.
+  const recBlind = parseOut(await spawnNode([ENV_SCRIPT, 'recover-lock', '.', '--task-id', 'sigkill-tx', '--force', '--reason', 'holder sigkilled'], { cwd: fx.root }).done);
+  assert.equal(recBlind.status, 'FAIL');
+  assert.equal(recBlind.reason, 'recover-expect-owner-required');
+  const recWrong = parseOut(await spawnNode([ENV_SCRIPT, 'recover-lock', '.', '--task-id', 'sigkill-tx', '--force', '--reason', 'holder sigkilled', '--expect-owner', 'no-such-holder'], { cwd: fx.root }).done);
+  assert.equal(recWrong.status, 'FAIL');
+  assert.equal(recWrong.reason, 'recover-owner-not-found');
+  // The lock still guards the crashed holder: acquisition keeps failing closed.
+  assert.equal(env.claimTask(fx.root, 'sigkill-tx', { attempt: 1, expectedRevision: BASE, owner: 'w-after-kill', leaseId: l2.id, writerToken: l2.token, lockTimeoutMs: 60 }).reason, 'envelope-tx-busy');
+  // Name the member via inspect-lock, then recover exactly it.
+  const looked = parseOut(await spawnNode([ENV_SCRIPT, 'inspect-lock', '.', '--task-id', 'sigkill-tx'], { cwd: fx.root }).done);
+  assert.equal(looked.locked, true);
+  assert.equal(looked.members.length, 1);
+  const recTx = parseOut(await spawnNode([ENV_SCRIPT, 'recover-lock', '.', '--task-id', 'sigkill-tx', '--force', '--reason', 'holder sigkilled', '--expect-owner', looked.members[0].member], { cwd: fx.root }).done);
   assert.equal(recTx.status, 'PASS');
   assert.equal(recTx.cleared, true);
+  assert.deepEqual(recTx.remainingMembers, []);
   assert.equal(env.claimTask(fx.root, 'sigkill-tx', { attempt: 1, expectedRevision: BASE, owner: 'w-after-kill', leaseId: l2.id, writerToken: l2.token }).status, 'PASS');
   assert.equal(leaseLib.releaseWriter(fx.root, l2.token).status, 'PASS');
+});
+
+test('R04a: recovery cannot blind-wipe a lock; identity members are cleared one named member at a time', async (t) => {
+  const fx = fixture(t);
+  const env = await import(ENV_LIB_URL);
+  const leaseLib = await import(LEASE_LIB_URL);
+  assert.equal(env.createTask(fx.root, dispatch('r04-lock', fx.head)).status, 'PASS');
+  const taskDir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 'r04-lock');
+  const lockDir = path.join(taskDir, '.tx.lock');
+  // Simulate a crashed holder: a lock directory with one identity member.
+  fs.mkdirSync(lockDir, { mode: 0o700 });
+  const member = 'cafe0000-0000-4000-8000-000000000001';
+  fs.writeFileSync(path.join(lockDir, `${member}.owner.json`), JSON.stringify({ pid: 4242, startedAt: '2026-12-04T00:00:00.000Z' }));
+  const lease = leaseLib.acquireWriter(fx.root, 'w-r04');
+  assert.equal(env.claimTask(fx.root, 'r04-lock', { attempt: 1, expectedRevision: BASE, owner: 'w-r04', leaseId: lease.id, writerToken: lease.token, lockTimeoutMs: 50 }).reason, 'envelope-tx-busy');
+
+  // Blind recovery is refused and touches nothing.
+  const blind = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'blind attempt' });
+  assert.equal(blind.reason, 'recover-expect-owner-required');
+  assert.ok(fs.existsSync(path.join(lockDir, `${member}.owner.json`)));
+  // A wrong target is refused; the named member stays in place.
+  const wrong = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'wrong target', expectOwner: 'nope' });
+  assert.equal(wrong.reason, 'recover-owner-not-found');
+  assert.ok(fs.existsSync(path.join(lockDir, `${member}.owner.json`)));
+  // Inspection surfaces the member for the human decision.
+  const insp = env.inspectTaskLock(fx.root, 'r04-lock');
+  assert.equal(insp.locked, true);
+  assert.equal(insp.members[0].member, `${member}.owner.json`);
+  assert.equal(insp.members[0].pid, 4242);
+
+  // Named recovery clears ONLY the named member; a second member keeps the lock held (no wipe).
+  fs.writeFileSync(path.join(lockDir, 'deadbeef-0000-4000-8000-000000000002.owner.json'), '{}');
+  const rec = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'named cleanup', expectOwner: member });
+  assert.equal(rec.status, 'PASS');
+  assert.equal(rec.cleared, false);
+  assert.deepEqual(rec.remainingMembers, ['deadbeef-0000-4000-8000-000000000002.owner.json']);
+  assert.ok(fs.existsSync(lockDir));
+  const rec2 = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'named cleanup second', expectOwner: 'deadbeef-0000-4000-8000-000000000002' });
+  assert.equal(rec2.status, 'PASS');
+  assert.equal(rec2.cleared, true);
+  assert.equal(fs.existsSync(lockDir), false);
+
+  // Legacy pre-identity member 'owner.json' is recoverable by the same named path.
+  fs.mkdirSync(lockDir, { mode: 0o700 });
+  fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({ pid: 1 }));
+  const legacy = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'legacy lock', expectOwner: 'owner.json' });
+  assert.equal(legacy.status, 'PASS');
+  assert.equal(legacy.cleared, true);
+
+  // With the lock genuinely gone, the normal protocol resumes.
+  assert.equal(env.claimTask(fx.root, 'r04-lock', { attempt: 1, expectedRevision: BASE, owner: 'w-r04', leaseId: lease.id, writerToken: lease.token }).status, 'PASS');
+  leaseLib.releaseWriter(fx.root, lease.token);
 });

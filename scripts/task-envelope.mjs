@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { verifyWriter } from '../lib/writer-lease.mjs';
 import { createTask, claimTask, completeTask, handoffTask, redispatchTask, verifyTask, showEnvelope,
-  recordVerification, recordReview, suspendTask, resumeTask, escalateTask, recordTransfer, recoverTaskLock } from '../lib/task-envelope.mjs';
+  recordVerification, recordReview, suspendTask, resumeTask, escalateTask, recordTransfer, recoverTaskLock, inspectTaskLock } from '../lib/task-envelope.mjs';
 
 const COMMANDS = new Set(['create', 'claim', 'complete', 'handoff', 'redispatch', 'record-verified',
-  'record-review', 'suspend', 'resume', 'escalate', 'transfer', 'recover-lock', 'show', 'verify']);
+  'record-review', 'suspend', 'resume', 'escalate', 'transfer', 'recover-lock', 'inspect-lock', 'show', 'verify']);
 const [command, repo, ...rest] = process.argv.slice(2);
 
 function usage() {
@@ -32,7 +32,8 @@ function usage() {
   console.error('  redispatch: --expected-revision <40-hex> --baseline-head <40-hex> --dispatched-by <owner>');
   console.error('          [--failure-root-cause <text>] [--authorization-ref <ref>] [--authorization-expires-at <iso>] [--scope-ref <ref>] [--authority-revision <id>]');
   console.error('  escalate: --reason <text> --escalated-by <owner>');
-  console.error('  recover-lock: --force --reason <text>');
+  console.error('  inspect-lock: (view the abandoned .tx.lock identity members)');
+  console.error('  recover-lock: --force --reason <text> --expect-owner <member> (member id shown by inspect-lock; only the named member is removed)');
   console.error('  show:   (view only)   verify: [--expected-tree <40-hex>]');
   console.error('The envelope never carries formal integration rights (push/merge): no field may claim them.');
   console.error('Exit codes: 0 PASS, 1 FAIL, 3 UNKNOWN.');
@@ -229,11 +230,15 @@ try {
       escalatedBy: flags.one('escalated-by'),
     }));
   } else if (command === 'recover-lock') {
-    const flags = parseArgs(rest, new Set(['task-id', 'force', 'reason']), new Set(), new Set(['force']));
+    const flags = parseArgs(rest, new Set(['task-id', 'force', 'reason', 'expect-owner']), new Set(), new Set(['force']));
     emit(recoverTaskLock(repo, flags.one('task-id'), {
       force: flags.has('force'),
       reason: flags.one('reason') ?? '',
+      expectOwner: flags.one('expect-owner') ?? '',
     }));
+  } else if (command === 'inspect-lock') {
+    const flags = parseArgs(rest, new Set(['task-id']));
+    emit(inspectTaskLock(repo, flags.one('task-id')));
   } else if (command === 'verify') {
     const flags = parseArgs(rest, new Set(['task-id', 'expected-tree', 'verify-git-objects']), new Set(), new Set(['verify-git-objects']));
     emit(verifyTask(repo, flags.one('task-id'), {
