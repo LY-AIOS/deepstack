@@ -93,7 +93,9 @@ test('a confirmed parallel-gated capability without current-version PASS evidenc
   // The mirror is satisfiable, not a blanket ban: naming the pair in a current PASS observation passes.
   const liveObs = piAgent.manualObservations.find((observation) => observation.scope === 'current'
     && observation.outcome === 'PASS' && observation.pluginVersion === piAgent.evidenceBoundary.currentPluginVersion);
-  liveObs.capabilities = ['parallel-agents', 'isolated-workspace'];
+  // ADD to the observation's capabilities (never replace wholesale): other capabilities already
+  // confirmed on the strength of this observation must keep their cover.
+  liveObs.capabilities = [...new Set([...(liveObs.capabilities || []), 'parallel-agents', 'isolated-workspace'])];
   fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
   const live = check(dir);
   assert.equal(live.code, 0, live.text);
@@ -283,7 +285,9 @@ test('the gated mirror refuses fixture-sim current PASS and unknown kinds for pa
   piAgent.unknown = piAgent.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
   const liveObs = piAgent.manualObservations.find((observation) => observation.scope === 'current'
     && observation.outcome === 'PASS' && observation.pluginVersion === piAgent.evidenceBoundary.currentPluginVersion);
-  liveObs.capabilities = ['parallel-agents', 'isolated-workspace'];
+  // ADD to the observation's capabilities (never replace wholesale): other capabilities already
+  // confirmed on the strength of this observation must keep their cover.
+  liveObs.capabilities = [...new Set([...(liveObs.capabilities || []), 'parallel-agents', 'isolated-workspace'])];
   liveObs.kind = 'fixture-sim';
   fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
   const sim = check(dir);
@@ -311,7 +315,7 @@ test('the gated mirror refuses fixture-sim current PASS and unknown kinds for pa
   piAgent3.unknown = piAgent3.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
   const obs3 = piAgent3.manualObservations.find((observation) => observation.scope === 'current'
     && observation.outcome === 'PASS' && observation.pluginVersion === piAgent3.evidenceBoundary.currentPluginVersion);
-  obs3.capabilities = ['parallel-agents', 'isolated-workspace'];
+  obs3.capabilities = [...new Set([...(obs3.capabilities || []), 'parallel-agents', 'isolated-workspace'])];
   piAgent3.evidenceBoundary.currentPluginBuild = 'build-x';
   fs.writeFileSync(hostsFile3, `${JSON.stringify(hosts3, null, 2)}\n`);
   const anchorless = check(dir3);

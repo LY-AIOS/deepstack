@@ -214,6 +214,17 @@ for (const script of ["goal-state.mjs", "quality-gate.mjs"]) {
   if (!fs.existsSync(path.join(root, "scripts", script))) errors.push(`scripts/${script}: missing deterministic workflow helper`);
 }
 
+// The prose routing table in SKILL.md teaches hosts which routes exist; ALLOWED_ROUTES decides
+// which ones parse. The two must name the SAME set bidirectionally, or a host that learned a
+// route from the prose produces output the parser rejects (and nothing would notice).
+const skillRouter = fs.readFileSync("skills/deepstack/SKILL.md", "utf8");
+const proseRoutes = new Set([...skillRouter.matchAll(/→ `([a-z-]+)`/g)].map((match) => match[1]));
+for (const route of ALLOWED_ROUTES) {
+  if (!proseRoutes.has(route)) errors.push(`SKILL.md: route ${route} is allowed by the contract but absent from the prose table`);
+}
+for (const route of proseRoutes) {
+  if (!ALLOWED_ROUTES.has(route)) errors.push(`SKILL.md: prose route ${route} is not in ALLOWED_ROUTES`);
+}
 const routeCases = readJsonFile("evals/router-cases.json");
 const allowedRoutes = ALLOWED_ROUTES;
 if (!routeCases || routeCases.version !== 1 || !Array.isArray(routeCases.cases)) {
@@ -289,6 +300,18 @@ if (!hostRegistry || hostRegistry.version !== 2 || !Array.isArray(hostRegistry.c
     }
     if (confirmed.size + unknown.size !== capabilitySet.size) {
       errors.push(`evals/hosts.json: ${host.id} does not account for every capability`);
+    }
+    // A capability covered by a CURRENT PASS observation is known, not unknown: leaving it in
+    // `unknown` makes the registry a false negative about itself (the runtime gates then DECLINE
+    // a capability the registry's own evidence vouches for at this version).
+    const currentVersion = host.evidenceBoundary?.currentPluginVersion;
+    const currentPassCovered = new Set((host.observations ?? [])
+      .filter((obs) => obs.scope === "current" && obs.outcome === "PASS" && obs.pluginVersion === currentVersion)
+      .flatMap((obs) => (Array.isArray(obs.capabilities) ? obs.capabilities : [obs.capabilities].filter(Boolean))));
+    for (const capability of unknown) {
+      if (currentPassCovered.has(capability)) {
+        errors.push(`evals/hosts.json: ${host.id} lists ${capability} as unknown while a current PASS observation covers it`);
+      }
     }
     if (confirmed.has("parallel-agents") && !confirmed.has("isolated-workspace")) {
       errors.push(`evals/hosts.json: ${host.id} cannot confirm parallel-agents without isolated-workspace`);
