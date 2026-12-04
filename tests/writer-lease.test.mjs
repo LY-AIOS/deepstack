@@ -58,6 +58,13 @@ fs.closeSync = function (fd) {
   const out = closeSync.call(fs, fd);
   if (step === 'close' && fd === leaseFd) kill();
   return out;
+};
+const { linkSync } = fs;
+fs.linkSync = function (...args) {
+  const out = linkSync.apply(fs, args);
+  // The member is published by link(): killing here leaves a COMPLETE member behind.
+  if (step === 'link' && inLease(args[1])) kill();
+  return out;
 };`;
 const CHURN = `
 // A Windows absolute path (D:\\...) is not a valid ESM specifier; only file URLs are.
@@ -311,7 +318,9 @@ test('the lease spans every worktree of one Git common dir', (t) => {
 test('SIGKILL at every acquire boundary leaves a fail-closed state that only a human can clear', async (t) => {
   const { repo, dir, root } = fixture(t);
   const killAt = preload(root, 'kill-at.mjs', KILL_AT);
-  const steps = ['mkdir', 'open', 'write', 'close'];
+  // The publish is tmp -> fsync -> link: kills before `link` leave the directory EMPTY (a
+  // dot-named temporary is not a member); a kill after `link` leaves a COMPLETE member.
+  const steps = ['mkdir', 'open', 'write', 'close', 'link'];
   for (const step of steps) {
     const result = cli(repo, ['acquire', repo, 'crashed-agent'], { import: [killAt], env: { DEEPSTACK_TEST_KILL_STEP: step } });
     assert.notEqual(result.code, 0, `${step}: process must be killed`);
@@ -324,17 +333,22 @@ test('SIGKILL at every acquire boundary leaves a fail-closed state that only a h
       assert.equal(status.held, false);
       assert.equal(status.id, 'unknown');
       assert.equal(recover(repo).broken, true);
-    } else if (step === 'close') {
+    } else if (step === 'link') {
       assert.equal(status.status, 'LOCKED', step);
       assert.equal(status.owner, 'crashed-agent');
       assert.equal(status.acquirePidAlive, false);
       assert.equal(breakWriter(repo, { force: true, reason: 'clear orphan', expectId: 'unknown' }).status, 'FAIL');
       assert.equal(breakWriter(repo, { force: true, reason: 'clear orphan', expectId: status.id }).previousOwner, 'crashed-agent');
     } else {
-      assert.equal(status.status, 'CORRUPT', step);
-      assert.equal(status.held, true);
-      assert.equal(status.id, 'unknown');
-      assert.equal(recover(repo).broken, true);
+      // The member is published atomically (tmp + fsync + link), so a kill between open and link
+      // can only leave the lease directory EMPTY (a dot-named temporary is not a member). The old
+      // half-written CORRUPT member — unreadable to concurrent readers and clearable only by a
+      // human — can no longer exist at these boundaries. Fail-closed is unchanged: the bystander
+      // is still blocked and recovery is still explicit.
+      assert.equal(status.status, 'EMPTY', step);
+      assert.equal(status.held, false, step);
+      assert.equal(status.id, 'unknown', step);
+      assert.equal(recover(repo).broken, true, step);
     }
     assert.deepEqual(members(dir), [], step);
     const recovered = acquireWriter(repo, 'after-recovery');

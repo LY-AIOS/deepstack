@@ -587,6 +587,10 @@ test('H04: SIGKILL holding .tx.lock or writer.active fails closed without auto-s
   const relBlocked = leaseLib.releaseWriter(fx.root, l1.token, { opDrainTimeoutMs: 60 });
   assert.equal(relBlocked.status, 'UNKNOWN');
   assert.equal(relBlocked.reason, 'writer-op-busy');
+  // The release DID happen (the member is unlinked); the verdict says so instead of hinting that
+  // nothing changed, and the stranded empty directory is gone instead of blocking every future
+  // acquirer until a human breaks it.
+  assert.equal(relBlocked.leaseRevoked, true);
   const acqBlocked = leaseLib.acquireWriter(fx.root, 'w-blocked');
   assert.equal(acqBlocked.status, 'BLOCKED');
   assert.equal(acqBlocked.reason, 'writer-op-in-progress');
@@ -595,9 +599,9 @@ test('H04: SIGKILL holding .tx.lock or writer.active fails closed without auto-s
   const recOp = parseOut(await spawnNode([LEASE_SCRIPT, 'recover-op-lock', '.', '--force', '--reason', 'process sigkilled'], { cwd: fx.root }).done);
   assert.equal(recOp.status, 'PASS');
   assert.equal(recOp.cleared, 1);
-  // Previous releaseWriter unlinked the member before waiting on active ops, leaving writer.lock EMPTY -> explicit break clears it cleanly
-  assert.equal(leaseLib.inspectWriter(fx.root).status, 'EMPTY');
-  assert.equal(leaseLib.breakWriter(fx.root, { force: true, reason: 'cleanup after sigkill release', expectId: 'unknown' }).status, 'PASS');
+  // The busy release already unlinked the member AND removed the (now empty) lease directory:
+  // no stranded EMPTY state, no human break needed before the next acquirer.
+  assert.equal(leaseLib.inspectWriter(fx.root).status, 'UNLOCKED');
   const l2 = leaseLib.acquireWriter(fx.root, 'w-after-kill');
   assert.equal(l2.status, 'PASS', JSON.stringify(l2));
 
@@ -662,9 +666,18 @@ test('R04a: recovery cannot blind-wipe a lock; identity members are cleared one 
   assert.equal(rec2.cleared, true);
   assert.equal(fs.existsSync(lockDir), false);
 
-  // Legacy pre-identity member 'owner.json' is recoverable by the same named path.
+  // A member whose pid is STILL ALIVE proves a live holder: recovery must refuse (clearing it
+  // would admit a second concurrent holder into the same critical section).
   fs.mkdirSync(lockDir, { mode: 0o700 });
-  fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({ pid: 1 }));
+  fs.writeFileSync(path.join(lockDir, 'liveholder.owner.json'), JSON.stringify({ pid: process.pid, startedAt: '2026-12-04T00:00:00.000Z' }));
+  const live = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'live holder', expectOwner: 'liveholder' });
+  assert.equal(live.status, 'FAIL');
+  assert.equal(live.reason, 'recover-owner-live');
+  assert.equal(live.pid, process.pid);
+  fs.unlinkSync(path.join(lockDir, 'liveholder.owner.json'));
+
+  // Legacy pre-identity member 'owner.json' carries no pid, so it stays clearable by the named path.
+  fs.writeFileSync(path.join(lockDir, 'owner.json'), JSON.stringify({ startedAt: '2026-12-04T00:00:00.000Z' }));
   const legacy = env.recoverTaskLock(fx.root, 'r04-lock', { force: true, reason: 'legacy lock', expectOwner: 'owner.json' });
   assert.equal(legacy.status, 'PASS');
   assert.equal(legacy.cleared, true);
