@@ -205,7 +205,11 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   // never VERIFIED_CURRENT, and every capability outside the named current observation stays
   // historical. Version numbers are derived from the tree's canonical version, never hardcoded.
   const canonical = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8')).version;
-  assert.deepEqual(piWeb.confirmed, ['readonly-execution', 'external-cli', 'quality-gate', 'session-recovery', 'hooks']);
+  // skill-loading and model-policy are confirmed by the SAME current observation that the check
+  // above pins: a capability covered by a current PASS observation cannot stay in `unknown`
+  // (that made the registry a false negative about itself).
+  assert.deepEqual(piWeb.confirmed,
+    ['readonly-execution', 'external-cli', 'quality-gate', 'session-recovery', 'hooks', 'skill-loading', 'model-policy']);
   assert.equal(piWeb.evidenceBoundary.verifiedAtCurrentVersion, true);
   assert.equal(piWeb.evidenceBoundary.status, 'PARTIAL_CURRENT');
   assert.equal(piWeb.evidenceBoundary.latestObservationVersion, canonical);

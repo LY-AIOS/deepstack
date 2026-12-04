@@ -282,12 +282,12 @@
         "skill-loading",
         "readonly-execution",
         "session-recovery",
-        "model-policy"
+        "model-policy",
+        "external-cli"
       ],
       "unknown": [
         "parallel-agents",
         "isolated-workspace",
-        "external-cli",
         "quality-gate",
         "native-goal",
         "hooks"
@@ -480,15 +480,15 @@
         "external-cli",
         "quality-gate",
         "session-recovery",
-        "hooks"
+        "hooks",
+        "skill-loading",
+        "model-policy"
       ],
       "unknown": [
         "single-entry",
-        "skill-loading",
         "parallel-agents",
         "isolated-workspace",
-        "native-goal",
-        "model-policy"
+        "native-goal"
       ],
       "manualObservations": [
         {
