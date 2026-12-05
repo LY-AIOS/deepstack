@@ -33,7 +33,7 @@
   <text x="68" y="297" font-family="sans-serif" font-size="13" fill="#1e3a8a">agent_before_settle → 门控续跑（continue:true）或放行收敛</text>
 
   <path d="M258 310v12" stroke="#475569" stroke-width="2" marker-end="url(#arr)"/>
-  <text x="54" y="340" font-family="sans-serif" font-size="13" font-weight="700" fill="#15803d">agent_settled（aborted 标志）→ 唯一真实收敛终点；session_shutdown 销毁内存令牌</text>
+  <text x="54" y="340" font-family="sans-serif" font-size="13" font-weight="700" fill="#15803d">agent_settled（aborted 标志）→ 唯一单轮收敛终点（≠ 成功）；shutdown 排空清理</text>
 
   <!-- Right panel: Tool Interception vs Bypass -->
   <rect x="500" y="84" width="444" height="270" rx="12" fill="#fff" stroke="#334155" stroke-width="2"/>
@@ -58,5 +58,5 @@
   <text x="54" y="422" font-family="sans-serif" font-size="13" fill="#0f172a">• 进程内仅跑纯 CPU/内存判定（model-policy、flag-schema、路径匹配）：100 次 1.93 ms，事件循环峰值延迟 3.28 ms</text>
   <text x="54" y="444" font-family="sans-serif" font-size="13" fill="#0f172a">• Git/锁/信封/门禁/CI 走异步子进程（spawn + governance-batch.mjs）：4 并发总耗时 327.47 ms，循环最大延迟仅 2.92 ms</text>
   <text x="54" y="466" font-family="sans-serif" font-size="13" fill="#991b1b">• 禁止直接进程内调用同步 lib（spawnSync + Atomics.wait 实测阻塞共享循环 98–430 ms，上限可达 3000 ms，且存在模块级 durabilityMode 串扰风险）</text>
-  <text x="54" y="484" font-family="sans-serif" font-size="12" fill="#475569">• 优先链级瞬时令牌（batch finally 释放）；若暂存仅放闭包 Map(sessionId+gitCommonDir)，禁入全局 env</text>
+  <text x="54" y="484" font-family="sans-serif" font-size="12" fill="#475569">• D2 仅用链级瞬时令牌（batch finally 释放，不保护后续编辑）；TOCTOU 与同 UID 旁路仍需第 4 层 OS 隔离</text>
 </svg>
