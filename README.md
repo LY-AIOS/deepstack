@@ -91,13 +91,14 @@ https://github.com/LY-AIOS/deepstack.git
 - 未经确认的能力一律顺序降级——`skill-gate` 返回 `DECLINE` 是正确结论而非错误。
 - 各版本实机验证范围、阻塞与限制见 [docs/HOST-VALIDATION.md](docs/HOST-VALIDATION.md)；本仓库只对其中记录的宿主做过实机验收，未列出的宿主不得宣称已支持。
 
-## 7. 可选 Hooks
+## 7. 可选 Hooks 与原生适配（Opt-in）
 
-Hooks 全部 opt-in：绝不自动安装，也不修改宿主全局配置。
+Hooks 与宿主原生适配全部 opt-in：绝不自动安装，也不修改宿主全局配置。
 
 - 纯 Node.js 执行器 [scripts/hook-runner.mjs](scripts/hook-runner.mjs)：统一承接 `stop-gate` / `pre-commit` / `pre-push` / opt-in `pre-tool-use`，按 `hooks.protectedPaths` 硬拦截受保护路径写入（退出码 `2`），POSIX 与 Windows 兼容。
 - 一键安装器（先预览）：`node scripts/install-hooks.mjs <repo> --claude --git --dry-run`。
-- 详见 [docs/HOOKS.md](docs/HOOKS.md)。
+- **Pi CLI / Pi-Web 原生可选扩展（D2 最小适配，Observe / 协作守卫）**：[`extensions/deepstack-pi/`](extensions/deepstack-pi/index.js) 提供零额外模型调用的自动风险预检、全异步 `protectedPaths` 拦截、`setStatus`/`setWidget` 投影及 `/deepstack-*` 异步批量命令；通过 `node extensions/deepstack-pi/install.mjs --agent-dir <dir> --install` 显式按需安装与卸载（**不开放 Managed 模式**，见 [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md)）。
+- 详见 [docs/HOOKS.md](docs/HOOKS.md) 与 [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md)。
 
 ## 8. 安全与授权边界
 
@@ -115,6 +116,8 @@ Hooks 全部 opt-in：绝不自动安装，也不修改宿主全局配置。
 | [docs/TASK-ENVELOPE.md](docs/TASK-ENVELOPE.md) | 任务信封协议、租约绑定与恢复手册 |
 | [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) | 治理链批量执行器：用法、诚实边界、耐久模式与统一实测口径 |
 | [docs/GOAL-MODE.md](docs/GOAL-MODE.md) | 目标模式与回退检查点 |
+| [docs/V0.3.12-DESIGN.md](docs/V0.3.12-DESIGN.md) | v0.3.12 原生宿主薄适配设计归档与里程碑路线 |
+| [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) | 可选 Pi / Pi-Web 原生 Extension 安装、配置与回滚指南 |
 | [docs/HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md) | 宿主验收流程与证据导入 |
 | [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) | 借鉴来源与实现边界 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本历史 |

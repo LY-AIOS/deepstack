@@ -1,0 +1,16 @@
+{
+  "name": "@deepstack/pi-extension",
+  "version": "0.3.11",
+  "private": true,
+  "type": "module",
+  "description": "DeepStack minimal native Pi / Pi-Web Extension thin adapter (Observe & explicitly configured cooperative guard).",
+  "main": "./index.js",
+  "pi": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

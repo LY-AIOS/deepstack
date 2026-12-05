@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-05",
+  "phase": "D2",
+  "canonicalRepo": "https://github.com/LY-AIOS/deepstack",
+  "releaseBaselineTag": "v0.3.11",
+  "releaseBaselineSha": "a5f244d5ebb1c8a139ae122a89e274739921bd92",
+  "d0DesignArchiveSha": "8d32b048c2840451331e5b72eb483925bc2b5b12",
+  "d2PreImplDocFixSha": "f1a4ee1",
+  "environment": {
+    "os": "macOS 27.0.1 (Build 26A434)",
+    "arch": "arm64",
+    "node": "v26.13.0",
+    "piCli": "1.8.0",
+    "piWebTested": "0.20.0 (bundled pi 1.7.0)",
+    "piWebHistoricalCandidate": "0.15.0 (bundled pi 1.5.0) - NOT_RUN for D2"
+  },
+  "acceptanceCriteria": {
+    "D2-AC01": {
+      "status": "PASS",
+      "evidence": "Pi CLI 1.8.0 (-e & --agent-dir install.mjs) and Pi-Web 0.20.0 (package.json ./index.js) discovered and loaded @deepstack/pi-extension, emitting extensionStatuses & extensionWidgets."
+    },
+    "D2-AC02": {
+      "status": "PASS",
+      "evidence": "Read-only prompts in Pi CLI 1.8.0 & Pi-Web 0.20.0 executed 0 extra LLM turns, 0 prompt-injection bytes, UNLOCKED writer-lease, and no .git/deepstack/tasks dir."
+    },
+    "D2-AC03": {
+      "status": "PASS",
+      "evidence": "Offline tests + live Pi CLI 1.8.0 & Pi-Web 0.20.0 write attempts to protected evals/cases.json blocked with isError=true, status BLK:1, SHA-256 unchanged."
+    },
+    "D2-AC04": {
+      "status": "PASS",
+      "evidence": "Live Pi-Web 0.20.0 PTY POST /api/terminal returned 200 (PTY command outside extension hooks), bad-ext init throw failed open with 0 extensionStatuses, subagent profiles confirmed; DeepStack always projects Managed:NO."
+    },
+    "D2-AC05": {
+      "status": "PASS",
+      "evidence": "tests/pi-extension.test.mjs & repro-lab.mjs verified async governance-batch preserves evidenceBinding, evidenceConsumption, identityTrust, acceptance, leaseRelease, durability verbatim."
+    },
+    "D2-AC06": {
+      "status": "PASS",
+      "evidence": "tests/pi-extension.test.mjs + live Pi-Web Abort verified timeout/AbortSignal/output-truncation/partial-chain exit handling and agent_settled(aborted:true) -> ABORTED status."
+    },
+    "D2-AC07": {
+      "status": "PASS",
+      "evidence": "Unit test + live Pi-Web 0.20.0 Session A (test-repo) & Session B (test-repo-clone) isolated by (sessionId, gitCommonDir), independent abort & durability modes."
+    },
+    "D2-AC08": {
+      "status": "PASS",
+      "evidence": "Async batch maxEventLoopDelay=1.68ms (repro-lab) and [2.82, 1.35, 1.85]ms (3-rep strict chain); live Pi-Web GET /api/agent/[id] latency [2.15..6.09]ms under concurrent runs."
+    },
+    "D2-AC09": {
+      "status": "PASS",
+      "evidence": "Browser subagent verified http://127.0.0.1:31420/?session=... DOM visible status bar ('DS[OBS+GUARD] L0 | Managed:NO | BLK:1') and 2-line widget ('DeepStack observe-guarded...'), corroborated by BROWSER_HOST_FACTS."
+    },
+    "D2-AC10": {
+      "status": "PASS",
+      "evidence": "Pi CLI new_session rebound clean status; install.mjs --uninstall --repo preserved LOCKED writer lease untouched while removing managed loader; reinstall succeeded."
+    },
+    "D2-AC11": {
+      "status": "PASS",
+      "evidence": "Pi CLI --no-extensions legacy SKILL.md + CLI/batch execution verified alongside unmodified offline verify & node:test suites."
+    },
+    "D2-AC12": {
+      "status": "PASS",
+      "evidence": "Zero edits to lib/, scripts/, skills/; static security audit enforces zero external deps, zero sync blocking in extension runtime."
+    },
+    "D2-AC13": {
+      "status": "PENDING_REVIEW_AND_CI",
+      "evidence": "Awaiting final offline gates, Independent Reviewer verdict, push, and exact-SHA 4-platform CI."
+    }
+  }
+}
