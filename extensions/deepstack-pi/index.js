@@ -13,6 +13,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
+import { verifyManagedAuthorizationAsync } from '../../lib/managed-auth.mjs';
 import { evaluateModelPolicy } from '../../lib/model-policy.mjs';
 import {
   createAsyncBridge,
@@ -77,7 +79,7 @@ async function readJsonSafeAsync(filePath) {
   }
 }
 
-async function verifyBuildIdentityAsync(deepstackRoot, options = {}) {
+async function verifyBuildIdentityAsync(deepstackRoot, options = {}, envFallback = process.env) {
   const [extPkg, corePkg] = await Promise.all([
     readJsonSafeAsync(path.join(EXT_DIR, 'package.json')),
     readJsonSafeAsync(path.join(deepstackRoot, 'package.json')),
@@ -88,20 +90,20 @@ async function verifyBuildIdentityAsync(deepstackRoot, options = {}) {
   try {
     const st = await fs.stat(path.join(deepstackRoot, 'scripts', 'governance-batch.mjs'));
     if (!st.isFile()) {
-      return { ok: false, reason: 'core-scripts-missing', extVersion, coreVersion };
+      return { ok: false, reason: 'core-scripts-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
     }
   } catch {
-    return { ok: false, reason: 'core-scripts-missing', extVersion, coreVersion };
+    return { ok: false, reason: 'core-scripts-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
   }
 
   if (!extVersion || !coreVersion) {
-    return { ok: false, reason: 'manifest-version-missing', extVersion, coreVersion };
+    return { ok: false, reason: 'manifest-version-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
   }
   if (extVersion !== coreVersion) {
-    return { ok: false, reason: `version-mismatch:${extVersion}!=${coreVersion}`, extVersion, coreVersion };
+    return { ok: false, reason: `version-mismatch:${extVersion}!=${coreVersion}`, extVersion, coreVersion, immutable: false, manifestSha256: null };
   }
   if (options.expectedVersion && extVersion !== options.expectedVersion) {
-    return { ok: false, reason: `expected-version-drift:${extVersion}!=${options.expectedVersion}`, extVersion, coreVersion };
+    return { ok: false, reason: `expected-version-drift:${extVersion}!=${options.expectedVersion}`, extVersion, coreVersion, immutable: false, manifestSha256: null };
   }
   if (options.expectedEntrySha256) {
     try {
@@ -109,14 +111,59 @@ async function verifyBuildIdentityAsync(deepstackRoot, options = {}) {
         .update(await fs.readFile(path.join(EXT_DIR, 'index.js')))
         .digest('hex');
       if (actualSha !== options.expectedEntrySha256) {
-        return { ok: false, reason: 'entry-sha256-drift', extVersion, coreVersion };
+        return { ok: false, reason: 'entry-sha256-drift', extVersion, coreVersion, immutable: false, manifestSha256: null };
       }
     } catch {
-      return { ok: false, reason: 'entry-unreadable', extVersion, coreVersion };
+      return { ok: false, reason: 'entry-unreadable', extVersion, coreVersion, immutable: false, manifestSha256: null };
     }
   }
 
-  return { ok: true, reason: null, extVersion, coreVersion };
+  const manifestPath = options.expectedManifestPath || envFallback.DEEPSTACK_EXPECTED_MANIFEST_PATH || null;
+  const expectedManifestSha = options.expectedManifestSha256 || envFallback.DEEPSTACK_EXPECTED_MANIFEST_SHA256 || null;
+  const requireImmutable = Boolean(
+    options.requireImmutable
+    || parseFlagBoolean(envFallback.DEEPSTACK_MANAGED_EXPERIMENTAL)
+    || options.managedExperimental,
+  );
+
+  if (manifestPath || expectedManifestSha || requireImmutable) {
+    if (!manifestPath) {
+      return { ok: false, reason: 'build-manifest-path-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
+    }
+    const expectedManifest = await readJsonSafeAsync(manifestPath);
+    if (!expectedManifest) {
+      return { ok: false, reason: 'build-manifest-unreadable', extVersion, coreVersion, immutable: false, manifestSha256: null };
+    }
+    const fullCheck = await verifyBuildManifestAsync(deepstackRoot, expectedManifest, {
+      expectedManifestSha256: expectedManifestSha || undefined,
+      loaderDir: options.loaderDir || path.dirname(manifestPath),
+      expectedManifestPath: manifestPath,
+      requireImmutable,
+      currentUid: options.currentUid,
+      checkWritable: options.checkWritable,
+    });
+    if (!fullCheck.ok) {
+      return {
+        ok: false,
+        reason: fullCheck.reason,
+        extVersion,
+        coreVersion,
+        immutable: fullCheck.immutable,
+        manifestSha256: fullCheck.manifestSha256,
+      };
+    }
+    return {
+      ok: true,
+      reason: null,
+      extVersion,
+      coreVersion,
+      immutable: fullCheck.immutable,
+      manifestSha256: fullCheck.manifestSha256,
+      fileCount: fullCheck.fileCount,
+    };
+  }
+
+  return { ok: true, reason: null, extVersion, coreVersion, immutable: false, manifestSha256: null };
 }
 
 function acquireOptionalLiveness(sessionId, sessionFile) {
@@ -166,7 +213,7 @@ function projectCommandResult(res) {
   return res.payload || { status: res.status, reason: res.reason, exitCode: res.exitCode ?? null };
 }
 
-function validateBatchCommandOutput(res) {
+function validateBatchCommandOutput(res, state = null) {
   const raw = projectCommandResult(res);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !VALID_BATCH_STATUSES.has(raw.status)) {
     return { status: 'UNKNOWN', reason: 'invalid-batch-result-shape', exitCode: res?.exitCode ?? null };
@@ -174,11 +221,13 @@ function validateBatchCommandOutput(res) {
   if (raw.steps !== undefined && !Array.isArray(raw.steps)) {
     return { status: 'UNKNOWN', reason: 'invalid-batch-result-shape', exitCode: res?.exitCode ?? null };
   }
+  const authorityAuthorized = Boolean(state?.managedAdmitted && state?.identityTrust === 'authority-authorized');
   return {
     ...raw,
     authorizationBoundary: {
-      source: 'explicit-user-command',
-      identityTrust: 'caller-declared',
+      source: authorityAuthorized ? 'managed-authority-grant' : 'explicit-user-command',
+      identityTrust: authorityAuthorized ? 'authority-authorized' : 'caller-declared',
+      authorityKind: authorityAuthorized ? (state.managedAuthorityKind || null) : null,
       coordinatorAttested: false,
       reviewerAttested: false,
       formalWriteAuthorized: false,
@@ -223,6 +272,10 @@ function readEnvOptions(env = process.env) {
     envProtectedPaths: typeof env.DEEPSTACK_PROTECTED_PATHS === 'string' ? env.DEEPSTACK_PROTECTED_PATHS : '',
     userBashEnv: typeof env.DEEPSTACK_USER_BASH_POLICY === 'string' ? env.DEEPSTACK_USER_BASH_POLICY : '',
     readonlyLock: parseFlagBoolean(env.DEEPSTACK_READONLY_LOCK),
+    managedExperimental: parseFlagBoolean(env.DEEPSTACK_MANAGED_EXPERIMENTAL),
+    trustConfigPath: typeof env.DEEPSTACK_TRUST_CONFIG === 'string' ? env.DEEPSTACK_TRUST_CONFIG : '',
+    grantPath: typeof env.DEEPSTACK_AUTH_GRANT === 'string' ? env.DEEPSTACK_AUTH_GRANT : '',
+    revocationPath: typeof env.DEEPSTACK_REVOCATION_SNAPSHOT === 'string' ? env.DEEPSTACK_REVOCATION_SNAPSHOT : '',
   };
 }
 
@@ -289,13 +342,17 @@ export function createDeepStackExtension(options = {}) {
     return bridgePromise;
   }
 
-  async function refreshSessionContextAsync(ctx, state, bridge, { allowRebind = true } = {}) {
+  async function refreshSessionContextAsync(ctx, state, bridge, { allowRebind = true, useCachedBuild = false } = {}) {
     if (!state || state.closed || !store.isCurrent(state)) return state;
     const sessionBridge = bridge.forSession(state.sessionId, state.abortController.signal);
     const effectiveCwd = ctx?.cwd || state.cwd || fallbackRoot;
+    const envOpts = readEnvOptions(envFallback);
+    const shouldVerifyFullBuild = !useCachedBuild || !state.buildIdentity?.manifestSha256 || !state.buildIdentity?.ok;
     const [gitInfo, buildIdentity] = await Promise.all([
       sessionBridge.resolveGitContextAsync(effectiveCwd),
-      verifyBuildIdentityAsync(bridge.deepstackRoot, options),
+      shouldVerifyFullBuild
+        ? verifyBuildIdentityAsync(bridge.deepstackRoot, options, envFallback)
+        : Promise.resolve(state.buildIdentity),
     ]);
 
     if (!store.isCurrent(state)) return state;
@@ -310,7 +367,6 @@ export function createDeepStackExtension(options = {}) {
       store.rebind(state, gitInfo, effectiveCwd);
     }
 
-    const envOpts = readEnvOptions(envFallback);
     const guardConfig = await loadProtectedPathsConfigAsync({
       repoRoot: gitInfo.repoRoot || effectiveCwd,
       envValue: envOpts.envProtectedPaths,
@@ -333,15 +389,61 @@ export function createDeepStackExtension(options = {}) {
       configState: guardConfig.configState,
       configError: guardConfig.configError,
     };
-    state.mode = (guardConfig.explicitConfigured || envOpts.readonlyLock) ? 'observe-guarded' : 'observe';
-    state.degraded = Boolean(guardConfig.configError) || !buildIdentity.ok || gitInfo.gitStatus === 'UNKNOWN';
+
+    const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
+    if (wantsManaged) {
+      const trustConfigPath = options.trustConfigPath || envOpts.trustConfigPath;
+      const grantPath = options.grantPath || envOpts.grantPath;
+      const revocationPath = options.revocationPath || envOpts.revocationPath;
+      const nowMs = typeof options.now === 'function' ? options.now() : Date.now();
+      const auth = buildIdentity.ok
+        ? await verifyManagedAuthorizationAsync({
+            trustConfigPath,
+            grantPath,
+            revocationPath,
+            workspace: gitInfo.repoRoot || effectiveCwd,
+            gitCommonDir: gitInfo.gitCommonDir,
+            buildManifestSha256: buildIdentity.manifestSha256,
+            buildImmutable: buildIdentity.immutable,
+            sessionId: state.sessionId,
+            nowMs,
+            watermarks: state.managedWatermarks,
+            currentUid: options.currentUid,
+            checkWritable: options.checkWritable,
+          })
+        : { ok: false, identityTrust: 'caller-declared', authorityKind: null, reason: buildIdentity.reason, grant: null };
+
+      if (!store.isCurrent(state)) return state;
+      state.managedAdmitted = Boolean(buildIdentity.ok && auth.ok);
+      state.identityTrust = state.managedAdmitted ? auth.identityTrust : 'caller-declared';
+      state.managedAuthorityKind = state.managedAdmitted ? auth.authorityKind : null;
+      state.managedAuthReason = state.managedAdmitted ? null : (auth.reason || buildIdentity.reason || 'managed-auth-denied');
+      state.managedGrant = state.managedAdmitted ? auth.grant : null;
+      state.mode = state.managedAdmitted
+        ? 'managed-experimental'
+        : ((guardConfig.explicitConfigured || envOpts.readonlyLock) ? 'observe-guarded' : 'observe');
+    } else {
+      state.managedAdmitted = false;
+      state.identityTrust = 'caller-declared';
+      state.managedAuthorityKind = null;
+      state.managedAuthReason = null;
+      state.managedGrant = null;
+      state.mode = (guardConfig.explicitConfigured || envOpts.readonlyLock) ? 'observe-guarded' : 'observe';
+    }
+
+    state.degraded = Boolean(guardConfig.configError)
+      || !buildIdentity.ok
+      || gitInfo.gitStatus === 'UNKNOWN'
+      || (wantsManaged && !state.managedAdmitted);
     state.degradeReason = !buildIdentity.ok
       ? buildIdentity.reason
-      : guardConfig.configError
-        ? guardConfig.configError.message
-        : gitInfo.gitStatus === 'UNKNOWN'
-          ? (gitInfo.gitErrorKind || 'git-status-unknown')
-          : null;
+      : (wantsManaged && !state.managedAdmitted)
+        ? state.managedAuthReason
+        : guardConfig.configError
+          ? guardConfig.configError.message
+          : gitInfo.gitStatus === 'UNKNOWN'
+            ? (gitInfo.gitErrorKind || 'git-status-unknown')
+            : null;
     return state;
   }
 
@@ -437,10 +539,12 @@ export function createDeepStackExtension(options = {}) {
       const envOpts = readEnvOptions(envFallback);
       const toolLower = String(event?.toolName || '').trim().toLowerCase();
       const isWrite = new Set(['write', 'edit', 'multiedit', 'notebookedit']).has(toolLower);
+      const isMutatingOrExec = isWrite || toolLower === 'bash';
+      const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
 
       try {
-        if (isWrite) {
-          await refreshSessionContextAsync(ctx, state, bridge);
+        if (isWrite || (wantsManaged && isMutatingOrExec)) {
+          await refreshSessionContextAsync(ctx, state, bridge, { useCachedBuild: wantsManaged });
           if (!state.buildIdentity?.ok) {
             state.guardStats.blocked += 1;
             syncUi(ctx, state, store);
@@ -448,6 +552,36 @@ export function createDeepStackExtension(options = {}) {
               block: true,
               reason: `[DeepStack] Blocked write: extension/core build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
             };
+          }
+          if (wantsManaged) {
+            if (!state.managedAdmitted) {
+              state.guardStats.blocked += 1;
+              syncUi(ctx, state, store);
+              return {
+                block: true,
+                reason: `[DeepStack] Blocked in managed mode: authorization failed (${state.managedAuthReason || 'denied'}).`,
+              };
+            }
+            const allowedOps = state.managedGrant?.allowedOps || [];
+            if (isWrite && !allowedOps.includes('write')) {
+              state.guardStats.blocked += 1;
+              syncUi(ctx, state, store);
+              return {
+                block: true,
+                reason: `[DeepStack] Blocked write: role '${state.managedGrant?.role}' lacks 'write' op in grant allowedOps.`,
+              };
+            }
+            if (
+              toolLower === 'bash'
+              && !['bash', 'exec', 'verify', 'write'].some((op) => allowedOps.includes(op))
+            ) {
+              state.guardStats.blocked += 1;
+              syncUi(ctx, state, store);
+              return {
+                block: true,
+                reason: `[DeepStack] Blocked bash: role '${state.managedGrant?.role}' lacks execution op in grant allowedOps.`,
+              };
+            }
           }
         }
 
@@ -587,7 +721,9 @@ export function createDeepStackExtension(options = {}) {
 
           const summary = {
             mode: state.mode,
-            managedAdmitted: false,
+            managedAdmitted: state.managedAdmitted,
+            managedAuthorityKind: state.managedAuthorityKind,
+            managedAuthReason: state.managedAuthReason,
             identityTrust: state.identityTrust,
             sessionId: state.sessionId,
             repoRoot: state.repoRoot,
@@ -667,7 +803,23 @@ export function createDeepStackExtension(options = {}) {
         }
 
         const envOpts = readEnvOptions(envFallback);
+        const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
         const claims = inspectBatchPlanClaims(plan, state.sessionId);
+        if (wantsManaged && !isReadOnlyBatchPlan(plan)) {
+          if (!state.managedAdmitted) {
+            state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
+            syncUi(ctx, state, store);
+            safeNotify(ctx, `[DeepStack] BLOCKED mutating batch plan: managed authorization failed (${state.managedAuthReason || 'denied'}).`, 'error');
+            return;
+          }
+          const allowedOps = state.managedGrant?.allowedOps || [];
+          if (!allowedOps.includes('write') && !allowedOps.includes('governance-batch')) {
+            state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
+            syncUi(ctx, state, store);
+            safeNotify(ctx, `[DeepStack] BLOCKED mutating batch plan: role '${state.managedGrant?.role}' lacks write/governance-batch op.`, 'error');
+            return;
+          }
+        }
         if (envOpts.readonlyLock && !isReadOnlyBatchPlan(plan)) {
           state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
           syncUi(ctx, state, store);
@@ -690,7 +842,7 @@ export function createDeepStackExtension(options = {}) {
           });
           if (!store.isCurrent(state)) return;
 
-          const batchOut = validateBatchCommandOutput(res);
+          const batchOut = validateBatchCommandOutput(res, state);
           state.readonlySnapshot.lastBatchStatus = batchOut.status;
           syncUi(ctx, state, store);
           safeNotify(
@@ -752,7 +904,7 @@ export function createDeepStackExtension(options = {}) {
     register,
     getBridge,
     store,
-    verifyBuildIdentityAsync: (customRoot) => verifyBuildIdentityAsync(customRoot || fallbackRoot, options),
+    verifyBuildIdentityAsync: (customRoot) => verifyBuildIdentityAsync(customRoot || fallbackRoot, options, envFallback),
   };
 }
 

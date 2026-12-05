@@ -15,9 +15,11 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { computeBuildManifestAsync, verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
 import { createAsyncBridge, inspectRollbackReadinessAsync } from './lib/async-bridge.js';
 
 const MARKER_FILE = '.deepstack-managed.json';
+const MANIFEST_FILE = 'build-manifest.json';
 const EXT_DIR_NAME = 'deepstack-pi';
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -140,7 +142,7 @@ function emitJson(payload, compact) {
   console.log(compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
 }
 
-function evaluateInstallStatus(exists, marker, opts) {
+async function evaluateInstallStatusAsync(exists, marker, opts) {
   if (!exists || !marker) {
     return {
       ok: true,
@@ -155,6 +157,7 @@ function evaluateInstallStatus(exists, marker, opts) {
     };
   }
 
+  const targetDir = path.join(opts.agentDir, 'extensions', EXT_DIR_NAME);
   const sourceRoot = marker.deepstackRoot || opts.sourceRoot;
   const sourceEntry = marker.sourceEntry || path.join(sourceRoot, 'extensions', 'deepstack-pi', 'index.js');
   const coreBatch = path.join(sourceRoot, 'scripts', 'governance-batch.mjs');
@@ -178,11 +181,27 @@ function evaluateInstallStatus(exists, marker, opts) {
     driftReasons.push('source-branch-or-commit-drift');
   }
 
+  let manifestVerification = null;
+  if (marker.installMode === 'pinned' && (marker.manifestSha256 || marker.buildManifestPath)) {
+    const manifestPath = marker.buildManifestPath || path.join(targetDir, MANIFEST_FILE);
+    const expectedManifest = readJsonOrNull(manifestPath);
+    if (!expectedManifest) {
+      driftReasons.push('build-manifest-missing');
+    } else {
+      manifestVerification = await verifyBuildManifestAsync(sourceRoot, expectedManifest, {
+        expectedManifestSha256: marker.manifestSha256 || undefined,
+      });
+      if (!manifestVerification.ok) {
+        driftReasons.push(`manifest-drift:${manifestVerification.reason}`);
+      }
+    }
+  }
+
   return {
     ok: true,
     action: 'status',
     agentDir: opts.agentDir,
-    targetDir: path.join(opts.agentDir, 'extensions', EXT_DIR_NAME),
+    targetDir,
     installed: true,
     managed: true,
     installMode: marker.installMode || 'dev-link',
@@ -191,6 +210,8 @@ function evaluateInstallStatus(exists, marker, opts) {
     currentExtVersion: extVersion,
     currentCoreVersion: coreVersion,
     deepstackRoot: sourceRoot,
+    manifestSha256: marker.manifestSha256 || null,
+    artifactCount: marker.artifactCount ?? manifestVerification?.fileCount ?? null,
     healthy: driftReasons.length === 0,
     driftDetected: driftReasons.length > 0,
     driftReasons,
@@ -205,7 +226,7 @@ async function run() {
   const marker = exists && targetStat.isDirectory() ? readManagedMarker(targetDir) : null;
 
   if (opts.action === 'status') {
-    emitJson(evaluateInstallStatus(exists, marker, opts), opts.compact);
+    emitJson(await evaluateInstallStatusAsync(exists, marker, opts), opts.compact);
     return;
   }
 
@@ -244,16 +265,22 @@ async function run() {
     }
 
     const entrySha256 = sha256FileOrNull(sourceEntry);
+    const fullManifest = opts.mode === 'pinned' ? await computeBuildManifestAsync(sourceRoot) : null;
+    const manifestOutPath = path.join(targetDir, MANIFEST_FILE);
     const runtimeConfig = {
       deepstackRoot: sourceRoot,
       installMode: opts.mode,
       expectedVersion: extVersion,
       ...(opts.mode === 'pinned' && entrySha256 ? { expectedEntrySha256: entrySha256 } : {}),
+      ...(fullManifest ? { expectedManifestSha256: fullManifest.manifestSha256, expectedManifestPath: manifestOutPath } : {}),
     };
 
     if (!opts.dryRun) {
       if (exists) fs.rmSync(targetDir, { recursive: true, force: true });
       fs.mkdirSync(targetDir, { recursive: true });
+      if (fullManifest) {
+        fs.writeFileSync(manifestOutPath, `${JSON.stringify(fullManifest, null, 2)}\n`, 'utf8');
+      }
       fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion), 'utf8');
       fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry, runtimeConfig), 'utf8');
       fs.writeFileSync(
@@ -266,6 +293,7 @@ async function run() {
           deepstackRoot: sourceRoot,
           sourceEntry,
           entrySha256,
+          ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount, buildManifestPath: manifestOutPath } : {}),
           gitHead: gitInfo.head,
           gitBranch: gitInfo.branch,
           installedAt: new Date().toISOString(),
@@ -284,6 +312,7 @@ async function run() {
       version: extVersion,
       coreVersion,
       deepstackRoot: sourceRoot,
+      ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount } : {}),
     }, opts.compact);
     return;
   }

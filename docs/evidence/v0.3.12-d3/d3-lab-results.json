@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "phase": "D3-real-managed-isolation-lab",
+  "date": "2026-12-05",
+  "deepstackBaseline": "4f03406f39e845960ba4c808f2878bd8f356484a",
+  "externalControlRefSha": "07a15007146b1921f37803bbf42be86eef77223e",
+  "officialRelease": "v0.3.11",
+  "managedEnabledForProduction": false,
+  "hostsVerified": {
+    "piCli": "1.8.0",
+    "piWebLab": "0.20.0",
+    "piWebBundledPi": "1.7.0",
+    "piWebCompatibilitySmoke": "0.15.0"
+  },
+  "pinnedBuild": {
+    "manifestSha256": "8a59a3e047898a5ebb1028a5c1596e483947c50162bf0f8b3415ef045419f420",
+    "artifactCount": 77,
+    "immutableEnforced": true
+  },
+  "osIsolation": {
+    "kernel": "6.8.0-151-generic",
+    "landlockAbi": 4,
+    "executorOutsideWritesBlocked": {
+      "homeOutsideAllowlist": "EACCES",
+      "pinnedBuildDir": "EACCES",
+      "trustDir": "EACCES",
+      "originBareRepo": "EACCES",
+      "siblingCloneDir": "EACCES"
+    },
+    "readOnlyReviewerWriteBlocked": "EACCES",
+    "piWebPtyTerminalUnderLandlock": {
+      "httpStatus": 500,
+      "reason": "forkpty(3) failed."
+    },
+    "brokenExtensionExternalGate": "REFUSED_FAIL_CLOSED",
+    "subagentNoExtensionsOsDefenseIntact": true
+  },
+  "adversarialTests": {
+    "T-D3-1": "PASS",
+    "T-D3-2": "PASS",
+    "T-D3-3": "PASS",
+    "T-D3-4": "PASS",
+    "T-D3-5": "PASS",
+    "T-D3-6": "PASS",
+    "T-D3-7": "PASS",
+    "T-D3-8": "PASS",
+    "T-D3-9": "PASS",
+    "T-D3-10": "PASS",
+    "T-D3-11": "PASS",
+    "T-D3-12": "PASS",
+    "T-D3-13": "PASS",
+    "T-D3-14": "PASS"
+  },
+  "parallelism": {
+    "readOnlyConcurrentWorkers": 2,
+    "readOnlyWriteBlocked": "EACCES",
+    "independentCloneConcurrentWriters": 2,
+    "sharedCommonDirWorktreeBlocked": "other-or-stale-writer-lease",
+    "controlOnlyOriginIntegration": "ACCEPTED"
+  },
+  "performanceComparison": {
+    "nodeVersion": "v24.22.3",
+    "runsPerPath": 3,
+    "harnessMode": "deterministic-0-llm-functional-equivalence",
+    "traditionalFullGovernance": {
+      "startupMs": 0,
+      "authVerifyMs": 0,
+      "toolGuardMs": 0,
+      "gitAndWorkMs": 3.52,
+      "governanceChainMs": 964.56,
+      "evidenceConsumerMs": 6.5,
+      "totalWallMs": 984.56,
+      "spawns": 8,
+      "gits": 6,
+      "passCount": 3,
+      "externalManagedAcceptedCount": 0,
+      "llmCalls": 0,
+      "tokens": 0,
+      "humanIntervention": 0
+    },
+    "nativeObserve": {
+      "startupMs": 27.57,
+      "authVerifyMs": 0,
+      "toolGuardMs": 50.36,
+      "gitAndWorkMs": 3.32,
+      "governanceChainMs": 674.35,
+      "evidenceConsumerMs": 6.88,
+      "totalWallMs": 765.53,
+      "spawns": 4,
+      "gits": 6,
+      "passCount": 3,
+      "externalManagedAcceptedCount": 0,
+      "llmCalls": 0,
+      "tokens": 0,
+      "humanIntervention": 0
+    },
+    "nativeManagedExperimental": {
+      "startupMs": 61.18,
+      "authVerifyMs": 18.79,
+      "toolGuardMs": 97.76,
+      "gitAndWorkMs": 3.23,
+      "governanceChainMs": 697.49,
+      "evidenceConsumerMs": 7.36,
+      "totalWallMs": 921.43,
+      "spawns": 4,
+      "gits": 6,
+      "passCount": 3,
+      "externalManagedAcceptedCount": 3,
+      "llmCalls": 0,
+      "tokens": 0,
+      "humanIntervention": 0
+    }
+  },
+  "cleanupVerified": true
+}

@@ -57,6 +57,10 @@ export function createSessionStore() {
       gitErrorKind,
       mode: 'observe',
       managedAdmitted: false,
+      managedAuthorityKind: null,
+      managedAuthReason: null,
+      managedGrant: null,
+      managedWatermarks: { lastRevocationEpoch: 0, lastGrantGeneration: 0 },
       identityTrust: 'caller-declared',
       extensionLoaded: true,
       modelLabel: 'unknown',
@@ -148,7 +152,14 @@ export function createSessionStore() {
 
 export function formatStatusLine(state) {
   if (!state) return 'DeepStack[UNBOUND]';
-  const modeTag = state.mode === 'observe-guarded' ? 'OBS+GUARD' : 'OBS';
+  const modeTag = state.managedAdmitted
+    ? 'MANAGED'
+    : state.mode === 'observe-guarded'
+      ? 'OBS+GUARD'
+      : 'OBS';
+  const managedTag = state.managedAdmitted
+    ? `Managed:YES(${state.managedAuthorityKind || 'authorized'})`
+    : 'Managed:NO';
   const risk = state.preflight?.riskTier || 'L?';
   const flags = [];
   if (state.gitStatus === 'UNKNOWN') flags.push('GIT:UNKNOWN');
@@ -160,7 +171,7 @@ export function formatStatusLine(state) {
     flags.push(`LEASE:${state.readonlySnapshot.writerStatus}`);
   }
   const suffix = flags.length ? ` | ${flags.join(' | ')}` : '';
-  return `DS[${modeTag}] ${risk} | Managed:NO${suffix}`;
+  return `DS[${modeTag}] ${risk} | ${managedTag}${suffix}`;
 }
 
 export function formatWidgetLines(state) {
@@ -175,8 +186,9 @@ export function formatWidgetLines(state) {
     : 'pending';
   const guardSummary = `rules=${state.guardConfig.protectedPathsCount} user_bash=${state.guardConfig.userBashPolicy} blk=${state.guardStats.blocked} unk=${state.guardStats.unknownCoverage}`;
   const stateSummary = `phase=${state.lifecycle}${state.lastAborted ? ' (ABORTED)' : ''}${state.degraded ? ` DEGRADED(${state.degradeReason || 'error'})` : ''}`;
+  const managedStr = state.managedAdmitted ? `Managed:YES(${state.managedAuthorityKind || 'authorized'})` : 'Managed:NO';
   return [
-    `DeepStack ${state.mode} (Managed:NO | trust=${state.identityTrust}) | ${repoLabel} | risk=${risk}`,
+    `DeepStack ${state.mode} (${managedStr} | trust=${state.identityTrust}) | ${repoLabel} | risk=${risk}`,
     `${guardSummary} | lease=${state.readonlySnapshot.writerStatus} | ${stateSummary}`,
   ];
 }
