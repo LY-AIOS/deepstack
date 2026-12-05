@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-05",
+  "phase": "D2-R1",
+  "note": "Representative n=5 regression & perf verification of modified D2-R1 scenarios; 0-B default prompt injection preserved; D2 does not run full cross-turn governance chain on every turn.",
+  "repetitions": 5,
+  "scenarios": {
+    "readonlyPreflightLiveRefresh": {
+      "samplesMs": [
+        53.07,
+        50.27,
+        51.9,
+        49.75,
+        49.7
+      ],
+      "medianMs": 50.27,
+      "minMs": 49.7,
+      "maxMs": 53.07
+    },
+    "protectedPathGuardLiveConfig": {
+      "samplesMs": [
+        85.66,
+        81.45,
+        85.68,
+        82.87,
+        83.69
+      ],
+      "medianMs": 83.69,
+      "minMs": 81.45,
+      "maxMs": 85.68
+    },
+    "asyncStrictBatch4Step": {
+      "samplesMs": [
+        148.86,
+        146.55,
+        146.97,
+        145.99,
+        145.98
+      ],
+      "medianMs": 146.55,
+      "minMs": 145.98,
+      "maxMs": 148.86
+    },
+    "asyncStrictBatchMaxLoopDelay": {
+      "samplesMs": [
+        1.65,
+        1.47,
+        1.31,
+        1.49,
+        1.39
+      ],
+      "medianMs": 1.47,
+      "minMs": 1.31,
+      "maxMs": 1.65
+    },
+    "multiSessionRebindAcrossRepos": {
+      "samplesMs": [
+        83.24,
+        81.97,
+        85.13,
+        81.8,
+        85.93
+      ],
+      "medianMs": 83.24,
+      "minMs": 81.8,
+      "maxMs": 85.93
+    },
+    "cancelAndDescendantStdioDrain": {
+      "samplesMs": [
+        334.57,
+        335.15,
+        335.88,
+        334.91,
+        331.84
+      ],
+      "medianMs": 334.91,
+      "minMs": 331.84,
+      "maxMs": 335.88
+    }
+  }
+}

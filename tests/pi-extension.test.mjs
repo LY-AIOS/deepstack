@@ -13,7 +13,9 @@ import { acquireWriter, releaseWriter, inspectWriter } from '../lib/writer-lease
 import { createDeepStackExtension } from '../extensions/deepstack-pi/index.js';
 import {
   buildMinimalChildEnv,
+  classifyGitFailure,
   createAsyncBridge,
+  inspectRollbackReadinessAsync,
   validateBatchPlan,
 } from '../extensions/deepstack-pi/lib/async-bridge.js';
 import {
@@ -137,7 +139,7 @@ test('D2-B automatic preflight: 0 extra LLM calls, 0 writer/envelope writes, Obs
     // Must NOT acquire writer lease or create .deepstack / task envelopes on read-only tasks.
     const lease = inspectWriter(dir);
     assert.equal(lease.status, 'UNLOCKED');
-    assert.equal(fs.existsSync(path.join(dir, '.git', 'deepstack', 'tasks')), false);
+    assert.equal(fs.existsSync(path.join(dir, '.git', 'deepstack', 'envelopes')), false);
 
     // Commands live strictly inside the deepstack namespace.
     assert.ok(host.commands.has('deepstack-status'));
@@ -572,7 +574,7 @@ test('agent_end != settled, agent_settled(aborted:true) marks ABORTED and never 
     assert.equal(ext.store.findBySessionId('sess-settle')[0].lifecycle, 'aborted');
     assert.equal(ext.store.findBySessionId('sess-settle')[0].lastAborted, true);
     assert.match(host.statuses.get('deepstack'), /ABORTED/);
-    assert.equal(fs.existsSync(path.join(dir, '.git', 'deepstack', 'tasks')), false);
+    assert.equal(fs.existsSync(path.join(dir, '.git', 'deepstack', 'envelopes')), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -606,22 +608,58 @@ test('install.mjs supports dry-run, install, status, and R12-05 rollback-safe un
     const mod = await import(`${pathToFileURL(path.join(targetDir, 'index.js')).href}?t=${Date.now()}`);
     assert.equal(typeof mod.default, 'function');
 
-    // Hold a writer lease on repo; uninstall MUST report LOCKED and keep locks untouched!
+    // Hold a writer lease on repo:
+    // 1) Normal safe rollback (--uninstall --repo without --force-remove) MUST refuse & keep dir + lock untouched!
     lease = acquireWriter(repo, 'active-worker');
     assert.equal(lease.status, 'PASS');
 
-    const uninst = spawnSync(
+    const safeRefuse = spawnSync(
       process.execPath,
       [installerPath, '--agent-dir', agentDir, '--uninstall', '--repo', repo, '--compact'],
       { cwd: root, encoding: 'utf8', shell: false },
     );
-    assert.equal(uninst.status, 0, uninst.stderr);
-    const uninstJson = JSON.parse(uninst.stdout);
-    assert.equal(uninstJson.removed, true);
-    assert.equal(uninstJson.locksUntouched, true);
-    assert.equal(uninstJson.writerLeaseStatus.status, 'LOCKED');
-    assert.match(uninstJson.warning, /NOT deleted/);
+    assert.equal(safeRefuse.status, 1);
+    const safeRefuseJson = JSON.parse(safeRefuse.stdout);
+    assert.equal(safeRefuseJson.removed, false);
+    assert.equal(safeRefuseJson.safeToUninstall, false);
+    assert.equal(safeRefuseJson.locksUntouched, true);
+    assert.ok(safeRefuseJson.blockers.includes('writer-locked'));
+    assert.equal(fs.existsSync(targetDir), true);
+
+    // 2) Forced package removal (--force-remove) removes ONLY extension package and preserves lock!
+    const forceUninst = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--uninstall', '--force-remove', '--repo', repo, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(forceUninst.status, 0, forceUninst.stderr);
+    const forceJson = JSON.parse(forceUninst.stdout);
+    assert.equal(forceJson.removed, true);
+    assert.equal(forceJson.uninstallMode, 'force-remove');
+    assert.equal(forceJson.safeToUninstall, false);
+    assert.equal(forceJson.locksUntouched, true);
+    assert.match(forceJson.warning, /NOT deleted/);
     assert.equal(inspectWriter(repo).status, 'LOCKED');
+
+    // 3) Reinstall, release lease, then safe rollback succeeds cleanly!
+    releaseWriter(repo, lease.token);
+    lease = null;
+    assert.equal(
+      spawnSync(process.execPath, [installerPath, '--agent-dir', agentDir, '--install', '--compact'], {
+        cwd: root, encoding: 'utf8', shell: false,
+      }).status,
+      0,
+    );
+    const safeClean = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--uninstall', '--repo', repo, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(safeClean.status, 0, safeClean.stderr);
+    const safeCleanJson = JSON.parse(safeClean.stdout);
+    assert.equal(safeCleanJson.removed, true);
+    assert.equal(safeCleanJson.uninstallMode, 'safe-rollback');
+    assert.equal(safeCleanJson.safeToUninstall, true);
 
     // Refuse to uninstall/overwrite unmanaged foreign extension dir
     const foreignDir = path.join(agentDir, 'extensions', 'deepstack-pi');
@@ -635,6 +673,451 @@ test('install.mjs supports dry-run, install, status, and R12-05 rollback-safe un
     assert.equal(refuse.status, 1);
   } finally {
     if (lease?.status === 'PASS') releaseWriter(repo, lease.token);
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('R12-07 rollback readiness & uninstall fail-closed across activeOps, EMPTY, CORRUPT, UNKNOWN, pending locks/tasks, active sessions & undrained subprocesses', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r12-07-'));
+  const agentDir = path.join(base, 'agent');
+  const repo = path.join(base, 'repo');
+  try {
+    const head = initGitRepo(repo, { 'README.md': 'v1\n' });
+    const bridge = createAsyncBridge({ deepstackRoot: root });
+    const dsDir = path.join(repo, '.git', 'deepstack');
+
+    // 1. UNLOCKED + activeOps > 0
+    fs.mkdirSync(path.join(dsDir, 'writer.active'), { recursive: true });
+    fs.writeFileSync(path.join(dsDir, 'writer.active', '999999.a.op'), '{}');
+    const rActive = await inspectRollbackReadinessAsync({ repo, bridge, executionStopped: true });
+    assert.equal(rActive.safeToUninstall, false);
+    assert.ok(rActive.blockers.includes('writer-active-ops'));
+    fs.rmSync(path.join(dsDir, 'writer.active'), { recursive: true, force: true });
+
+    // 2. EMPTY writer.lock
+    fs.mkdirSync(path.join(dsDir, 'writer.lock'), { recursive: true });
+    const rEmpty = await inspectRollbackReadinessAsync({ repo, bridge, executionStopped: true });
+    assert.equal(rEmpty.safeToUninstall, false);
+    assert.ok(rEmpty.blockers.includes('writer-lease-empty'));
+
+    // 3. CORRUPT writer.lock
+    fs.writeFileSync(path.join(dsDir, 'writer.lock', 'corrupt.json'), 'bad-json');
+    const rCorrupt = await inspectRollbackReadinessAsync({ repo, bridge, executionStopped: true });
+    assert.equal(rCorrupt.safeToUninstall, false);
+    assert.ok(rCorrupt.blockers.includes('writer-lease-corrupt'));
+
+    // Assert install.mjs refuses normal --uninstall on CORRUPT and preserves lock file!
+    spawnSync(process.execPath, [installerPath, '--agent-dir', agentDir, '--install', '--compact'], { cwd: root, shell: false });
+    const uCorrupt = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--uninstall', '--repo', repo, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(uCorrupt.status, 1);
+    assert.equal(JSON.parse(uCorrupt.stdout).removed, false);
+    assert.equal(fs.existsSync(path.join(dsDir, 'writer.lock', 'corrupt.json')), true);
+
+    // Manual --force-remove removes ONLY extension package while keeping CORRUPT lock untouched
+    const uForce = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--uninstall', '--force-remove', '--repo', repo, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(uForce.status, 0);
+    assert.equal(JSON.parse(uForce.stdout).removed, true);
+    assert.equal(fs.existsSync(path.join(dsDir, 'writer.lock', 'corrupt.json')), true);
+    fs.rmSync(path.join(dsDir, 'writer.lock'), { recursive: true, force: true });
+
+    // 4. UNKNOWN / non-git query failure
+    const rUnknown = await inspectRollbackReadinessAsync({ repo: path.join(base, 'missing-repo'), bridge, executionStopped: true });
+    assert.equal(rUnknown.safeToUninstall, false);
+    assert.ok(rUnknown.blockers.includes('writer-status-unverified'));
+
+    // 5. Pending .tx.lock & unfinished envelope task
+    const batch = await bridge.runGovernanceBatch(repo, {
+      taskId: 'pending-task',
+      steps: [{
+        op: 'envelope-create',
+        flags: {
+          'authority-kind': 'external', 'authority-ref': 'E1', 'authority-revision': '1',
+          'expected-revision': head, 'baseline-head': head, 'authorization-ref': 'A1', 'dispatched-by': 'coord',
+        },
+      }],
+    });
+    assert.equal(batch.ok, true);
+    const taskLock = path.join(dsDir, 'envelopes', 'pending-task', '.tx.lock');
+    fs.mkdirSync(taskLock, { recursive: true });
+    const rPending = await inspectRollbackReadinessAsync({ repo, bridge, executionStopped: true });
+    assert.equal(rPending.safeToUninstall, false);
+    assert.ok(rPending.blockers.includes('pending-task-locks'));
+    assert.ok(rPending.blockers.includes('pending-tasks'));
+    fs.rmSync(taskLock, { recursive: true, force: true });
+    fs.rmSync(path.join(dsDir, 'envelopes'), { recursive: true, force: true });
+
+    // 6. Other active sessions + undrained subprocesses + stop not confirmed
+    const rSessions = await inspectRollbackReadinessAsync({
+      repo,
+      bridge,
+      drainResult: { drained: false, remaining: 1, unverified: 0 },
+      otherActiveSessions: ['sess-other'],
+      unverifiedDrainCount: 1,
+      executionStopped: false,
+    });
+    assert.equal(rSessions.safeToUninstall, false);
+    assert.ok(rSessions.blockers.includes('execution-not-stopped'));
+    assert.ok(rSessions.blockers.includes('undrained-subprocesses'));
+    assert.ok(rSessions.blockers.includes('prior-unverified-drain'));
+    assert.ok(rSessions.blockers.includes('other-sessions-active'));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('R12-08 & R12-10 committed config deletion/tamper & git error classification fail closed', async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r12-08-10-'));
+  const repoWithCfg = path.join(base, 'with-cfg');
+  const repoNoCfg = path.join(base, 'no-cfg');
+  const targetRepo = path.join(base, 'target-repo');
+  const nonGitDir = path.join(base, 'non-git');
+  try {
+    initGitRepo(repoWithCfg, {
+      'deepstack.config.json': JSON.stringify({ hooks: { protectedPaths: ['evals/'] } }),
+      'evals/cases.json': 'locked\n',
+    });
+    initGitRepo(repoNoCfg, { 'README.md': 'plain\n' });
+    initGitRepo(targetRepo, {
+      'deepstack.config.json': JSON.stringify({ hooks: { protectedPaths: ['secrets/'] } }),
+      'secrets/key.txt': 'k\n',
+    });
+    fs.mkdirSync(nonGitDir, { recursive: true });
+    fs.writeFileSync(path.join(nonGitDir, 'notes.txt'), 'ok\n');
+
+    const bridge = createAsyncBridge({ deepstackRoot: root });
+
+    // 1. Committed config deleted from worktree -> MUST fail closed (not treat as no-config!)
+    fs.unlinkSync(path.join(repoWithCfg, 'deepstack.config.json'));
+    const vDel = await evaluateToolCallGuardAsync({
+      toolName: 'write', input: { path: 'evals/cases.json' },
+      cwd: repoWithCfg, repoRoot: repoWithCfg, isGitRepo: true, gitStatus: 'GIT_REPO',
+      runGitAsync: bridge.runGitAsync,
+    });
+    assert.equal(vDel.block, true);
+    assert.equal(vDel.code, 'invalid-hook-config');
+    assert.equal(vDel.configCode, 'committed-config-missing');
+    assert.equal(vDel.configState, 'committed-missing-in-worktree');
+
+    // 2. Config replaced by directory -> blocked
+    fs.mkdirSync(path.join(repoWithCfg, 'deepstack.config.json'));
+    const vDir = await evaluateToolCallGuardAsync({
+      toolName: 'write', input: { path: 'evals/cases.json' },
+      cwd: repoWithCfg, repoRoot: repoWithCfg, isGitRepo: true, gitStatus: 'GIT_REPO',
+      runGitAsync: bridge.runGitAsync,
+    });
+    assert.equal(vDir.block, true);
+    assert.equal(vDir.configCode, 'config-not-regular-file');
+    fs.rmSync(path.join(repoWithCfg, 'deepstack.config.json'), { recursive: true, force: true });
+
+    // 3. Config replaced by symlink -> blocked
+    try {
+      fs.symlinkSync(path.join(repoNoCfg, 'README.md'), path.join(repoWithCfg, 'deepstack.config.json'));
+      const vSym = await evaluateToolCallGuardAsync({
+        toolName: 'write', input: { path: 'evals/cases.json' },
+        cwd: repoWithCfg, repoRoot: repoWithCfg, isGitRepo: true, gitStatus: 'GIT_REPO',
+        runGitAsync: bridge.runGitAsync,
+      });
+      assert.equal(vSym.block, true);
+      assert.equal(vSym.configCode, 'config-path-is-symlink');
+    } catch (err) {
+      if (process.platform === 'win32' && ['EPERM', 'EACCES', 'ENOSYS'].includes(err.code)) {
+        t.skip('Windows environment lacks symlink creation privilege');
+        return;
+      }
+      throw err;
+    }
+
+    // 4. Genuine repo without deepstack.config.json in HEAD or worktree -> configState: 'none', allowed
+    const cfgNone = await loadProtectedPathsConfigAsync({
+      repoRoot: repoNoCfg, isGitRepo: true, gitStatus: 'GIT_REPO', runGitAsync: bridge.runGitAsync,
+    });
+    assert.equal(cfgNone.configError, null);
+    assert.equal(cfgNone.configState, 'none');
+
+    // 5. R12-10 Git error classification: missing git binary -> UNKNOWN (not NOT_GIT), cross-repo write FAILS CLOSED
+    const badGit = createAsyncBridge({ deepstackRoot: root, gitExecutable: path.join(base, 'no-such-git') });
+    const ctxMissingGit = await badGit.resolveGitContextAsync(repoNoCfg);
+    assert.equal(ctxMissingGit.gitStatus, 'UNKNOWN');
+    assert.equal(ctxMissingGit.gitErrorKind, 'git-not-found');
+
+    const vCrossUnknown = await evaluateToolCallGuardAsync({
+      toolName: 'write', input: { path: path.join(targetRepo, 'secrets/key.txt') },
+      cwd: nonGitDir, repoRoot: null, isGitRepo: false, gitStatus: 'NOT_GIT',
+      runGitAsync: badGit.runGitAsync,
+    });
+    assert.equal(vCrossUnknown.block, true);
+    assert.equal(vCrossUnknown.code, 'target-repo-git-unknown');
+
+    // Genuine non-git directory IS NOT_GIT
+    const ctxNonGit = await bridge.resolveGitContextAsync(nonGitDir);
+    assert.equal(ctxNonGit.gitStatus, 'NOT_GIT');
+    assert.equal(ctxNonGit.isGitRepo, false);
+
+    // Corrupted .git file (invalid repo) -> UNKNOWN git-invalid-repo
+    const corruptRepo = path.join(base, 'corrupt-git');
+    fs.mkdirSync(corruptRepo, { recursive: true });
+    fs.writeFileSync(path.join(corruptRepo, '.git'), 'gitdir: /nonexistent/nowhere\n');
+    const ctxCorrupt = await bridge.resolveGitContextAsync(corruptRepo);
+    assert.equal(ctxCorrupt.gitStatus, 'UNKNOWN');
+
+    // Failure classifier covers permission denied & timeout
+    assert.equal(classifyGitFailure({ exitCode: 128, stderr: 'fatal: detected dubious ownership in repository' }), 'git-permission-denied');
+    assert.equal(classifyGitFailure({ reason: 'timeout', timedOut: true }), 'git-timeout');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('R12-09 build identity, pinned vs dev-link install modes, drift detection & version mismatch fail-closed', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r12-09-'));
+  const mutableTree = path.join(base, 'mutable-tree');
+  const immutableBuild = path.join(base, 'immutable-build');
+  const agentDev = path.join(base, 'agent-dev');
+  const agentPinned = path.join(base, 'agent-pinned');
+  try {
+    // Prepare copied source root without git history first for immutable build, then git-backed mutable tree
+    for (const dst of [mutableTree, immutableBuild]) {
+      fs.mkdirSync(path.join(dst, 'extensions', 'deepstack-pi', 'lib'), { recursive: true });
+      fs.mkdirSync(path.join(dst, 'scripts'), { recursive: true });
+      fs.mkdirSync(path.join(dst, 'lib'), { recursive: true });
+      fs.copyFileSync(path.join(root, 'package.json'), path.join(dst, 'package.json'));
+      fs.cpSync(path.join(root, 'extensions', 'deepstack-pi'), path.join(dst, 'extensions', 'deepstack-pi'), { recursive: true });
+      fs.cpSync(path.join(root, 'lib'), path.join(dst, 'lib'), { recursive: true });
+      fs.copyFileSync(path.join(root, 'scripts', 'governance-batch.mjs'), path.join(dst, 'scripts', 'governance-batch.mjs'));
+      fs.copyFileSync(path.join(root, 'scripts', 'writer-lease.mjs'), path.join(dst, 'scripts', 'writer-lease.mjs'));
+    }
+    initGitRepo(mutableTree, { 'marker.txt': 'v1\n' });
+
+    // Pinned mode MUST refuse mutable git branch working tree
+    const pinnedDirty = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentPinned, '--install', '--mode', 'pinned', '--source-root', mutableTree, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(pinnedDirty.status, 1);
+    assert.match(pinnedDirty.stderr, /requires an immutable directory or clean detached/);
+
+    // Pinned mode accepts immutable non-git directory (or detached commit)
+    const pinnedOk = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentPinned, '--install', '--mode', 'pinned', '--source-root', immutableBuild, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(pinnedOk.status, 0, pinnedOk.stderr);
+
+    // Dev-link install succeeds on mutable tree; switching branch/commit causes drift in --status!
+    const devOk = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDev, '--install', '--mode', 'dev-link', '--source-root', mutableTree, '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    );
+    assert.equal(devOk.status, 0, devOk.stderr);
+
+    fs.writeFileSync(path.join(mutableTree, 'marker.txt'), 'v2\n');
+    spawnGit(['add', 'marker.txt'], { cwd: mutableTree });
+    spawnGit(['-c', 'user.email=t@d', '-c', 'user.name=t', 'commit', '-m', 'advance'], { cwd: mutableTree });
+    const stCommitDrift = JSON.parse(spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDev, '--status', '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    ).stdout);
+    assert.equal(stCommitDrift.healthy, false);
+    assert.ok(stCommitDrift.driftReasons.includes('source-branch-or-commit-drift'));
+
+    // Version drift between core package.json and extension package.json fails runtime & status!
+    const corePkg = JSON.parse(fs.readFileSync(path.join(mutableTree, 'package.json'), 'utf8'));
+    corePkg.version = '0.3.99';
+    fs.writeFileSync(path.join(mutableTree, 'package.json'), JSON.stringify(corePkg, null, 2));
+    const stVerDrift = JSON.parse(spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDev, '--status', '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    ).stdout);
+    assert.ok(stVerDrift.driftReasons.includes('extension-core-version-mismatch'));
+
+    // Runtime createDeepStackExtension pointing at mismatched core root blocks write & batch!
+    const host = createMockPiHost({ sessionId: 'sess-drift', cwd: mutableTree });
+    const ext = createDeepStackExtension({ deepstackRoot: mutableTree, env: {} });
+    ext.register(host.pi);
+    await host.emit('session_start', { reason: 'startup' });
+    assert.match(host.statuses.get('deepstack'), /DRIFT/);
+    const [blkWrite] = await host.emit('tool_call', { toolName: 'write', input: { path: 'marker.txt', content: 'x' } });
+    assert.equal(blkWrite?.block, true);
+    assert.match(blkWrite.reason, /build identity mismatch/);
+
+    // Removing source tree fails status with install-source-missing
+    fs.rmSync(mutableTree, { recursive: true, force: true });
+    const stMissing = JSON.parse(spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDev, '--status', '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false },
+    ).stdout);
+    assert.ok(stMissing.driftReasons.includes('install-source-missing'));
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('R12-11 process-tree kill on descendant stdout hang, session-switch UI fence & reload generation cleanup', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r12-11-'));
+  const fakeRoot = path.join(base, 'fake-ds');
+  const repo = path.join(base, 'repo');
+  try {
+    initGitRepo(repo, { 'a.txt': '1\n' });
+    fs.mkdirSync(path.join(fakeRoot, 'scripts'), { recursive: true });
+    // Child exits 0 immediately while grandchild keeps stdout pipe open for 3s.
+    fs.writeFileSync(
+      path.join(fakeRoot, 'scripts', 'writer-lease.mjs'),
+      "import { spawn } from 'node:child_process'; spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { stdio: 'inherit' }); process.exit(0);\n",
+    );
+
+    const bridge = createAsyncBridge({ deepstackRoot: fakeRoot, defaultTimeoutMs: 5000 });
+    const t0 = Date.now();
+    const res = await bridge.queryWriterStatus(repo, { sessionId: 's-desc' });
+    const elapsedMs = Date.now() - t0;
+    assert.equal(res.ok, false);
+    assert.equal(res.status, 'UNKNOWN');
+    assert.ok(elapsedMs < 1500, `expected descendant kill/settle < 1500ms, got ${elapsedMs}ms`);
+    assert.equal(bridge.activeCount(null, { all: true }), 0);
+
+    // Late UI update after session switch must NOT fire
+    const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+    const handlers = new Map();
+    const cmds = new Map();
+    const statusLog = [];
+    ext.register({ on: (e, f) => handlers.set(e, f), registerCommand: (n, o) => cmds.set(n, o) });
+    let sid = 'sess-old';
+    const ctx = {
+      cwd: repo,
+      sessionManager: { getSessionId: () => sid },
+      ui: {
+        setStatus: (_k, v) => statusLog.push({ sid, v }),
+        setWidget: () => {},
+        notify: () => {},
+      },
+    };
+    await handlers.get('session_start')({ reason: 'startup' }, ctx);
+    const oldEntry = ext.store.get('sess-old');
+    const inFlight = cmds.get('deepstack-status').handler('', ctx);
+    await handlers.get('session_before_switch')({}, ctx);
+    assert.equal(oldEntry.closed, true);
+    assert.equal(oldEntry.abortController.signal.aborted, true);
+    sid = 'sess-new';
+    await inFlight;
+    const afterSwitchUpdates = statusLog.filter((item) => item.sid === 'sess-new' && item.v !== undefined);
+    assert.deepEqual(afterSwitchUpdates, []);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('R12-12 & R12-13 strict batch authorization boundary + live repo/policy rebind across session lifetime', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r12-12-13-'));
+  const repoA = path.join(base, 'repo-a');
+  const repoB = path.join(base, 'repo-b');
+  const dynamicWs = path.join(base, 'dyn-ws');
+  const outsidePlan = path.join(base, 'outside-plan.json');
+  try {
+    initGitRepo(repoA, {
+      'deepstack.config.json': JSON.stringify({ hooks: { protectedPaths: ['evals/'], userBashPolicy: 'observe' } }),
+      'evals/c.json': '1\n',
+    });
+    initGitRepo(repoB, {
+      'deepstack.config.json': JSON.stringify({ hooks: { protectedPaths: ['vault/'], userBashPolicy: 'block' } }),
+      'vault/s.txt': '2\n',
+    });
+
+    // R12-12 schema checks
+    assert.equal(validateBatchPlan({ mayMerge: true, steps: [{ op: 'envelope-verify', flags: {} }] }).ok, false);
+    assert.equal(validateBatchPlan({ steps: [{ op: 'envelope-verify', extra: 1, flags: {} }] }).ok, false);
+    const hugePlan = { steps: Array.from({ length: 10 }, () => ({ op: 'envelope-verify', flags: { 'task-id': 'x'.repeat(8000) } })) };
+    assert.equal(validateBatchPlan(hugePlan).ok, false);
+
+    // R12-12 /deepstack-batch checks under readonlyLock & external plan & authorizationBoundary
+    fs.writeFileSync(outsidePlan, JSON.stringify({ steps: [{ op: 'lease-acquire', flags: { owner: 'x' } }, { op: 'lease-release' }] }));
+    fs.writeFileSync(path.join(repoA, 'mut-plan.json'), JSON.stringify({ steps: [{ op: 'lease-acquire', flags: { owner: 'x' } }, { op: 'lease-release' }] }));
+    fs.writeFileSync(path.join(repoA, 'ro-plan.json'), JSON.stringify({ taskId: 'missing-t', steps: [{ op: 'envelope-show', flags: {} }] }));
+    fs.writeFileSync(path.join(repoA, 'self-rev.json'), JSON.stringify({
+      taskId: 't1',
+      steps: [{
+        op: 'envelope-record-review',
+        flags: { attempt: 1, 'review-ref': 'r:a@' + '0'.repeat(40), independence: 'separate-session', adjudication: 'no-blockers', 'reviewer-session-id': 'sess-ro-batch' },
+      }],
+    }));
+
+    const hostRo = createMockPiHost({ sessionId: 'sess-ro-batch', cwd: repoA });
+    const extRo = createDeepStackExtension({ deepstackRoot: root, env: { DEEPSTACK_READONLY_LOCK: '1' } });
+    extRo.register(hostRo.pi);
+    await hostRo.emit('session_start', { reason: 'startup' });
+    await hostRo.runCommand('deepstack-batch', 'mut-plan.json');
+    assert.match(hostRo.notices.at(-1).message, /BLOCKED mutating batch plan/);
+    await hostRo.runCommand('deepstack-batch', outsidePlan);
+    assert.match(hostRo.notices.at(-1).message, /outside repository/);
+
+    // Explicit non-readonly session rejects self-review and attaches authorizationBoundary to valid batch
+    const hostOk = createMockPiHost({ sessionId: 'sess-ro-batch', cwd: repoA });
+    const extOk = createDeepStackExtension({ deepstackRoot: root, env: {} });
+    extOk.register(hostOk.pi);
+    await hostOk.emit('session_start', { reason: 'startup' });
+    await hostOk.runCommand('deepstack-batch', 'self-rev.json');
+    assert.match(hostOk.notices.at(-1).message, /self-session review is unsupported/);
+    await hostOk.runCommand('deepstack-batch', 'mut-plan.json');
+    const batchOut = JSON.parse(hostOk.notices.at(-1).message.replace('[DeepStack batch] ', ''));
+    assert.equal(batchOut.status, 'PASS');
+    assert.equal(batchOut.authorizationBoundary.identityTrust, 'caller-declared');
+    assert.equal(batchOut.authorizationBoundary.formalWriteAuthorized, false);
+    assert.equal(batchOut.authorizationBoundary.formalIntegrationAuthorized, false);
+
+    // R12-13: dynamic workspace starts non-git, becomes git with committed config, gets userBashPolicy updated,
+    // gets deleted & re-cloned (new gitCommonDir), and switches workspace!
+    fs.mkdirSync(dynamicWs, { recursive: true });
+    fs.writeFileSync(path.join(dynamicWs, 'a.txt'), '0\n');
+    const dynHost = createMockPiHost({ sessionId: 'sess-dyn', cwd: dynamicWs });
+    const extDyn = createDeepStackExtension({ deepstackRoot: root, env: {} });
+    extDyn.register(dynHost.pi);
+    await dynHost.emit('session_start', { reason: 'startup' });
+    assert.equal(extDyn.store.get('sess-dyn').isGitRepo, false);
+
+    // Convert non-git dir to git repo + tamper config -> write MUST fail closed!
+    initGitRepo(dynamicWs, {
+      'deepstack.config.json': JSON.stringify({ hooks: { protectedPaths: ['evals/'], userBashPolicy: 'block' } }),
+      'evals/c.json': '1\n',
+    });
+    const [ubBlock] = await dynHost.emit('user_bash', { command: 'echo x' });
+    assert.equal(ubBlock?.result?.exitCode, 126);
+    fs.writeFileSync(path.join(dynamicWs, 'deepstack.config.json'), JSON.stringify({ hooks: { protectedPaths: [] } }));
+    const [wTamper] = await dynHost.emit('tool_call', { toolName: 'write', input: { path: 'evals/c.json', content: 'pwn' } });
+    assert.equal(wTamper?.block, true);
+
+    // Delete & re-clone dynamicWs (same cwd, new repo config/HEAD), then replace with linked worktree of repoB (new gitCommonDir)
+    const oldCommon = extDyn.store.get('sess-dyn').gitCommonDir;
+    fs.rmSync(dynamicWs, { recursive: true, force: true });
+    fs.cpSync(repoB, dynamicWs, { recursive: true });
+    const [wVault] = await dynHost.emit('tool_call', { toolName: 'write', input: { path: 'vault/s.txt', content: 'pwn' } });
+    assert.equal(wVault?.block, true);
+    const [wNonProt] = await dynHost.emit('tool_call', { toolName: 'write', input: { path: 'evals/c.json', content: 'ok-now' } });
+    assert.equal(wNonProt, undefined);
+
+    fs.rmSync(dynamicWs, { recursive: true, force: true });
+    spawnGit(['worktree', 'add', dynamicWs, '-b', 'wt-dyn'], { cwd: repoB });
+    await dynHost.emit('tool_call', { toolName: 'write', input: { path: 'vault/s.txt', content: 'pwn' } });
+    assert.notEqual(extDyn.store.get('sess-dyn').gitCommonDir, oldCommon);
+    assert.equal(fs.realpathSync.native(extDyn.store.get('sess-dyn').gitCommonDir), fs.realpathSync.native(path.join(repoB, '.git')));
+
+    // Workspace switch on same sessionId -> rebinds to repoA
+    dynHost.switchSession('sess-dyn', repoA);
+    const [wRepoA] = await dynHost.emit('tool_call', { toolName: 'write', input: { path: 'evals/c.json', content: 'pwn' } });
+    assert.equal(wRepoA?.block, true);
+    assert.equal(fs.realpathSync.native(extDyn.store.get('sess-dyn').repoRoot), fs.realpathSync.native(repoA));
+  } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
 });

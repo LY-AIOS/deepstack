@@ -79,6 +79,35 @@ if (fs.existsSync(path.join(root, "package.json"))) {
   }
 }
 
+const piExtPkgPath = "extensions/deepstack-pi/package.json";
+if (fs.existsSync(path.join(root, piExtPkgPath))) {
+  const extPkg = readJsonFile(piExtPkgPath);
+  if (extPkg) {
+    if (extPkg.type !== "module") errors.push(`${piExtPkgPath}: type must be 'module'`);
+    if (canonical?.version && extPkg.version !== canonical.version) {
+      errors.push(`${piExtPkgPath}: version "${extPkg.version}" differs from canonical manifest (${canonical.version})`);
+    }
+    if (!Array.isArray(extPkg.pi?.extensions) || !extPkg.pi.extensions.includes("./index.js")) {
+      errors.push(`${piExtPkgPath}: pi.extensions must include './index.js'`);
+    }
+    for (const depField of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "bundledDependencies", "bundleDependencies"]) {
+      if (extPkg[depField] && Object.keys(extPkg[depField]).length > 0) {
+        errors.push(`${piExtPkgPath}: ${depField} must remain empty (zero external dependencies)`);
+      }
+    }
+  }
+  for (const requiredFile of ["extensions/deepstack-pi/index.js", "extensions/deepstack-pi/install.mjs"]) {
+    if (!fs.existsSync(path.join(root, requiredFile))) errors.push(`${requiredFile}: required extension file is missing`);
+  }
+  const installerAbs = path.join(root, "extensions/deepstack-pi/install.mjs");
+  if (fs.existsSync(installerAbs)) {
+    const installerSrc = fs.readFileSync(installerAbs, "utf8");
+    if (/\bconst\s+PACKAGE_VERSION\s*=/.test(installerSrc)) {
+      errors.push("extensions/deepstack-pi/install.mjs: must read version from package.json rather than hardcoding PACKAGE_VERSION");
+    }
+  }
+}
+
 const skillsRoot = path.join(root, "skills");
 const skillDirs = fs.existsSync(skillsRoot)
   ? fs.readdirSync(skillsRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory())

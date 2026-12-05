@@ -168,16 +168,27 @@ try {
     });
   }
 
-  // 3. Rollback-safe uninstall check
-  const uninstallRes = spawnSync(
+  // 3. Rollback-safe uninstall check:
+  // (a) Must refuse safe rollback while `repro-1` envelope is unfinished (`pending-tasks`)
+  const safeRefuseRes = spawnSync(
     process.execPath,
     [installerPath, '--agent-dir', agentDir, '--uninstall', '--repo', repo, '--compact'],
     { cwd: deepstackRoot, encoding: 'utf8', shell: false },
   );
+  // (b) Clean repo with no pending tasks or locks succeeds cleanly
+  const cleanRepo = path.join(tempRoot, 'clean-repo');
+  initLabRepo(cleanRepo);
+  const uninstallRes = spawnSync(
+    process.execPath,
+    [installerPath, '--agent-dir', agentDir, '--uninstall', '--repo', cleanRepo, '--compact'],
+    { cwd: deepstackRoot, encoding: 'utf8', shell: false },
+  );
   const afterHash = crypto.createHash('sha256').update(fs.readFileSync(protectedFile)).digest('hex');
 
+  const safeRefuse = JSON.parse(safeRefuseRes.stdout);
+  const uninstall = JSON.parse(uninstallRes.stdout);
   console.log(JSON.stringify({
-    ok: guardVerdict.block && batchRes.ok && beforeHash === afterHash && uninstallRes.status === 0,
+    ok: guardVerdict.block && batchRes.ok && beforeHash === afterHash && safeRefuseRes.status === 1 && safeRefuse.removed === false && uninstallRes.status === 0 && uninstall.safeToUninstall === true,
     installOk: installRes.status === 0,
     guardBlocked: guardVerdict.block,
     guardCode: guardVerdict.code,
@@ -185,7 +196,8 @@ try {
     batchStatus: batchRes.status,
     batchWallMs,
     maxEventLoopDelayMs: Number((loop.max / 1e6).toFixed(2)),
-    uninstall: JSON.parse(uninstallRes.stdout),
+    safeRollbackRefusalOnPending: safeRefuse,
+    uninstall,
     livePiSummary,
   }, null, 2));
 } finally {

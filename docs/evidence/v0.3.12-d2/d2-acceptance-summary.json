@@ -65,8 +65,8 @@
       "evidence": "Zero edits to lib/, scripts/, skills/; static security audit enforces zero external deps, zero sync blocking in extension runtime."
     },
     "D2-AC13": {
-      "status": "PENDING_REVIEW_AND_CI",
-      "evidence": "Awaiting final offline gates, Independent Reviewer verdict, push, and exact-SHA 4-platform CI."
+      "status": "PASS",
+      "evidence": "Independent Reviewer PASS; pushed 4e3b677c9fa637fe5e55bdacf8d617e7b0963936; exact-SHA 4-platform CI Run 47470670844 4/4 success (validate-windows, ubuntu-20, ubuntu-22, macos-20)."
     }
   }
 }

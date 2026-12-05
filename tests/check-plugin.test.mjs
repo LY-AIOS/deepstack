@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 // Guards are only real if a plausible drift makes them fail: every case mutates a copy of the tree.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const copyEntries = ['scripts', 'lib', 'evals', 'skills', 'docs', 'templates', 'plugin.json', 'package.json', '.claude-plugin', '.zcode-plugin'];
+const copyEntries = ['scripts', 'lib', 'evals', 'skills', 'docs', 'templates', 'extensions', 'plugin.json', 'package.json', '.claude-plugin', '.zcode-plugin'];
 
 function copyTree(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-check-plugin-'));
@@ -325,4 +325,15 @@ test('the gated mirror refuses fixture-sim current PASS and unknown kinds for pa
   fs.writeFileSync(hostsFile3, `${JSON.stringify(hosts3, null, 2)}\n`);
   const anchored = check(dir3);
   assert.equal(anchored.code, 0, anchored.text);
+});
+
+test('extension package version drift against canonical manifest fails check-plugin (R12-14)', (t) => {
+  const dir = copyTree(t);
+  const extPkgPath = path.join(dir, 'extensions', 'deepstack-pi', 'package.json');
+  const extPkg = JSON.parse(fs.readFileSync(extPkgPath, 'utf8'));
+  extPkg.version = '0.3.99';
+  fs.writeFileSync(extPkgPath, `${JSON.stringify(extPkg, null, 2)}\n`);
+  const mismatch = check(dir);
+  assert.equal(mismatch.code, 1);
+  assert.match(mismatch.text, /extensions\/deepstack-pi\/package\.json: version "0\.3\.99" differs from canonical manifest/);
 });

@@ -2,146 +2,238 @@
 /**
  * Explicit opt-in installer / uninstaller for DeepStack's native Pi Extension.
  *
- * Guarantees:
+ * Guarantees (R12-05, R12-07, R12-09):
  * - Never auto-invoked; never guesses or mutates ~/.pi unless --agent-dir is explicitly supplied.
- * - Generates a clean ESM loader package (`package.json` + `index.js`) rather than bare `.mjs`
- *   so Pi CLI 1.8.0 and Pi-Web 0.15/0.20 directory discovery reliably load it.
- * - Rollback-safe (R12-05): on --uninstall, optionally checks writer-lease status in `--repo`,
- *   NEVER deletes `.tx.lock` or `writer.active/*.op`, and removes only files bearing the DeepStack
- *   managed marker unless `--force` is passed.
+ * - Reads version dynamically from package.json (no hardcoded duplicate version string).
+ * - Supports `--mode dev-link` (mutable local dev tree) and `--mode pinned` (immutable dir or clean detached commit).
+ * - Safe rollback (`--uninstall` without `--force-remove`) requires `--repo` and verified safe readiness
+ *   (UNLOCKED + 0 activeOps + 0 pending task locks/envelopes); `--force-remove` removes only the
+ *   extension package and NEVER deletes `.tx.lock`, `writer.lock`, or `writer.active/*.op`.
  */
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createAsyncBridge } from './lib/async-bridge.js';
+import { createAsyncBridge, inspectRollbackReadinessAsync } from './lib/async-bridge.js';
 
-const PACKAGE_VERSION = '0.3.11';
 const MARKER_FILE = '.deepstack-managed.json';
 const EXT_DIR_NAME = 'deepstack-pi';
-
-const deepstackRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const sourceEntry = path.join(deepstackRoot, 'extensions', 'deepstack-pi', 'index.js');
+const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function usage() {
   console.error(
-    'Usage: node extensions/deepstack-pi/install.mjs --agent-dir <dir> <--install|--uninstall|--status> [--repo <git-repo>] [--dry-run] [--force] [--compact]',
+    'Usage: node extensions/deepstack-pi/install.mjs --agent-dir <dir> <--install|--uninstall|--status> [--mode dev-link|pinned] [--source-root <dir>] [--repo <git-repo>] [--dry-run] [--force] [--force-remove] [--compact]',
   );
   process.exit(2);
 }
 
 function parseArgs(argv) {
-  let agentDir = null;
-  let repo = null;
-  let action = null;
-  let dryRun = false;
-  let force = false;
-  let compact = false;
+  const opts = {
+    agentDir: null,
+    repo: null,
+    sourceRoot: defaultRoot,
+    action: null,
+    mode: 'dev-link',
+    dryRun: false,
+    force: false,
+    forceRemove: false,
+    compact: false,
+  };
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--agent-dir') {
-      agentDir = argv[i + 1];
-      if (!agentDir || agentDir.startsWith('-')) usage();
-      i += 1;
-    } else if (arg === '--repo') {
-      repo = argv[i + 1];
-      if (!repo || repo.startsWith('-')) usage();
-      i += 1;
+    if (arg === '--agent-dir' || arg === '--repo' || arg === '--source-root' || arg === '--mode') {
+      const next = argv[++i];
+      if (!next || next.startsWith('-')) usage();
+      if (arg === '--agent-dir') opts.agentDir = path.resolve(next);
+      else if (arg === '--repo') opts.repo = path.resolve(next);
+      else if (arg === '--source-root') opts.sourceRoot = path.resolve(next);
+      else if (next === 'dev-link' || next === 'pinned') opts.mode = next;
+      else usage();
     } else if (arg === '--install' || arg === '--uninstall' || arg === '--status') {
-      if (action) usage();
-      action = arg.slice(2);
-    } else if (arg === '--dry-run') {
-      dryRun = true;
-    } else if (arg === '--force') {
-      force = true;
-    } else if (arg === '--compact') {
-      compact = true;
-    } else {
-      usage();
-    }
+      if (opts.action) usage();
+      opts.action = arg.slice(2);
+    } else if (arg === '--dry-run') opts.dryRun = true;
+    else if (arg === '--force') opts.force = true;
+    else if (arg === '--force-remove') opts.forceRemove = true;
+    else if (arg === '--compact') opts.compact = true;
+    else usage();
   }
 
-  if (!agentDir || !action) usage();
+  if (!opts.agentDir || !opts.action) usage();
+  return opts;
+}
+
+function readJsonOrNull(filePath) {
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function sha256FileOrNull(filePath) {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+function inspectSourceGit(sourceRoot) {
+  const g = (args) => spawnSync('git', ['-C', sourceRoot, ...args], { encoding: 'utf8', shell: false });
+  const top = g(['rev-parse', '--is-inside-work-tree']);
+  if (top.status !== 0 || top.stdout.trim() !== 'true') {
+    return { isGitRepo: false, head: null, branch: null, dirty: false };
+  }
+  const head = g(['rev-parse', 'HEAD']).stdout.trim() || null;
+  const sym = g(['symbolic-ref', '-q', '--short', 'HEAD']);
+  const branch = sym.status === 0 ? sym.stdout.trim() : null;
+  const porcelain = g(['status', '--porcelain']).stdout.trim();
+  return { isGitRepo: true, head, branch, dirty: porcelain.length > 0 };
+}
+
+function readSourceVersions(sourceRoot) {
+  const extPkg = readJsonOrNull(path.join(sourceRoot, 'extensions', 'deepstack-pi', 'package.json'));
+  const corePkg = readJsonOrNull(path.join(sourceRoot, 'package.json'));
   return {
-    agentDir: path.resolve(agentDir),
-    repo: repo ? path.resolve(repo) : null,
-    action,
-    dryRun,
-    force,
-    compact,
+    extVersion: typeof extPkg?.version === 'string' ? extPkg.version : null,
+    coreVersion: typeof corePkg?.version === 'string' ? corePkg.version : null,
   };
 }
 
-function loaderPackageJson() {
+function loaderPackageJson(version) {
   return `${JSON.stringify({
     name: '@deepstack/pi-extension-loader',
-    version: PACKAGE_VERSION,
+    version,
     private: true,
     type: 'module',
     main: './index.js',
-    pi: {
-      extensions: ['./index.js'],
-    },
+    pi: { extensions: ['./index.js'] },
   }, null, 2)}\n`;
 }
 
-function loaderEntrySource(targetEntryAbs) {
+function loaderEntrySource(targetEntryAbs, runtimeConfig) {
   const entryUrl = pathToFileURL(targetEntryAbs).href;
   return [
     '// Managed by DeepStack opt-in installer; do not edit manually.',
-    `import deepstackPiExtension from ${JSON.stringify(entryUrl)};`,
-    'export default deepstackPiExtension;',
+    `import { createDeepStackExtension } from ${JSON.stringify(entryUrl)};`,
+    `const config = ${JSON.stringify(runtimeConfig)};`,
+    'export default function deepstackPiExtensionLoader(pi) {',
+    '  createDeepStackExtension(config).register(pi);',
+    '}',
     '',
   ].join('\n');
 }
 
 function readManagedMarker(targetDir) {
-  const markerPath = path.join(targetDir, MARKER_FILE);
-  if (!fs.existsSync(markerPath)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
-    return parsed?.managedBy === 'deepstack-pi-installer' ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = readJsonOrNull(path.join(targetDir, MARKER_FILE));
+  return parsed?.managedBy === 'deepstack-pi-installer' ? parsed : null;
 }
 
 function safeLstat(targetPath) {
-  try {
-    return fs.lstatSync(targetPath);
-  } catch {
-    return null;
+  try { return fs.lstatSync(targetPath); } catch { return null; }
+}
+
+function emitJson(payload, compact) {
+  console.log(compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
+}
+
+function evaluateInstallStatus(exists, marker, opts) {
+  if (!exists || !marker) {
+    return {
+      ok: true,
+      action: 'status',
+      agentDir: opts.agentDir,
+      targetDir: path.join(opts.agentDir, 'extensions', EXT_DIR_NAME),
+      installed: exists,
+      managed: false,
+      healthy: false,
+      driftDetected: false,
+      driftReasons: [],
+    };
   }
+
+  const sourceRoot = marker.deepstackRoot || opts.sourceRoot;
+  const sourceEntry = marker.sourceEntry || path.join(sourceRoot, 'extensions', 'deepstack-pi', 'index.js');
+  const coreBatch = path.join(sourceRoot, 'scripts', 'governance-batch.mjs');
+  const driftReasons = [];
+
+  if (!fs.existsSync(sourceEntry)) driftReasons.push('install-source-missing');
+  if (!fs.existsSync(coreBatch)) driftReasons.push('core-scripts-missing');
+
+  const { extVersion, coreVersion } = readSourceVersions(sourceRoot);
+  if (extVersion && marker.version && extVersion !== marker.version) driftReasons.push('extension-version-drift');
+  if (coreVersion && marker.coreVersion && coreVersion !== marker.coreVersion) driftReasons.push('core-version-drift');
+  if (extVersion && coreVersion && extVersion !== coreVersion) driftReasons.push('extension-core-version-mismatch');
+
+  const currentSha = sha256FileOrNull(sourceEntry);
+  if (marker.entrySha256 && currentSha && currentSha !== marker.entrySha256) {
+    driftReasons.push('entry-content-drift');
+  }
+
+  const gitNow = inspectSourceGit(sourceRoot);
+  if (marker.gitHead && gitNow.isGitRepo && gitNow.head && gitNow.head !== marker.gitHead) {
+    driftReasons.push('source-branch-or-commit-drift');
+  }
+
+  return {
+    ok: true,
+    action: 'status',
+    agentDir: opts.agentDir,
+    targetDir: path.join(opts.agentDir, 'extensions', EXT_DIR_NAME),
+    installed: true,
+    managed: true,
+    installMode: marker.installMode || 'dev-link',
+    version: marker.version || null,
+    coreVersion: marker.coreVersion || null,
+    currentExtVersion: extVersion,
+    currentCoreVersion: coreVersion,
+    deepstackRoot: sourceRoot,
+    healthy: driftReasons.length === 0,
+    driftDetected: driftReasons.length > 0,
+    driftReasons,
+  };
 }
 
 async function run() {
   const opts = parseArgs(process.argv.slice(2));
-  const extensionsDir = path.join(opts.agentDir, 'extensions');
-  const targetDir = path.join(extensionsDir, EXT_DIR_NAME);
+  const targetDir = path.join(opts.agentDir, 'extensions', EXT_DIR_NAME);
   const targetStat = safeLstat(targetDir);
   const exists = Boolean(targetStat);
   const marker = exists && targetStat.isDirectory() ? readManagedMarker(targetDir) : null;
 
   if (opts.action === 'status') {
-    const payload = {
-      ok: true,
-      action: 'status',
-      agentDir: opts.agentDir,
-      targetDir,
-      installed: exists,
-      managed: Boolean(marker),
-      version: marker?.version || null,
-      deepstackRoot: marker?.deepstackRoot || null,
-    };
-    console.log(opts.compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
+    emitJson(evaluateInstallStatus(exists, marker, opts), opts.compact);
     return;
   }
 
   if (opts.action === 'install') {
-    if (!fs.existsSync(sourceEntry)) {
-      console.error(`install: missing extension source ${sourceEntry}`);
+    const sourceRoot = opts.sourceRoot;
+    const sourceEntry = path.join(sourceRoot, 'extensions', 'deepstack-pi', 'index.js');
+    const coreBatch = path.join(sourceRoot, 'scripts', 'governance-batch.mjs');
+    if (!fs.existsSync(sourceEntry) || !fs.existsSync(coreBatch)) {
+      console.error(`install: missing extension/core files under ${sourceRoot}`);
       process.exit(1);
     }
+
+    const { extVersion, coreVersion } = readSourceVersions(sourceRoot);
+    if (!extVersion || !coreVersion || extVersion !== coreVersion) {
+      console.error(`install: extension/core version mismatch (${extVersion} != ${coreVersion})`);
+      process.exit(1);
+    }
+
+    const gitInfo = inspectSourceGit(sourceRoot);
+    if (opts.mode === 'pinned' && gitInfo.isGitRepo) {
+      if (gitInfo.dirty || gitInfo.branch) {
+        console.error(
+          'install: --mode pinned requires an immutable directory or clean detached/tagged commit (not a dirty or mutable branch working tree)',
+        );
+        process.exit(1);
+      }
+    }
+
     if (exists && !marker && !opts.force) {
       console.error(`install: refusing to overwrite unmanaged directory ${targetDir} without --force`);
       process.exit(1);
@@ -151,80 +243,124 @@ async function run() {
       process.exit(1);
     }
 
+    const entrySha256 = sha256FileOrNull(sourceEntry);
+    const runtimeConfig = {
+      deepstackRoot: sourceRoot,
+      installMode: opts.mode,
+      expectedVersion: extVersion,
+      ...(opts.mode === 'pinned' && entrySha256 ? { expectedEntrySha256: entrySha256 } : {}),
+    };
+
     if (!opts.dryRun) {
       if (exists) fs.rmSync(targetDir, { recursive: true, force: true });
       fs.mkdirSync(targetDir, { recursive: true });
-      fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(), 'utf8');
-      fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry), 'utf8');
+      fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion), 'utf8');
+      fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry, runtimeConfig), 'utf8');
       fs.writeFileSync(
         path.join(targetDir, MARKER_FILE),
         `${JSON.stringify({
           managedBy: 'deepstack-pi-installer',
-          version: PACKAGE_VERSION,
-          deepstackRoot,
+          installMode: opts.mode,
+          version: extVersion,
+          coreVersion,
+          deepstackRoot: sourceRoot,
           sourceEntry,
+          entrySha256,
+          gitHead: gitInfo.head,
+          gitBranch: gitInfo.branch,
           installedAt: new Date().toISOString(),
         }, null, 2)}\n`,
         'utf8',
       );
     }
 
-    const payload = {
+    emitJson({
       ok: true,
       action: 'install',
+      installMode: opts.mode,
       dryRun: opts.dryRun,
       agentDir: opts.agentDir,
       targetDir,
-      version: PACKAGE_VERSION,
-    };
-    console.log(opts.compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
+      version: extVersion,
+      coreVersion,
+      deepstackRoot: sourceRoot,
+    }, opts.compact);
     return;
   }
 
-  // action === 'uninstall' (R12-05 rollback-safe: check lease, never delete locks)
-  let writerLeaseStatus = null;
-  if (opts.repo) {
-    const bridge = createAsyncBridge({ deepstackRoot });
-    const statusRes = await bridge.queryWriterStatus(opts.repo);
-    writerLeaseStatus = statusRes.payload || { status: statusRes.status, reason: statusRes.reason };
-  }
+  // action === 'uninstall' (R12-05 / R12-07: safe rollback vs explicit --force-remove; never delete locks)
+  const uninstallMode = opts.forceRemove ? 'force-remove' : 'safe-rollback';
+  const bridgeRoot = fs.existsSync(path.join(marker?.deepstackRoot || '', 'scripts', 'writer-lease.mjs'))
+    ? marker.deepstackRoot
+    : defaultRoot;
 
-  if (!exists) {
-    const payload = {
-      ok: true,
+  if (!opts.forceRemove && !opts.repo) {
+    emitJson({
+      ok: false,
       action: 'uninstall',
+      uninstallMode,
       dryRun: opts.dryRun,
       removed: false,
       targetDir,
-      writerLeaseStatus,
+      safeToUninstall: false,
+      blockers: ['repo-not-checked'],
       locksUntouched: true,
-    };
-    console.log(opts.compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
-    return;
+      warning: 'Safe rollback requires --repo <git-repo> so lease/task state can be verified; pass --force-remove for manual package removal (never deletes locks).',
+    }, opts.compact);
+    process.exit(1);
   }
 
-  if (!marker && !opts.force) {
+  let readiness = null;
+  if (opts.repo) {
+    const bridge = createAsyncBridge({ deepstackRoot: bridgeRoot });
+    readiness = await inspectRollbackReadinessAsync({
+      repo: opts.repo,
+      bridge,
+      executionStopped: true,
+    });
+  }
+
+  if (exists && !marker && !opts.force) {
     console.error(`uninstall: refusing to remove unmanaged directory ${targetDir} without --force`);
     process.exit(1);
   }
 
-  if (!opts.dryRun) {
+  if (!opts.forceRemove && !readiness.safeToUninstall) {
+    emitJson({
+      ok: false,
+      action: 'uninstall',
+      uninstallMode,
+      dryRun: opts.dryRun,
+      removed: false,
+      targetDir,
+      ...readiness,
+      warning: `Safe rollback blocked (${readiness.blockers.join(', ')}); extension and residual locks left untouched.`,
+    }, opts.compact);
+    process.exit(1);
+  }
+
+  if (exists && !opts.dryRun) {
     fs.rmSync(targetDir, { recursive: true, force: true });
   }
 
-  const payload = {
+  const safeToUninstall = readiness ? readiness.safeToUninstall : false;
+  emitJson({
     ok: true,
     action: 'uninstall',
+    uninstallMode,
     dryRun: opts.dryRun,
-    removed: true,
+    removed: exists,
     targetDir,
-    writerLeaseStatus,
+    safeToUninstall,
+    blockers: readiness ? readiness.blockers : ['repo-not-checked'],
+    writerStatus: readiness ? readiness.writerStatus : null,
+    pendingTaskLocks: readiness ? readiness.pendingTaskLocks : [],
+    pendingTasks: readiness ? readiness.pendingTasks : [],
     locksUntouched: true,
-    warning: writerLeaseStatus?.status === 'LOCKED' || writerLeaseStatus?.status === 'UNKNOWN'
-      ? 'Active or unresolved writer lease observed in repo; residual locks were NOT deleted.'
+    warning: opts.forceRemove && !safeToUninstall
+      ? 'Forced package removal completed with unresolved/active repo state; residual protocol locks were NOT deleted.'
       : null,
-  };
-  console.log(opts.compact ? JSON.stringify(payload) : JSON.stringify(payload, null, 2));
+  }, opts.compact);
 }
 
 await run();

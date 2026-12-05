@@ -1,24 +1,32 @@
 /**
- * DeepStack minimal native Pi / Pi-Web Extension (D2 thin adapter).
+ * DeepStack minimal native Pi / Pi-Web Extension (D2 thin adapter + D2-R1 hardening).
  *
  * Architecture & boundaries (docs/V0.3.12-DESIGN.md):
  * - Modes: Observe (default) & Observe + explicitly configured cooperative guard (`observe-guarded`).
  *   Managed mode remains NOT ADMITTED: PTY `/api/terminal`, subagent extension stripping, and
  *   Pi-Web init fail-open are bypasses that require Layer 4 OS/UID/clone isolation.
- * - Zero sync blocking (no spawnSync / execSync / Atomics.wait / fs.*Sync), zero module-level
- *   mutable state, zero extra LLM requests on preflight, zero auto writer lease / envelope writes
- *   on normal read-only tasks, and zero default prompt injection bloat.
+ * - Zero sync blocking (no spawnSync / execSync / Atomics.wait / fs.*Sync), zero module globals,
+ *   zero extra LLM requests on preflight, zero auto writer lease / envelope writes on read-only tasks.
  * - Uses `deepstack` namespace for status/widget/commands to avoid downstream extension conflicts.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { evaluateModelPolicy } from '../../lib/model-policy.mjs';
-import { createAsyncBridge } from './lib/async-bridge.js';
+import {
+  createAsyncBridge,
+  inspectBatchPlanClaims,
+  inspectRollbackReadinessAsync,
+  isReadOnlyBatchPlan,
+  MAX_PLAN_BYTES,
+  validateBatchPlan,
+} from './lib/async-bridge.js';
 import {
   evaluateToolCallGuardAsync,
   evaluateUserBashPolicy,
   loadProtectedPathsConfigAsync,
+  resolvePathCandidatesAsync,
 } from './lib/path-guard.js';
 import {
   createSessionStore,
@@ -29,23 +37,24 @@ import {
 const LIVENESS_SYMBOL = Symbol.for('@agegr/pi-web/session-liveness/v1');
 const STATUS_KEY = 'deepstack';
 const WIDGET_KEY = 'deepstack-status';
+const VALID_BATCH_STATUSES = new Set(['PASS', 'FAIL', 'BLOCKED', 'UNKNOWN']);
+const EXT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function parseFlagBoolean(value) {
   return value === '1' || value === 'true';
 }
 
 function defaultDeepstackRoot() {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  return path.resolve(here, '../..');
+  return path.resolve(EXT_DIR, '../..');
 }
 
-async function resolveValidDeepstackRoot(explicitRoot) {
+async function resolveValidDeepstackRoot(explicitRoot, envFallback = process.env) {
   // Check explicit option first (tests), then module-anchored root before env fallback
   // so hostile DEEPSTACK_ROOT in process.env cannot hijack trusted scripts.
   const candidates = [
     explicitRoot,
     defaultDeepstackRoot(),
-    process.env.DEEPSTACK_ROOT,
+    envFallback.DEEPSTACK_ROOT,
   ].filter((c) => typeof c === 'string' && c.trim());
 
   for (const candidate of candidates) {
@@ -58,6 +67,56 @@ async function resolveValidDeepstackRoot(explicitRoot) {
     }
   }
   return defaultDeepstackRoot();
+}
+
+async function readJsonSafeAsync(filePath) {
+  try {
+    return JSON.parse(await fs.readFile(filePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function verifyBuildIdentityAsync(deepstackRoot, options = {}) {
+  const [extPkg, corePkg] = await Promise.all([
+    readJsonSafeAsync(path.join(EXT_DIR, 'package.json')),
+    readJsonSafeAsync(path.join(deepstackRoot, 'package.json')),
+  ]);
+  const extVersion = typeof extPkg?.version === 'string' ? extPkg.version : null;
+  const coreVersion = typeof corePkg?.version === 'string' ? corePkg.version : null;
+
+  try {
+    const st = await fs.stat(path.join(deepstackRoot, 'scripts', 'governance-batch.mjs'));
+    if (!st.isFile()) {
+      return { ok: false, reason: 'core-scripts-missing', extVersion, coreVersion };
+    }
+  } catch {
+    return { ok: false, reason: 'core-scripts-missing', extVersion, coreVersion };
+  }
+
+  if (!extVersion || !coreVersion) {
+    return { ok: false, reason: 'manifest-version-missing', extVersion, coreVersion };
+  }
+  if (extVersion !== coreVersion) {
+    return { ok: false, reason: `version-mismatch:${extVersion}!=${coreVersion}`, extVersion, coreVersion };
+  }
+  if (options.expectedVersion && extVersion !== options.expectedVersion) {
+    return { ok: false, reason: `expected-version-drift:${extVersion}!=${options.expectedVersion}`, extVersion, coreVersion };
+  }
+  if (options.expectedEntrySha256) {
+    try {
+      const actualSha = crypto.createHash('sha256')
+        .update(await fs.readFile(path.join(EXT_DIR, 'index.js')))
+        .digest('hex');
+      if (actualSha !== options.expectedEntrySha256) {
+        return { ok: false, reason: 'entry-sha256-drift', extVersion, coreVersion };
+      }
+    } catch {
+      return { ok: false, reason: 'entry-unreadable', extVersion, coreVersion };
+    }
+  }
+
+  return { ok: true, reason: null, extVersion, coreVersion };
 }
 
 function acquireOptionalLiveness(sessionId, sessionFile) {
@@ -106,6 +165,28 @@ function projectCommandResult(res) {
   }
   return res.payload || { status: res.status, reason: res.reason, exitCode: res.exitCode ?? null };
 }
+
+function validateBatchCommandOutput(res) {
+  const raw = projectCommandResult(res);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !VALID_BATCH_STATUSES.has(raw.status)) {
+    return { status: 'UNKNOWN', reason: 'invalid-batch-result-shape', exitCode: res?.exitCode ?? null };
+  }
+  if (raw.steps !== undefined && !Array.isArray(raw.steps)) {
+    return { status: 'UNKNOWN', reason: 'invalid-batch-result-shape', exitCode: res?.exitCode ?? null };
+  }
+  return {
+    ...raw,
+    authorizationBoundary: {
+      source: 'explicit-user-command',
+      identityTrust: 'caller-declared',
+      coordinatorAttested: false,
+      reviewerAttested: false,
+      formalWriteAuthorized: false,
+      formalIntegrationAuthorized: false,
+    },
+  };
+}
+
 function safeNotify(ctx, message, level = 'info') {
   try {
     ctx?.ui?.notify?.(message, level);
@@ -114,9 +195,9 @@ function safeNotify(ctx, message, level = 'info') {
   }
 }
 
-function syncUi(ctx, state) {
+function syncUi(ctx, state, store) {
   try {
-    if (!ctx?.ui) return;
+    if (!ctx?.ui || !state || !store?.isCurrent(state)) return;
     if (typeof ctx.ui.setStatus === 'function') {
       ctx.ui.setStatus(STATUS_KEY, formatStatusLine(state));
     }
@@ -138,9 +219,7 @@ function clearUi(ctx) {
 }
 
 function readEnvOptions(env = process.env) {
-  const cliPaths = [];
   return {
-    cliPaths,
     envProtectedPaths: typeof env.DEEPSTACK_PROTECTED_PATHS === 'string' ? env.DEEPSTACK_PROTECTED_PATHS : '',
     userBashEnv: typeof env.DEEPSTACK_USER_BASH_POLICY === 'string' ? env.DEEPSTACK_USER_BASH_POLICY : '',
     readonlyLock: parseFlagBoolean(env.DEEPSTACK_READONLY_LOCK),
@@ -151,6 +230,8 @@ function parseBatchCommandArgs(rawArgs) {
   const tokens = String(rawArgs || '').trim().split(/\s+/).filter(Boolean);
   let planPath = null;
   let durability = 'strict';
+  let allowExternalPlan = false;
+
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i];
     if (tok === '--durability') {
@@ -165,6 +246,8 @@ function parseBatchCommandArgs(rawArgs) {
       if (!next) return { ok: false, error: '--plan requires a file path' };
       planPath = next;
       i += 1;
+    } else if (tok === '--allow-external-plan') {
+      allowExternalPlan = true;
     } else if (!tok.startsWith('-') && !planPath) {
       planPath = tok;
     } else {
@@ -172,9 +255,12 @@ function parseBatchCommandArgs(rawArgs) {
     }
   }
   if (!planPath) {
-    return { ok: false, error: 'Usage: /deepstack-batch [--plan] <plan.json> [--durability strict|relaxed]' };
+    return {
+      ok: false,
+      error: 'Usage: /deepstack-batch [--plan] <plan.json> [--durability strict|relaxed] [--allow-external-plan]',
+    };
   }
-  return { ok: true, planPath, durability };
+  return { ok: true, planPath, durability, allowExternalPlan };
 }
 
 export function createDeepStackExtension(options = {}) {
@@ -182,16 +268,19 @@ export function createDeepStackExtension(options = {}) {
   const fallbackRoot = path.resolve(options.deepstackRoot || envFallback.DEEPSTACK_ROOT || defaultDeepstackRoot());
   let bridgePromise = null;
   let activeBridge = null;
+  let unverifiedDrainCount = 0;
   const store = createSessionStore();
 
   async function getBridge() {
     if (activeBridge) return activeBridge;
     if (!bridgePromise) {
-      bridgePromise = resolveValidDeepstackRoot(options.deepstackRoot).then((root) => {
+      bridgePromise = resolveValidDeepstackRoot(options.deepstackRoot, envFallback).then((root) => {
         activeBridge = createAsyncBridge({
           deepstackRoot: root,
           defaultTimeoutMs: options.timeoutMs ?? 15_000,
           maxOutputBytes: options.maxOutputBytes ?? 256 * 1024,
+          nodePath: options.nodePath || process.execPath,
+          gitExecutable: options.gitExecutable || 'git',
           sourceEnv: envFallback,
         });
         return activeBridge;
@@ -200,57 +289,112 @@ export function createDeepStackExtension(options = {}) {
     return bridgePromise;
   }
 
-  async function initSessionState(ctx, lifecycle = 'session_start') {
-    const bridge = await getBridge();
-    const sessionId = resolveSessionId(ctx);
-    const sessionFile = ctx?.sessionManager?.getSessionFile?.() || null;
-    const cwd = ctx?.cwd || fallbackRoot;
+  async function refreshSessionContextAsync(ctx, state, bridge, { allowRebind = true } = {}) {
+    if (!state || state.closed || !store.isCurrent(state)) return state;
+    const sessionBridge = bridge.forSession(state.sessionId, state.abortController.signal);
+    const effectiveCwd = ctx?.cwd || state.cwd || fallbackRoot;
+    const [gitInfo, buildIdentity] = await Promise.all([
+      sessionBridge.resolveGitContextAsync(effectiveCwd),
+      verifyBuildIdentityAsync(bridge.deepstackRoot, options),
+    ]);
 
-    const gitInfo = await bridge.resolveGitContextAsync(cwd);
-    const state = store.getOrCreate({
-      sessionId,
-      sessionFile,
-      cwd,
-      repoRoot: gitInfo.repoRoot,
-      gitCommonDir: gitInfo.gitCommonDir,
-      isGitRepo: gitInfo.isGitRepo,
-    });
+    if (!store.isCurrent(state)) return state;
+    if (
+      allowRebind
+      && (effectiveCwd !== state.cwd
+        || gitInfo.repoRoot !== state.repoRoot
+        || gitInfo.gitCommonDir !== state.gitCommonDir
+        || gitInfo.isGitRepo !== state.isGitRepo
+        || gitInfo.gitStatus !== state.gitStatus)
+    ) {
+      store.rebind(state, gitInfo, effectiveCwd);
+    }
 
     const envOpts = readEnvOptions(envFallback);
     const guardConfig = await loadProtectedPathsConfigAsync({
-      repoRoot: gitInfo.repoRoot || cwd,
-      cliPaths: envOpts.cliPaths,
+      repoRoot: gitInfo.repoRoot || effectiveCwd,
       envValue: envOpts.envProtectedPaths,
       userBashEnv: envOpts.userBashEnv,
       isGitRepo: gitInfo.isGitRepo,
-      runGitAsync: bridge.runGitAsync,
+      gitStatus: gitInfo.gitStatus,
+      gitErrorKind: gitInfo.gitErrorKind,
+      runGitAsync: sessionBridge.runGitAsync,
+      gitOpts: { sessionId: state.sessionId, signal: state.abortController.signal },
     });
 
-    state.sessionFile = sessionFile;
-    state.hostMode = ctx?.mode || 'unknown';
-    state.modelLabel = ctx?.model ? `${ctx.model.provider}/${ctx.model.id}` : 'unknown';
-    state.lifecycle = lifecycle;
+    if (!store.isCurrent(state)) return state;
+    state.buildIdentity = buildIdentity;
+    state.sessionFile = ctx?.sessionManager?.getSessionFile?.() || state.sessionFile || null;
+    state.modelLabel = ctx?.model ? `${ctx.model.provider}/${ctx.model.id}` : state.modelLabel;
     state.guardConfig = {
       protectedPathsCount: guardConfig.protectedPaths.length,
       userBashPolicy: guardConfig.userBashPolicy,
       explicitConfigured: guardConfig.explicitConfigured || envOpts.readonlyLock,
+      configState: guardConfig.configState,
       configError: guardConfig.configError,
     };
     state.mode = (guardConfig.explicitConfigured || envOpts.readonlyLock) ? 'observe-guarded' : 'observe';
-    state.degraded = Boolean(guardConfig.configError);
-    state.degradeReason = guardConfig.configError ? guardConfig.configError.message : null;
+    state.degraded = Boolean(guardConfig.configError) || !buildIdentity.ok || gitInfo.gitStatus === 'UNKNOWN';
+    state.degradeReason = !buildIdentity.ok
+      ? buildIdentity.reason
+      : guardConfig.configError
+        ? guardConfig.configError.message
+        : gitInfo.gitStatus === 'UNKNOWN'
+          ? (gitInfo.gitErrorKind || 'git-status-unknown')
+          : null;
+    return state;
+  }
 
-    syncUi(ctx, state);
+  async function initSessionState(ctx, lifecycle = 'session_start') {
+    const bridge = await getBridge();
+    const sessionId = resolveSessionId(ctx);
+    const existing = store.get(sessionId);
+    if (existing) {
+      existing.closed = true;
+      try { existing.abortController?.abort(); } catch { /* ignore */ }
+      const drain = await bridge.drainActiveChildren(500, sessionId);
+      if (!drain.drained) unverifiedDrainCount += drain.unverified || drain.remaining || 1;
+    }
+
+    const cwd = ctx?.cwd || fallbackRoot;
+    const state = store.createOrReplace({
+      sessionId,
+      sessionFile: ctx?.sessionManager?.getSessionFile?.() || null,
+      cwd,
+      isGitRepo: false,
+      gitStatus: 'NOT_GIT',
+    });
+    await refreshSessionContextAsync(ctx, state, bridge, { allowRebind: true });
+    state.lifecycle = lifecycle;
+    syncUi(ctx, state, store);
     return state;
   }
 
   async function getOrInitState(ctx, lifecycle = 'active') {
-    const sessionId = resolveSessionId(ctx);
-    const cwd = ctx?.cwd || fallbackRoot;
-    const existing = store.findBySessionId(sessionId);
-    const matched = existing.find((entry) => entry.cwd === cwd);
-    if (matched) return matched;
+    const existing = store.get(resolveSessionId(ctx));
+    if (existing && !existing.closed) return existing;
     return initSessionState(ctx, lifecycle);
+  }
+
+  async function closeSessionAsync(ctx) {
+    const bridge = await getBridge();
+    const sessionId = resolveSessionId(ctx);
+    const existing = store.get(sessionId);
+    if (existing) {
+      existing.closed = true;
+      try { existing.abortController?.abort(); } catch { /* ignore */ }
+    }
+    const drain = await bridge.drainActiveChildren(500, sessionId);
+    if (!drain.drained) {
+      unverifiedDrainCount += drain.unverified || drain.remaining || 1;
+      safeNotify(
+        ctx,
+        `[DeepStack] Session ${sessionId} drain incomplete (remaining=${drain.remaining}, unverified=${drain.unverified}); marking UNKNOWN.`,
+        'warning',
+      );
+    }
+    store.deleteBySessionId(sessionId);
+    clearUi(ctx);
   }
 
   function register(pi) {
@@ -263,41 +407,63 @@ export function createDeepStackExtension(options = {}) {
       if (event?.model) {
         state.modelLabel = `${event.model.provider}/${event.model.id}`;
       }
-      syncUi(ctx, state);
+      syncUi(ctx, state, store);
     });
 
     pi.on('before_agent_start', async (event, ctx) => {
+      const bridge = await getBridge();
       const state = await getOrInitState(ctx, 'before_agent_start');
+      await refreshSessionContextAsync(ctx, state, bridge);
+      if (!store.isCurrent(state)) return undefined;
+
       const prompt = event?.messageType === 'user'
         ? event.prompt
         : event?.messageType === 'custom'
           ? (typeof event.message?.content === 'string' ? event.message.content : '')
           : '';
       // Pure CPU in-process preflight: 0 extra LLM calls, 0 writes, 0 prompt bloat.
-      const preflight = evaluateModelPolicy(prompt || 'read-only check', {
+      state.preflight = evaluateModelPolicy(prompt || 'read-only check', {
         independentReview: 'unknown',
       });
-      state.preflight = preflight;
       state.lastAborted = false;
       state.lifecycle = 'running';
-      syncUi(ctx, state);
+      syncUi(ctx, state, store);
+      return undefined;
     });
 
     pi.on('tool_call', async (event, ctx) => {
       const bridge = await getBridge();
       const state = await getOrInitState(ctx, 'tool_call');
       const envOpts = readEnvOptions(envFallback);
+      const toolLower = String(event?.toolName || '').trim().toLowerCase();
+      const isWrite = new Set(['write', 'edit', 'multiedit', 'notebookedit']).has(toolLower);
+
       try {
+        if (isWrite) {
+          await refreshSessionContextAsync(ctx, state, bridge);
+          if (!state.buildIdentity?.ok) {
+            state.guardStats.blocked += 1;
+            syncUi(ctx, state, store);
+            return {
+              block: true,
+              reason: `[DeepStack] Blocked write: extension/core build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
+            };
+          }
+        }
+
+        const sessionBridge = bridge.forSession(state.sessionId, state.abortController.signal);
         const verdict = await evaluateToolCallGuardAsync({
           toolName: event?.toolName,
           input: event?.input,
           cwd: ctx?.cwd || state.cwd,
           repoRoot: state.repoRoot,
           isGitRepo: state.isGitRepo,
-          cliPaths: envOpts.cliPaths,
+          gitStatus: state.gitStatus,
+          gitErrorKind: state.gitErrorKind,
           envValue: envOpts.envProtectedPaths,
           readonlyLock: envOpts.readonlyLock,
-          runGitAsync: bridge.runGitAsync,
+          runGitAsync: sessionBridge.runGitAsync,
+          gitOpts: { sessionId: state.sessionId, signal: state.abortController.signal },
         });
 
         state.guardStats.lastDecision = {
@@ -310,11 +476,11 @@ export function createDeepStackExtension(options = {}) {
 
         if (verdict.block) {
           state.guardStats.blocked += 1;
-          if (verdict.code === 'invalid-hook-config' || verdict.code === 'workspace-unavailable') {
+          if (['invalid-hook-config', 'workspace-unavailable', 'git-status-unknown'].includes(verdict.code)) {
             state.degraded = true;
             state.degradeReason = verdict.code;
           }
-          syncUi(ctx, state);
+          syncUi(ctx, state, store);
           return { block: true, reason: verdict.reason };
         }
 
@@ -323,14 +489,13 @@ export function createDeepStackExtension(options = {}) {
         } else {
           state.guardStats.allowed += 1;
         }
-        syncUi(ctx, state);
+        syncUi(ctx, state, store);
         return undefined;
       } catch (error) {
-        // Fail-closed on unexpected guard error for any tool call.
         state.degraded = true;
         state.degradeReason = 'guard-exception';
         state.guardStats.blocked += 1;
-        syncUi(ctx, state);
+        syncUi(ctx, state, store);
         return {
           block: true,
           reason: `[DeepStack] Fail-closed guard error: ${error.message}`,
@@ -338,45 +503,38 @@ export function createDeepStackExtension(options = {}) {
       }
     });
 
-    pi.on('tool_execution_end', async (event, ctx) => {
-      const state = await getOrInitState(ctx, 'tool_execution_end');
-      state.guardStats.lastExecution = {
-        toolCallId: event?.toolCallId || null,
-        toolName: event?.toolName || null,
-        isError: Boolean(event?.isError),
-      };
-    });
-
     pi.on('user_bash', async (event, ctx) => {
+      const bridge = await getBridge();
       const state = await getOrInitState(ctx, 'user_bash');
+      await refreshSessionContextAsync(ctx, state, bridge);
       const envOpts = readEnvOptions(envFallback);
       const verdict = evaluateUserBashPolicy({
         command: event?.command,
         excludeFromContext: event?.excludeFromContext,
         policy: state.guardConfig.userBashPolicy,
         readonlyLock: envOpts.readonlyLock,
+        configError: state.guardConfig.configError,
       });
       if (verdict.block) {
         state.guardStats.userBashBlocked += 1;
-        syncUi(ctx, state);
+        syncUi(ctx, state, store);
         return { result: verdict.result };
       }
       state.guardStats.userBashObserved += 1;
-      syncUi(ctx, state);
+      syncUi(ctx, state, store);
       return undefined;
     });
 
     pi.on('agent_end', async (_event, ctx) => {
       const state = await getOrInitState(ctx, 'agent_end_pending');
-      // Never mark agent_end as final task completion or trigger evidence recording.
       state.lifecycle = 'agent_end_pending';
-      syncUi(ctx, state);
+      syncUi(ctx, state, store);
     });
 
     pi.on('agent_before_settle', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settling');
       state.lifecycle = event?.continue ? 'continuing' : 'settling';
-      syncUi(ctx, state);
+      syncUi(ctx, state, store);
     });
 
     pi.on('agent_settled', async (event, ctx) => {
@@ -385,29 +543,15 @@ export function createDeepStackExtension(options = {}) {
       const aborted = event?.aborted === true;
       state.lastAborted = aborted;
       state.lifecycle = aborted ? 'aborted' : 'settled';
-      syncUi(ctx, state);
-    });
-
-    pi.on('session_before_fork', async (_event, ctx) => {
-      const state = await getOrInitState(ctx, 'before_fork');
-      state.forkObserved = true;
-      // Parent session stays isolated in its own Map key; child gets a new sessionId on session_start.
+      syncUi(ctx, state, store);
     });
 
     pi.on('session_before_switch', async (_event, ctx) => {
-      const bridge = await getBridge();
-      const sessionId = resolveSessionId(ctx);
-      await bridge.drainActiveChildren(500, sessionId);
-      store.deleteBySessionId(sessionId);
-      clearUi(ctx);
+      await closeSessionAsync(ctx);
     });
 
     pi.on('session_shutdown', async (_event, ctx) => {
-      const bridge = await getBridge();
-      const sessionId = resolveSessionId(ctx);
-      await bridge.drainActiveChildren(500, sessionId);
-      store.deleteBySessionId(sessionId);
-      clearUi(ctx);
+      await closeSessionAsync(ctx);
     });
 
     pi.registerCommand('deepstack-status', {
@@ -415,17 +559,20 @@ export function createDeepStackExtension(options = {}) {
       handler: async (args, ctx) => {
         const bridge = await getBridge();
         const state = await getOrInitState(ctx, 'command:status');
+        await refreshSessionContextAsync(ctx, state, bridge);
         const targetRepo = state.repoRoot || state.cwd;
         const taskId = String(args || '').trim() || null;
+        const callOpts = { sessionId: state.sessionId, signal: state.abortController.signal };
         const liveness = acquireOptionalLiveness(state.sessionId, state.sessionFile);
         try {
           const [writer, staged, envelope] = await Promise.all([
-            bridge.queryWriterStatus(targetRepo, { sessionId: state.sessionId }),
-            bridge.queryStagedInspect(targetRepo, { sessionId: state.sessionId }),
+            bridge.queryWriterStatus(targetRepo, callOpts),
+            bridge.queryStagedInspect(targetRepo, callOpts),
             taskId
-              ? bridge.queryEnvelopeVerify(targetRepo, taskId, { verifyGitObjects: true, sessionId: state.sessionId })
+              ? bridge.queryEnvelopeVerify(targetRepo, taskId, { verifyGitObjects: true, ...callOpts })
               : Promise.resolve(null),
           ]);
+          if (!store.isCurrent(state)) return;
 
           const writerOut = projectCommandResult(writer);
           const stagedOut = projectCommandResult(staged);
@@ -436,7 +583,7 @@ export function createDeepStackExtension(options = {}) {
             stagedStatus: stagedOut.status,
             lastBatchStatus: state.readonlySnapshot.lastBatchStatus,
           };
-          syncUi(ctx, state);
+          syncUi(ctx, state, store);
 
           const summary = {
             mode: state.mode,
@@ -444,6 +591,8 @@ export function createDeepStackExtension(options = {}) {
             identityTrust: state.identityTrust,
             sessionId: state.sessionId,
             repoRoot: state.repoRoot,
+            gitStatus: state.gitStatus,
+            buildIdentity: state.buildIdentity,
             preflightTier: state.preflight?.riskTier || null,
             writer: writerOut,
             staged: stagedOut,
@@ -461,34 +610,89 @@ export function createDeepStackExtension(options = {}) {
       handler: async (args, ctx) => {
         const bridge = await getBridge();
         const state = await getOrInitState(ctx, 'command:batch');
+        await refreshSessionContextAsync(ctx, state, bridge);
+        if (!store.isCurrent(state)) return;
+
+        if (!state.buildIdentity?.ok) {
+          safeNotify(ctx, `[DeepStack] Refusing batch: build identity mismatch (${state.buildIdentity?.reason}).`, 'error');
+          return;
+        }
+
         const parsedArgs = parseBatchCommandArgs(args);
         if (!parsedArgs.ok) {
           safeNotify(ctx, `[DeepStack] ${parsedArgs.error}`, 'error');
           return;
         }
 
+        const baseRoot = state.repoRoot || state.cwd;
         const resolvedPlan = path.isAbsolute(parsedArgs.planPath)
           ? parsedArgs.planPath
           : path.resolve(state.cwd, parsedArgs.planPath);
+
+        let planStat;
+        try {
+          planStat = await fs.lstat(resolvedPlan);
+        } catch (error) {
+          safeNotify(ctx, `[DeepStack] Cannot load batch plan: ${error.message}`, 'error');
+          return;
+        }
+        if (planStat.isSymbolicLink() || !planStat.isFile()) {
+          safeNotify(ctx, '[DeepStack] Refusing batch plan: path must be a regular non-symlink file.', 'error');
+          return;
+        }
+        if (planStat.size > MAX_PLAN_BYTES) {
+          safeNotify(ctx, `[DeepStack] Refusing batch plan: size ${planStat.size} exceeds ${MAX_PLAN_BYTES} bytes.`, 'error');
+          return;
+        }
+        if (!parsedArgs.allowExternalPlan) {
+          const pathCheck = await resolvePathCandidatesAsync(baseRoot, state.cwd, resolvedPlan);
+          if (pathCheck.outsideRepo) {
+            safeNotify(ctx, '[DeepStack] Refusing batch plan outside repository (pass --allow-external-plan to override).', 'error');
+            return;
+          }
+        }
 
         let plan;
         try {
           plan = JSON.parse(await fs.readFile(resolvedPlan, 'utf8'));
         } catch (error) {
-          safeNotify(ctx, `[DeepStack] Cannot load batch plan: ${error.message}`, 'error');
+          safeNotify(ctx, `[DeepStack] Cannot parse batch plan JSON: ${error.message}`, 'error');
+          return;
+        }
+
+        const planCheck = validateBatchPlan(plan);
+        if (!planCheck.ok) {
+          safeNotify(ctx, `[DeepStack] Invalid batch plan: ${planCheck.error}`, 'error');
+          return;
+        }
+
+        const envOpts = readEnvOptions(envFallback);
+        const claims = inspectBatchPlanClaims(plan, state.sessionId);
+        if (envOpts.readonlyLock && !isReadOnlyBatchPlan(plan)) {
+          state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
+          syncUi(ctx, state, store);
+          safeNotify(ctx, '[DeepStack] BLOCKED mutating batch plan: DEEPSTACK_READONLY_LOCK is active.', 'error');
+          return;
+        }
+        if (claims.selfSessionReview) {
+          state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
+          syncUi(ctx, state, store);
+          safeNotify(ctx, '[DeepStack] BLOCKED batch plan: self-session review is unsupported.', 'error');
           return;
         }
 
         const liveness = acquireOptionalLiveness(state.sessionId, state.sessionFile);
         try {
-          const res = await bridge.runGovernanceBatch(state.repoRoot || state.cwd, plan, {
+          const res = await bridge.runGovernanceBatch(baseRoot, plan, {
             durability: parsedArgs.durability,
             sessionId: state.sessionId,
+            signal: state.abortController.signal,
           });
-          // Preserve all evidence/verdict fields verbatim unless exit-code mismatch forces UNKNOWN (R12-02).
-          const batchOut = projectCommandResult(res);
+          if (!store.isCurrent(state)) return;
+
+          const batchOut = validateBatchCommandOutput(res);
           state.readonlySnapshot.lastBatchStatus = batchOut.status;
-          syncUi(ctx, state);
+          syncUi(ctx, state, store);
           safeNotify(
             ctx,
             `[DeepStack batch] ${JSON.stringify(batchOut)}`,
@@ -501,32 +705,45 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.registerCommand('deepstack-rollback-check', {
-      description: 'R12-05 rollback preflight: pause bridge, drain children, inspect writer lease without deleting locks',
+      description: 'R12-05/R12-07 rollback preflight: pause bridge, drain children, check sessions, leases & tasks',
       handler: async (_args, ctx) => {
         const bridge = await getBridge();
         const state = await getOrInitState(ctx, 'command:rollback-check');
+        if (!bridge.isDraining()) {
+          await refreshSessionContextAsync(ctx, state, bridge);
+        }
+
         bridge.setDraining(true);
         const drain = await bridge.drainActiveChildren(1500, null, { all: true });
-        // Temporary read-only bridge to inspect lock status after draining without mutating state.
-        const reader = createAsyncBridge({
-          deepstackRoot: bridge.deepstackRoot,
-          sourceEnv: envFallback,
+        if (!drain.drained) unverifiedDrainCount += drain.unverified || drain.remaining || 1;
+        if (!store.isCurrent(state)) return;
+
+        const otherActiveSessions = store.activeSessionIds().filter((id) => id !== state.sessionId);
+        const readiness = await inspectRollbackReadinessAsync({
+          repo: state.repoRoot || state.cwd,
+          bridge,
+          drainResult: drain,
+          otherActiveSessions,
+          unverifiedDrainCount,
+          executionStopped: true,
         });
-        const writer = await reader.queryWriterStatus(state.repoRoot || state.cwd);
-        const writerOut = projectCommandResult(writer);
-        const held = writerOut.status === 'LOCKED';
-        const safeToUninstall = drain.drained && !held && writerOut.status !== 'UNKNOWN';
+        if (!store.isCurrent(state)) return;
+
         const report = {
           draining: bridge.isDraining(),
           drained: drain.drained,
           remainingChildren: drain.remaining,
-          writerStatus: writerOut,
-          safeToUninstall,
-          guidance: safeToUninstall
-            ? 'No active children or held writer lease. Safe to disable or run install.mjs --uninstall.'
-            : 'Pending lock/UNKNOWN writer state or active child detected. Inspect before uninstalling; never auto-delete locks.',
+          unverifiedChildren: drain.unverified,
+          ...readiness,
+          guidance: readiness.safeToUninstall
+            ? 'No active children, pending tasks/locks, other sessions, or held lease. Safe to disable or run install.mjs --uninstall --repo <repo>.'
+            : `Unsafe to rollback (${readiness.blockers.join(', ')}). Resolve pending state before uninstalling; never auto-delete locks.`,
         };
-        safeNotify(ctx, `[DeepStack rollback-check] ${JSON.stringify(report)}`, safeToUninstall ? 'info' : 'warning');
+        safeNotify(
+          ctx,
+          `[DeepStack rollback-check] ${JSON.stringify(report)}`,
+          readiness.safeToUninstall ? 'info' : 'warning',
+        );
       },
     });
   }
@@ -535,6 +752,7 @@ export function createDeepStackExtension(options = {}) {
     register,
     getBridge,
     store,
+    verifyBuildIdentityAsync: (customRoot) => verifyBuildIdentityAsync(customRoot || fallbackRoot, options),
   };
 }
 
