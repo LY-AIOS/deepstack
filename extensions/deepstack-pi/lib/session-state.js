@@ -15,6 +15,7 @@ export function makeSessionKey(sessionId, gitCommonDir, cwd) {
 
 export function createSessionStore() {
   const sessions = new Map();
+  const closedSessions = new Set();
   let nextGeneration = 0;
 
   function closeEntry(entry) {
@@ -25,6 +26,24 @@ export function createSessionStore() {
     } catch {
       // ignore abort errors during teardown
     }
+  }
+
+  function markClosed(sessionId) {
+    if (!sessionId) return;
+    closedSessions.add(sessionId);
+    const existing = sessions.get(sessionId);
+    if (existing) {
+      closeEntry(existing);
+      sessions.delete(sessionId);
+    }
+  }
+
+  function isClosed(sessionId) {
+    return Boolean(sessionId && closedSessions.has(sessionId));
+  }
+
+  function clearClosed(sessionId) {
+    if (sessionId) closedSessions.delete(sessionId);
   }
 
   function createOrReplace({
@@ -60,7 +79,6 @@ export function createSessionStore() {
       managedAuthorityKind: null,
       managedAuthReason: null,
       managedGrant: null,
-      managedWatermarks: { lastRevocationEpoch: 0, lastGrantGeneration: 0 },
       identityTrust: 'caller-declared',
       extensionLoaded: true,
       modelLabel: 'unknown',
@@ -123,6 +141,7 @@ export function createSessionStore() {
   function deleteBySessionId(sessionId) {
     if (!sessionId) return 0;
     const entry = sessions.get(sessionId);
+    closedSessions.add(sessionId);
     if (!entry) return 0;
     closeEntry(entry);
     sessions.delete(sessionId);
@@ -143,6 +162,9 @@ export function createSessionStore() {
     rebind,
     get,
     isCurrent,
+    markClosed,
+    isClosed,
+    clearClosed,
     findBySessionId,
     deleteBySessionId,
     activeSessionIds,

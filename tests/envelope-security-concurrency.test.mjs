@@ -633,10 +633,28 @@ test('R04a: recovery cannot blind-wipe a lock; identity members are cleared one 
   assert.equal(env.createTask(fx.root, dispatch('r04-lock', fx.head)).status, 'PASS');
   const taskDir = path.join(fx.root, '.git', 'deepstack', 'envelopes', 'r04-lock');
   const lockDir = path.join(taskDir, '.tx.lock');
-  // Simulate a crashed holder: a lock directory with one identity member.
+  // Spawn and reap a real short-lived child so deadPid is guaranteed to have exited on every runner OS
+  // (avoiding hardcoded PIDs like 4242 that may collide with live runner OS processes).
+  let deadPid = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const exited = spawnSync(process.execPath, ['-e', 'process.exit(0)'], { encoding: 'utf8', shell: false });
+    assert.equal(exited.status, 0);
+    assert.ok(Number.isInteger(exited.pid) && exited.pid > 0);
+    let alive = true;
+    try {
+      process.kill(exited.pid, 0);
+    } catch (err) {
+      if (err?.code === 'ESRCH') alive = false;
+    }
+    if (!alive) {
+      deadPid = exited.pid;
+      break;
+    }
+  }
+  assert.ok(Number.isInteger(deadPid) && deadPid > 0, 'failed to observe an exited child pid');
   fs.mkdirSync(lockDir, { mode: 0o700 });
   const member = 'cafe0000-0000-4000-8000-000000000001';
-  fs.writeFileSync(path.join(lockDir, `${member}.owner.json`), JSON.stringify({ pid: 4242, startedAt: '2026-12-04T00:00:00.000Z' }));
+  fs.writeFileSync(path.join(lockDir, `${member}.owner.json`), JSON.stringify({ pid: deadPid, startedAt: '2026-12-04T00:00:00.000Z' }));
   const lease = leaseLib.acquireWriter(fx.root, 'w-r04');
   assert.equal(env.claimTask(fx.root, 'r04-lock', { attempt: 1, expectedRevision: BASE, owner: 'w-r04', leaseId: lease.id, writerToken: lease.token, lockTimeoutMs: 50 }).reason, 'envelope-tx-busy');
 
@@ -652,7 +670,7 @@ test('R04a: recovery cannot blind-wipe a lock; identity members are cleared one 
   const insp = env.inspectTaskLock(fx.root, 'r04-lock');
   assert.equal(insp.locked, true);
   assert.equal(insp.members[0].member, `${member}.owner.json`);
-  assert.equal(insp.members[0].pid, 4242);
+  assert.equal(insp.members[0].pid, deadPid);
 
   // Named recovery clears ONLY the named member; a second member keeps the lock held (no wipe).
   fs.writeFileSync(path.join(lockDir, 'deadbeef-0000-4000-8000-000000000002.owner.json'), '{}');

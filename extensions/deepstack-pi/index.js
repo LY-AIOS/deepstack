@@ -14,7 +14,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
-import { verifyManagedAuthorizationAsync } from '../../lib/managed-auth.mjs';
+import {
+  authorizeBatchPlanForGrant,
+  verifyManagedAuthorizationAsync,
+} from '../../lib/managed-auth.mjs';
 import { evaluateModelPolicy } from '../../lib/model-policy.mjs';
 import {
   createAsyncBridge,
@@ -40,6 +43,9 @@ const LIVENESS_SYMBOL = Symbol.for('@agegr/pi-web/session-liveness/v1');
 const STATUS_KEY = 'deepstack';
 const WIDGET_KEY = 'deepstack-status';
 const VALID_BATCH_STATUSES = new Set(['PASS', 'FAIL', 'BLOCKED', 'UNKNOWN']);
+const PURE_READ_TOOLS = new Set(['read', 'grep', 'find', 'ls']);
+const WRITE_TOOLS = new Set(['write', 'edit', 'multiedit', 'notebookedit']);
+const SHELL_TOOLS = new Set(['bash', 'powershell']);
 const EXT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 function parseFlagBoolean(value) {
@@ -126,7 +132,21 @@ async function verifyBuildIdentityAsync(deepstackRoot, options = {}, envFallback
     || options.managedExperimental,
   );
 
-  if (manifestPath || expectedManifestSha || requireImmutable) {
+  if (manifestPath || expectedManifestSha || requireImmutable || options.installMode === 'pinned') {
+    if (requireImmutable && typeof envFallback.NODE_OPTIONS === 'string' && envFallback.NODE_OPTIONS.trim()) {
+      return { ok: false, reason: 'unsafe-node-options-in-managed-mode', extVersion, coreVersion, immutable: false, manifestSha256: null };
+    }
+    try {
+      const [loadedRootReal, targetRootReal] = await Promise.all([
+        fs.realpath(defaultDeepstackRoot()),
+        fs.realpath(deepstackRoot),
+      ]);
+      if (loadedRootReal !== targetRootReal) {
+        return { ok: false, reason: 'loaded-module-root-mismatch', extVersion, coreVersion, immutable: false, manifestSha256: null };
+      }
+    } catch {
+      return { ok: false, reason: 'loaded-module-root-unresolvable', extVersion, coreVersion, immutable: false, manifestSha256: null };
+    }
     if (!manifestPath) {
       return { ok: false, reason: 'build-manifest-path-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
     }
@@ -136,8 +156,10 @@ async function verifyBuildIdentityAsync(deepstackRoot, options = {}, envFallback
     }
     const fullCheck = await verifyBuildManifestAsync(deepstackRoot, expectedManifest, {
       expectedManifestSha256: expectedManifestSha || undefined,
-      loaderDir: options.loaderDir || path.dirname(manifestPath),
+      loaderDir: options.loaderDir || envFallback.DEEPSTACK_LOADER_DIR || undefined,
+      loaderEntryPath: options.loaderEntryPath || envFallback.DEEPSTACK_LOADER_ENTRY || undefined,
       expectedManifestPath: manifestPath,
+      runtimeExecutablePath: requireImmutable ? (options.nodePath || process.execPath) : undefined,
       requireImmutable,
       currentUid: options.currentUid,
       checkWritable: options.checkWritable,
@@ -322,7 +344,18 @@ export function createDeepStackExtension(options = {}) {
   let bridgePromise = null;
   let activeBridge = null;
   let unverifiedDrainCount = 0;
+  const managedWatermarksByTrust = new Map();
   const store = createSessionStore();
+
+  function getWatermarksForTrust(trustConfigPath) {
+    const key = trustConfigPath ? path.resolve(trustConfigPath) : '__default__';
+    let wm = managedWatermarksByTrust.get(key);
+    if (!wm) {
+      wm = { lastRevocationEpoch: 0, lastGrantGeneration: 0 };
+      managedWatermarksByTrust.set(key, wm);
+    }
+    return wm;
+  }
 
   async function getBridge() {
     if (activeBridge) return activeBridge;
@@ -407,7 +440,7 @@ export function createDeepStackExtension(options = {}) {
             buildImmutable: buildIdentity.immutable,
             sessionId: state.sessionId,
             nowMs,
-            watermarks: state.managedWatermarks,
+            watermarks: getWatermarksForTrust(trustConfigPath),
             currentUid: options.currentUid,
             checkWritable: options.checkWritable,
           })
@@ -447,9 +480,14 @@ export function createDeepStackExtension(options = {}) {
     return state;
   }
 
-  async function initSessionState(ctx, lifecycle = 'session_start') {
+  async function initSessionState(ctx, lifecycle = 'session_start', { allowReopen = false } = {}) {
     const bridge = await getBridge();
     const sessionId = resolveSessionId(ctx);
+    if (allowReopen) {
+      store.clearClosed(sessionId);
+    } else if (store.isClosed(sessionId)) {
+      return null;
+    }
     const existing = store.get(sessionId);
     if (existing) {
       existing.closed = true;
@@ -473,9 +511,11 @@ export function createDeepStackExtension(options = {}) {
   }
 
   async function getOrInitState(ctx, lifecycle = 'active') {
-    const existing = store.get(resolveSessionId(ctx));
+    const sessionId = resolveSessionId(ctx);
+    if (store.isClosed(sessionId)) return null;
+    const existing = store.get(sessionId);
     if (existing && !existing.closed) return existing;
-    return initSessionState(ctx, lifecycle);
+    return initSessionState(ctx, lifecycle, { allowReopen: false });
   }
 
   async function closeSessionAsync(ctx) {
@@ -495,17 +535,70 @@ export function createDeepStackExtension(options = {}) {
         'warning',
       );
     }
-    store.deleteBySessionId(sessionId);
+    store.markClosed(sessionId);
     clearUi(ctx);
+  }
+
+  function isSessionInvalidated(state) {
+    return !state || state.closed || !store.isCurrent(state) || state.abortController.signal.aborted;
+  }
+
+  function checkManagedToolPermission(grant, rawToolName, toolLower) {
+    if (!toolLower) {
+      return {
+        ok: false,
+        reason: '[DeepStack] Blocked unnamed/empty tool invocation in managed mode.',
+      };
+    }
+    const allowedOps = Array.isArray(grant?.allowedOps) ? grant.allowedOps : [];
+    const role = grant?.role;
+    if (PURE_READ_TOOLS.has(toolLower)) {
+      if (allowedOps.includes('read') || allowedOps.includes(toolLower)) return { ok: true };
+      return { ok: false, reason: `[DeepStack] Blocked ${rawToolName}: role '${role}' lacks 'read' op in grant allowedOps.` };
+    }
+    if (WRITE_TOOLS.has(toolLower)) {
+      if (role === 'reviewer') {
+        return { ok: false, reason: `[DeepStack] Blocked ${rawToolName}: reviewer role is strictly read-only.` };
+      }
+      if (allowedOps.includes('write') || allowedOps.includes(toolLower)) return { ok: true };
+      return { ok: false, reason: `[DeepStack] Blocked ${rawToolName}: role '${role}' lacks 'write' op in grant allowedOps.` };
+    }
+    if (SHELL_TOOLS.has(toolLower)) {
+      if (role === 'reviewer') {
+        return { ok: false, reason: `[DeepStack] Blocked ${rawToolName}: reviewer role cannot execute shell tools.` };
+      }
+      if (allowedOps.includes(toolLower) || (toolLower === 'bash' && allowedOps.includes('exec'))) {
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        reason: `[DeepStack] Blocked ${rawToolName}: role '${role}' lacks explicit shell op ('${toolLower}'${toolLower === 'bash' ? "|'exec'" : ''}) in grant allowedOps.`,
+      };
+    }
+    // MCP, custom tools, subagents, nested unknown tools: fail closed unless explicitly allowed by exact name or tool:<name>.
+    const exactRaw = String(rawToolName || '').trim();
+    if (
+      allowedOps.includes(toolLower)
+      || (exactRaw && allowedOps.includes(exactRaw))
+      || allowedOps.includes(`tool:${toolLower}`)
+      || (exactRaw && allowedOps.includes(`tool:${exactRaw}`))
+    ) {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      reason: `[DeepStack] Blocked unmanaged/custom tool '${exactRaw || toolLower}': explicit op allowlist required in managed mode.`,
+    };
   }
 
   function register(pi) {
     pi.on('session_start', async (event, ctx) => {
-      await initSessionState(ctx, `session_start:${event?.reason || 'startup'}`);
+      await initSessionState(ctx, `session_start:${event?.reason || 'startup'}`, { allowReopen: true });
     });
 
     pi.on('model_select', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'model_select');
+      if (!state) return;
       if (event?.model) {
         state.modelLabel = `${event.model.provider}/${event.model.id}`;
       }
@@ -515,6 +608,7 @@ export function createDeepStackExtension(options = {}) {
     pi.on('before_agent_start', async (event, ctx) => {
       const bridge = await getBridge();
       const state = await getOrInitState(ctx, 'before_agent_start');
+      if (!state) return undefined;
       await refreshSessionContextAsync(ctx, state, bridge);
       if (!store.isCurrent(state)) return undefined;
 
@@ -534,23 +628,44 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.on('tool_call', async (event, ctx) => {
+      const sessionId = resolveSessionId(ctx);
+      if (store.isClosed(sessionId)) {
+        return {
+          block: true,
+          reason: `[DeepStack] Blocked late tool_call: session ${sessionId} is closed or invalidated.`,
+        };
+      }
       const bridge = await getBridge();
       const state = await getOrInitState(ctx, 'tool_call');
       const envOpts = readEnvOptions(envFallback);
       const toolLower = String(event?.toolName || '').trim().toLowerCase();
-      const isWrite = new Set(['write', 'edit', 'multiedit', 'notebookedit']).has(toolLower);
-      const isMutatingOrExec = isWrite || toolLower === 'bash';
+      const isWrite = WRITE_TOOLS.has(toolLower);
       const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
 
       try {
-        if (isWrite || (wantsManaged && isMutatingOrExec)) {
+        if (isSessionInvalidated(state)) {
+          return {
+            block: true,
+            reason: `[DeepStack] Blocked tool_call: session ${sessionId} was invalidated.`,
+          };
+        }
+
+        // In Managed mode EVERY tool invocation (read, write, shell, MCP, custom, subagent, nested)
+        // undergoes lightweight hot build/auth/revocation + strict allowedOps checks.
+        if (isWrite || wantsManaged) {
           await refreshSessionContextAsync(ctx, state, bridge, { useCachedBuild: wantsManaged });
+          if (isSessionInvalidated(state)) {
+            return {
+              block: true,
+              reason: `[DeepStack] Blocked tool_call: session ${sessionId} invalidated during authorization check.`,
+            };
+          }
           if (!state.buildIdentity?.ok) {
             state.guardStats.blocked += 1;
             syncUi(ctx, state, store);
             return {
               block: true,
-              reason: `[DeepStack] Blocked write: extension/core build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
+              reason: `[DeepStack] Blocked tool: extension/core build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
             };
           }
           if (wantsManaged) {
@@ -562,24 +677,20 @@ export function createDeepStackExtension(options = {}) {
                 reason: `[DeepStack] Blocked in managed mode: authorization failed (${state.managedAuthReason || 'denied'}).`,
               };
             }
-            const allowedOps = state.managedGrant?.allowedOps || [];
-            if (isWrite && !allowedOps.includes('write')) {
+            const opPerm = checkManagedToolPermission(state.managedGrant, event?.toolName, toolLower);
+            if (!opPerm.ok) {
               state.guardStats.blocked += 1;
-              syncUi(ctx, state, store);
-              return {
-                block: true,
-                reason: `[DeepStack] Blocked write: role '${state.managedGrant?.role}' lacks 'write' op in grant allowedOps.`,
+              state.guardStats.lastDecision = {
+                toolName: event?.toolName || 'unknown',
+                parentToolCallId: event?.parentToolCallId || null,
+                coverage: 'managed-op-denied',
+                blocked: true,
+                code: 'managed-op-denied',
               };
-            }
-            if (
-              toolLower === 'bash'
-              && !['bash', 'exec', 'verify', 'write'].some((op) => allowedOps.includes(op))
-            ) {
-              state.guardStats.blocked += 1;
               syncUi(ctx, state, store);
               return {
                 block: true,
-                reason: `[DeepStack] Blocked bash: role '${state.managedGrant?.role}' lacks execution op in grant allowedOps.`,
+                reason: opPerm.reason,
               };
             }
           }
@@ -599,6 +710,12 @@ export function createDeepStackExtension(options = {}) {
           runGitAsync: sessionBridge.runGitAsync,
           gitOpts: { sessionId: state.sessionId, signal: state.abortController.signal },
         });
+        if (isSessionInvalidated(state)) {
+          return {
+            block: true,
+            reason: `[DeepStack] Blocked tool_call: session ${sessionId} invalidated during guard evaluation.`,
+          };
+        }
 
         state.guardStats.lastDecision = {
           toolName: event?.toolName || 'unknown',
@@ -638,10 +755,74 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.on('user_bash', async (event, ctx) => {
+      const sessionId = resolveSessionId(ctx);
+      if (store.isClosed(sessionId)) {
+        return {
+          result: {
+            output: `[DeepStack] user_bash blocked: session ${sessionId} is closed or invalidated.`,
+            exitCode: 126,
+            cancelled: false,
+            truncated: false,
+          },
+        };
+      }
       const bridge = await getBridge();
       const state = await getOrInitState(ctx, 'user_bash');
-      await refreshSessionContextAsync(ctx, state, bridge);
       const envOpts = readEnvOptions(envFallback);
+      const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
+      await refreshSessionContextAsync(ctx, state, bridge, { useCachedBuild: wantsManaged });
+      if (isSessionInvalidated(state)) {
+        return {
+          result: {
+            output: `[DeepStack] user_bash blocked: session ${sessionId} was invalidated during authorization check.`,
+            exitCode: 126,
+            cancelled: false,
+            truncated: false,
+          },
+        };
+      }
+      if (!state.buildIdentity?.ok) {
+        state.guardStats.userBashBlocked += 1;
+        state.guardStats.blocked += 1;
+        syncUi(ctx, state, store);
+        return {
+          result: {
+            output: `[DeepStack] user_bash blocked: build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
+            exitCode: 126,
+            cancelled: false,
+            truncated: false,
+          },
+        };
+      }
+      if (wantsManaged) {
+        if (!state.managedAdmitted) {
+          state.guardStats.userBashBlocked += 1;
+          state.guardStats.blocked += 1;
+          syncUi(ctx, state, store);
+          return {
+            result: {
+              output: `[DeepStack] user_bash blocked in managed mode: authorization failed (${state.managedAuthReason || 'denied'}).`,
+              exitCode: 126,
+              cancelled: false,
+              truncated: false,
+            },
+          };
+        }
+        const allowedOps = state.managedGrant?.allowedOps || [];
+        if (state.managedGrant?.role === 'reviewer' || (!allowedOps.includes('user_bash') && !allowedOps.includes('bash'))) {
+          state.guardStats.userBashBlocked += 1;
+          state.guardStats.blocked += 1;
+          syncUi(ctx, state, store);
+          return {
+            result: {
+              output: `[DeepStack] user_bash blocked: role '${state.managedGrant?.role}' lacks user_bash/bash permission in grant.`,
+              exitCode: 126,
+              cancelled: false,
+              truncated: false,
+            },
+          };
+        }
+      }
       const verdict = evaluateUserBashPolicy({
         command: event?.command,
         excludeFromContext: event?.excludeFromContext,
@@ -661,18 +842,21 @@ export function createDeepStackExtension(options = {}) {
 
     pi.on('agent_end', async (_event, ctx) => {
       const state = await getOrInitState(ctx, 'agent_end_pending');
+      if (!state) return;
       state.lifecycle = 'agent_end_pending';
       syncUi(ctx, state, store);
     });
 
     pi.on('agent_before_settle', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settling');
+      if (!state) return;
       state.lifecycle = event?.continue ? 'continuing' : 'settling';
       syncUi(ctx, state, store);
     });
 
     pi.on('agent_settled', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settled');
+      if (!state) return;
       // R12-02: agent_settled is NOT delivery success and NEVER auto-records verify/review.
       const aborted = event?.aborted === true;
       state.lastAborted = aborted;
@@ -691,8 +875,14 @@ export function createDeepStackExtension(options = {}) {
     pi.registerCommand('deepstack-status', {
       description: 'Read-only DeepStack status, writer lease, staged index, and optional task verification',
       handler: async (args, ctx) => {
+        const sessionId = resolveSessionId(ctx);
+        if (store.isClosed(sessionId)) {
+          safeNotify(ctx, `[DeepStack] Refusing status update on closed session ${sessionId}.`, 'warning');
+          return;
+        }
         const bridge = await getBridge();
         const state = await getOrInitState(ctx, 'command:status');
+        if (!state) return;
         await refreshSessionContextAsync(ctx, state, bridge);
         const targetRepo = state.repoRoot || state.cwd;
         const taskId = String(args || '').trim() || null;
@@ -744,10 +934,17 @@ export function createDeepStackExtension(options = {}) {
     pi.registerCommand('deepstack-batch', {
       description: 'Execute an authorized governance-batch JSON plan file asynchronously',
       handler: async (args, ctx) => {
+        const sessionId = resolveSessionId(ctx);
+        if (store.isClosed(sessionId)) {
+          safeNotify(ctx, `[DeepStack] BLOCKED batch plan: session ${sessionId} is closed or invalidated.`, 'error');
+          return;
+        }
         const bridge = await getBridge();
         const state = await getOrInitState(ctx, 'command:batch');
-        await refreshSessionContextAsync(ctx, state, bridge);
-        if (!store.isCurrent(state)) return;
+        const envOpts = readEnvOptions(envFallback);
+        const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
+        await refreshSessionContextAsync(ctx, state, bridge, { useCachedBuild: wantsManaged });
+        if (isSessionInvalidated(state)) return;
 
         if (!state.buildIdentity?.ok) {
           safeNotify(ctx, `[DeepStack] Refusing batch: build identity mismatch (${state.buildIdentity?.reason}).`, 'error');
@@ -802,21 +999,19 @@ export function createDeepStackExtension(options = {}) {
           return;
         }
 
-        const envOpts = readEnvOptions(envFallback);
-        const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
         const claims = inspectBatchPlanClaims(plan, state.sessionId);
-        if (wantsManaged && !isReadOnlyBatchPlan(plan)) {
+        if (wantsManaged) {
           if (!state.managedAdmitted) {
             state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
             syncUi(ctx, state, store);
-            safeNotify(ctx, `[DeepStack] BLOCKED mutating batch plan: managed authorization failed (${state.managedAuthReason || 'denied'}).`, 'error');
+            safeNotify(ctx, `[DeepStack] BLOCKED batch plan: managed authorization failed (${state.managedAuthReason || 'denied'}).`, 'error');
             return;
           }
-          const allowedOps = state.managedGrant?.allowedOps || [];
-          if (!allowedOps.includes('write') && !allowedOps.includes('governance-batch')) {
+          const batchAuthz = authorizeBatchPlanForGrant(plan, state.managedGrant);
+          if (!batchAuthz.ok) {
             state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
             syncUi(ctx, state, store);
-            safeNotify(ctx, `[DeepStack] BLOCKED mutating batch plan: role '${state.managedGrant?.role}' lacks write/governance-batch op.`, 'error');
+            safeNotify(ctx, `[DeepStack] BLOCKED batch plan (${batchAuthz.reason}) for grant role '${state.managedGrant?.role}'.`, 'error');
             return;
           }
         }
@@ -832,6 +1027,7 @@ export function createDeepStackExtension(options = {}) {
           safeNotify(ctx, '[DeepStack] BLOCKED batch plan: self-session review is unsupported.', 'error');
           return;
         }
+        if (isSessionInvalidated(state)) return;
 
         const liveness = acquireOptionalLiveness(state.sessionId, state.sessionFile);
         try {
@@ -860,26 +1056,27 @@ export function createDeepStackExtension(options = {}) {
       description: 'R12-05/R12-07 rollback preflight: pause bridge, drain children, check sessions, leases & tasks',
       handler: async (_args, ctx) => {
         const bridge = await getBridge();
-        const state = await getOrInitState(ctx, 'command:rollback-check');
-        if (!bridge.isDraining()) {
+        const sessionId = resolveSessionId(ctx);
+        const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'command:rollback-check');
+        if (state && !bridge.isDraining()) {
           await refreshSessionContextAsync(ctx, state, bridge);
         }
 
         bridge.setDraining(true);
         const drain = await bridge.drainActiveChildren(1500, null, { all: true });
         if (!drain.drained) unverifiedDrainCount += drain.unverified || drain.remaining || 1;
-        if (!store.isCurrent(state)) return;
+        if (state && !store.isCurrent(state)) return;
 
-        const otherActiveSessions = store.activeSessionIds().filter((id) => id !== state.sessionId);
+        const otherActiveSessions = store.activeSessionIds().filter((id) => id !== sessionId);
         const readiness = await inspectRollbackReadinessAsync({
-          repo: state.repoRoot || state.cwd,
+          repo: state?.repoRoot || state?.cwd || ctx?.cwd || fallbackRoot,
           bridge,
           drainResult: drain,
           otherActiveSessions,
           unverifiedDrainCount,
           executionStopped: true,
         });
-        if (!store.isCurrent(state)) return;
+        if (state && !store.isCurrent(state)) return;
 
         const report = {
           draining: bridge.isDraining(),

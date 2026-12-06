@@ -190,6 +190,9 @@ async function evaluateInstallStatusAsync(exists, marker, opts) {
     } else {
       manifestVerification = await verifyBuildManifestAsync(sourceRoot, expectedManifest, {
         expectedManifestSha256: marker.manifestSha256 || undefined,
+        loaderDir: targetDir,
+        loaderEntryPath: path.join(targetDir, 'index.js'),
+        expectedManifestPath: manifestPath,
       });
       if (!manifestVerification.ok) {
         driftReasons.push(`manifest-drift:${manifestVerification.reason}`);
@@ -271,6 +274,10 @@ async function run() {
       deepstackRoot: sourceRoot,
       installMode: opts.mode,
       expectedVersion: extVersion,
+      ...(opts.mode === 'pinned' ? {
+        loaderDir: targetDir,
+        loaderEntryPath: path.join(targetDir, 'index.js'),
+      } : {}),
       ...(opts.mode === 'pinned' && entrySha256 ? { expectedEntrySha256: entrySha256 } : {}),
       ...(fullManifest ? { expectedManifestSha256: fullManifest.manifestSha256, expectedManifestPath: manifestOutPath } : {}),
     };

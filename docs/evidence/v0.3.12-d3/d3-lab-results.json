@@ -15,7 +15,8 @@
   "pinnedBuild": {
     "manifestSha256": "8a59a3e047898a5ebb1028a5c1596e483947c50162bf0f8b3415ef045419f420",
     "artifactCount": 77,
-    "immutableEnforced": true
+    "immutableEnforced": true,
+    "buildProvenanceNote": "Captured from the pre-reviewer D3 Linux lab build only. Subsequent post-reviewer edits in commit 222147c5 (manifestSha256: 3be5c52c9dd7fb185fd302352525b33f62267002fcc10c3f8e797b88d012ec17) and D3-R1 closure edits alter the artifact digest; prior lab PASS claims are NOT unconditionally transferred to later builds."
   },
   "osIsolation": {
     "kernel": "6.8.0-151-generic",

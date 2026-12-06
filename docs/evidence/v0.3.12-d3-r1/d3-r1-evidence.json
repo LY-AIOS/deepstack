@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "phase": "D3-R1-bounded-closure",
+  "date": "2026-12-06",
+  "soleIntegrationWriter": "Mac Antigravity",
+  "officialRelease": "v0.3.11",
+  "managedEnabledForProduction": false,
+  "buildProvenance": [
+    {
+      "stage": "D3 Linux Lab Execution Snapshot (pre-reviewer)",
+      "baselineRef": "4f03406f39e845960ba4c808f2878bd8f356484a + D3 lab build",
+      "manifestSha256": "8a59a3e047898a5ebb1028a5c1596e483947c50162bf0f8b3415ef045419f420",
+      "artifactCount": 77,
+      "linuxLabExecuted": true,
+      "unconditionallyValidForLaterBuilds": false,
+      "note": "Original Linux lab verification artifact; later edited by reviewer hardening and D3-R1 fixes."
+    },
+    {
+      "stage": "D3 Post-Reviewer Candidate (CI 47517029050)",
+      "commitSha": "222147c5bed1eeed09c1160a7cc4dabc3d92682a",
+      "manifestSha256": "3be5c52c9dd7fb185fd302352525b33f62267002fcc10c3f8e797b88d012ec17",
+      "artifactCount": 60,
+      "linuxLabExecuted": false,
+      "diffFromPrevious": "Applied 3 post-lab reviewer hardenings (build-manifest subdir walk, managed-auth hostSessionId & PASS guard, index.js batch allowedOps check) plus D3 docs/evidence.",
+      "reproducedDefects": ["D3-R06", "D3-R07", "D3-R08", "D3-R09", "D3-R10", "D3-R11", "D3-R12"]
+    },
+    {
+      "stage": "D3-R1 Final Candidate (current)",
+      "manifestSha256": "0ee691d1e87af27044abffe0b9b0800d2ed3587be14e1abc3b3391144bfa314d",
+      "artifactCount": 60,
+      "linuxLabExecuted": false,
+      "offlineVerifiedBy": [
+        "docs/evidence/v0.3.12-d3-r1/reproduce-d3-r1-counterexamples.mjs",
+        "scripts/verify.mjs",
+        "node --test tests/*.test.mjs"
+      ],
+      "diffFrom222147c5": [
+        "lib/build-manifest.mjs: full ancestor immutability walk, loader target binding verification, runtime executable immutability check",
+        "lib/managed-auth.mjs: immediate signed-revocation watermark ratchet + authority floors, strict pure evaluateExternalAcceptancePolicy with full scope/identity/freshness/formal-mode binding, authorizeBatchPlanForGrant least-privilege batch scoping",
+        "extensions/deepstack-pi/{index.js,install.mjs,lib/session-state.js}: instance-level watermark map, loaded-module root & NODE_OPTIONS fail-closed verification, closed-session permanent fence, unified Managed enforcement across tool_call/user_bash/deepstack-batch",
+        "tests/{managed-auth,envelope-security-concurrency}.test.mjs: R06-R10 counterexamples and deterministic exited child PID in R04a"
+      ]
+    }
+  ],
+  "preFixCounterexamplesOn222147c5": {
+    "D3-R06": {
+      "input": "epoch 1 grant PASS -> epoch 2 signed revocation denies grant-revoked (no manual watermark edit) -> replay epoch 1 revocation",
+      "actualOutput": { "step4_ok": true, "identityTrust": "authority-authorized", "watermarksAfterEpoch2": { "lastRevocationEpoch": 1 } },
+      "exitCode": 0,
+      "verdict": "REPRODUCED_DEFECT"
+    },
+    "D3-R07": {
+      "input": "evaluateExternalAcceptancePolicy with missing candidateSha, missing reviewerAuth, missing sessionIds, reviewerAuth.ok=false, lab-authority, cross-task mixing",
+      "actualOutput": { "allSixCounterexamplesReturnedAccepted": true },
+      "exitCode": 0,
+      "verdict": "REPRODUCED_DEFECT"
+    },
+    "D3-R08": {
+      "input": "executor grant for TASK-A invoking /deepstack-batch targeting TASK-B (envelope-escalate)",
+      "actualOutput": "Batch passed extension check and reached scripts/governance-batch.mjs (stopped only because TASK-B absent in repo)",
+      "exitCode": 0,
+      "verdict": "REPRODUCED_DEFECT"
+    },
+    "D3-R09": {
+      "input": "powershell tool, nested mcp__fs__write tool, user_bash after grant revocation under observe policy, late tool_call after session_shutdown",
+      "actualOutput": { "userBashAfterRevoke": "ALLOWED", "powershell": "ALLOWED", "mcpNested": "ALLOWED", "lateToolCallAfterShutdown": "RESURRECTED_AND_ALLOWED" },
+      "exitCode": 0,
+      "verdict": "REPRODUCED_DEFECT"
+    },
+    "D3-R10": {
+      "input": "writable ancestor above buildDir; mismatched deepstackRoot vs actually loaded module root",
+      "actualOutput": { "writableAncestorOk": true, "mismatchedRootOk": true },
+      "exitCode": 0,
+      "verdict": "REPRODUCED_DEFECT"
+    },
+    "D3-R11": {
+      "input": "computeBuildManifestAsync('.') on 222147c5 vs docs/evidence/v0.3.12-d3/d3-lab-results.json",
+      "actualOutput": { "headManifestSha256": "3be5c52c9dd7fb185fd302352525b33f62267002fcc10c3f8e797b88d012ec17", "labRecordedSha256": "8a59a3e047898a5ebb1028a5c1596e483947c50162bf0f8b3415ef045419f420", "differs": true },
+      "exitCode": 0,
+      "verdict": "REPRODUCED_DRIFT"
+    },
+    "D3-R12": {
+      "input": "inspect tests/envelope-security-concurrency.test.mjs line 639",
+      "actualOutput": { "hardcodedPid4242": true },
+      "exitCode": 0,
+      "verdict": "REPRODUCED_FLAKE_RISK"
+    }
+  },
+  "postFixVerifiedOnCurrentCandidate": {
+    "reproHarnessExitCode": 0,
+    "allPassed": true,
+    "manifestSha256": "0ee691d1e87af27044abffe0b9b0800d2ed3587be14e1abc3b3391144bfa314d",
+    "artifactCount": 60,
+    "checks": [
+      { "id": "D3-R06", "verdict": "PASS", "observed": "epoch 2 revocation advances watermark automatically -> epoch 1 replay fails revocation-rollback-detected; minRevocationEpoch floor blocks cross-restart replay" },
+      { "id": "D3-R07", "verdict": "PASS", "observed": "rejects all 10 adversarial counterexamples; enforces formal-mode authority separation and caller-must-supply-verified-inputs contract" },
+      { "id": "D3-R08", "verdict": "PASS", "observed": "authorizeBatchPlanForGrant rejects cross-task/attempt/package/role, broad write/governance-batch, and control-plane-only ops" },
+      { "id": "D3-R09", "verdict": "PASS", "observed": "Managed checks all tools (incl. powershell/MCP/custom/nested), user_bash even under observe, deepstack-batch, and permanently fences closed/switched sessions" },
+      { "id": "D3-R10", "verdict": "PASS", "observed": "ancestor-chain immutability, loader-target binding, runtime-executable immutability, loaded-module-root match, and NODE_OPTIONS refusal enforced" },
+      { "id": "D3-R12", "verdict": "PASS", "observed": "ephemeral exited child pid verified ESRCH dynamically; live process.pid still refused recover-owner-live" }
+    ]
+  }
+}

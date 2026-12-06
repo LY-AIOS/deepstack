@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeepStack v0.3.12 D4/D5 Real-Agent Joint Acceptance Run Record",
+  "type": "object",
+  "required": [
+    "schema",
+    "runId",
+    "taskCategory",
+    "pathMode",
+    "modelTier",
+    "modelId",
+    "deepstackCommitSha",
+    "buildManifestSha256",
+    "status",
+    "metrics",
+    "acceptance"
+  ],
+  "properties": {
+    "schema": { "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "taskCategory": { "enum": ["T1-small-bugfix", "T2-cross-file-feature", "T3-fault-recovery-review"] },
+    "pathMode": { "enum": ["traditional-full-governance", "native-managed"] },
+    "modelTier": { "enum": ["local", "strong-coding"] },
+    "modelId": { "type": "string", "minLength": 1 },
+    "deepstackCommitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "buildManifestSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "status": { "enum": ["PASS", "FAIL", "INCOMPLETE", "TIMEOUT"] },
+    "metrics": {
+      "type": "object",
+      "required": [
+        "passed",
+        "totalWallMs",
+        "llmWaitMs",
+        "governanceMs",
+        "inputTokens",
+        "outputTokens",
+        "totalTokens",
+        "toolCalls",
+        "gitCalls",
+        "humanInterventions",
+        "autoRepairCount",
+        "reworkAttempts",
+        "revocationTested",
+        "revocationBlockedCleanly"
+      ],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "totalWallMs": { "type": "number", "minimum": 0 },
+        "llmWaitMs": { "type": "number", "minimum": 0 },
+        "governanceMs": { "type": "number", "minimum": 0 },
+        "inputTokens": { "type": "integer", "minimum": 0 },
+        "outputTokens": { "type": "integer", "minimum": 0 },
+        "totalTokens": { "type": "integer", "minimum": 0 },
+        "toolCalls": { "type": "integer", "minimum": 0 },
+        "gitCalls": { "type": "integer", "minimum": 0 },
+        "humanInterventions": { "type": "integer", "minimum": 0 },
+        "autoRepairCount": { "type": "integer", "minimum": 0 },
+        "reworkAttempts": { "type": "integer", "minimum": 0 },
+        "revocationTested": { "type": "boolean" },
+        "revocationBlockedCleanly": { "type": ["boolean", "null"] }
+      }
+    },
+    "acceptance": {
+      "type": "object",
+      "required": ["candidateSha", "ciStatus", "envelopeVerifyStatus", "independentReviewStatus", "externalPolicyAccepted", "formalAcceptance", "reasons"],
+      "properties": {
+        "candidateSha": { "type": ["string", "null"] },
+        "ciStatus": { "enum": ["PASS", "FAIL", "UNKNOWN", "SKIPPED"] },
+        "envelopeVerifyStatus": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+        "independentReviewStatus": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+        "externalPolicyAccepted": { "type": "boolean" },
+        "formalAcceptance": { "type": "boolean" },
+        "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
