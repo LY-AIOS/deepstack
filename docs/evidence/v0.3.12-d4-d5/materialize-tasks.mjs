@@ -612,6 +612,7 @@ export function materializeTask(outDir, taskKey) {
 
   git(originDir, ['init', '--bare', '-b', 'main']);
   git(repoDir, ['init', '-b', 'main']);
+  git(repoDir, ['config', 'core.autocrlf', 'false']);
   git(repoDir, ['remote', 'add', 'origin', originDir]);
 
   writeFiles(repoDir, built.repoFiles);

@@ -133,6 +133,7 @@ export function verifyFormalTaskAcceptance({
     if (init.status !== 0) {
       reasons.push('isolated-checkout-init-failed');
     } else {
+      spawnGit(['config', 'core.autocrlf', 'false'], { cwd: tempVerifyRepo });
       const fetch = spawnGit(['fetch', '--quiet', absRepo, candidateSha], { cwd: tempVerifyRepo });
       const checkout = fetch.status === 0
         ? spawnGit(['checkout', '--quiet', '--detach', 'FETCH_HEAD'], { cwd: tempVerifyRepo })
