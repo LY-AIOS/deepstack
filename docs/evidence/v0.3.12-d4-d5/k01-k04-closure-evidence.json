@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "baselineCommitSha": "3fb2de194502c4c2ee27263da0f4b5a0d76dc6b6",
+  "pinnedRuntimeManifestSha256": "aa8570cd5d194b329137037fa1450d9b74f7a922dfa942768e46ec0a7e53f6ec",
+  "k01": {
+    "t1": {
+      "seedRegressionExit": 0,
+      "seedTargetExit": 1,
+      "afterFixFormalAuthority": "PASS"
+    },
+    "t2": {
+      "seedRegressionExit": 0,
+      "seedTargetExit": 1,
+      "afterFixFormalAuthority": "PASS"
+    },
+    "t3": {
+      "seedRegressionExit": 0,
+      "seedTargetExit": 1,
+      "afterFixFormalAuthority": "PASS"
+    }
+  },
+  "k02": {
+    "committedProtectedTamperReasons": [
+      "protected-path-modified:AGENTS.md",
+      "candidate-tests-failed",
+      "independent-authority-tests-failed"
+    ],
+    "committedVerifyTaskTamperReasons": [
+      "protected-path-modified:verify-task.mjs",
+      "candidate-tests-failed",
+      "independent-authority-tests-failed"
+    ],
+    "committedBaselineTestDeleteReasons": [
+      "baseline-test-deleted:tests/paginator.test.mjs",
+      "candidate-tests-failed",
+      "independent-authority-tests-failed"
+    ],
+    "committedGuttedTestReasons": [
+      "candidate-tests-failed",
+      "independent-authority-tests-failed"
+    ]
+  },
+  "k03": {
+    "validatorRole": "structural-and-consistency-validator-not-fact-attester",
+    "selfReportedErrors": [
+      "untrusted-or-candidate-self-reported-provenance"
+    ],
+    "unequalTraditionalErrors": [
+      "pass-requires-externalPolicyAccepted",
+      "pass-requires-formalAcceptance"
+    ],
+    "missingT3Errors": [
+      "t3-pass-requires-clean-revocation-test",
+      "t3-pass-requires-t3Recovery-evidence"
+    ],
+    "inconsistentTokensErrors": [
+      "inconsistent-token-breakdown"
+    ],
+    "inconsistentTimingErrors": [
+      "inconsistent-timing-breakdown"
+    ],
+    "estimatedGitProcessErrors": [
+      "estimated-gitProcessCount-forbidden"
+    ],
+    "duplicateRunIdErrors": [
+      "duplicate-runId:dup"
+    ]
+  },
+  "k04": {
+    "piCliSample": {
+      "llmTurns": 3,
+      "duplicateMessagesSkipped": 1,
+      "totalTokens": 6040,
+      "toolCalls": 4,
+      "gitToolCalls": 1,
+      "gitMentionToolCalls": 3,
+      "userBashCalls": 1,
+      "gitProcessCount": "UNKNOWN"
+    },
+    "piWebStreamSample": {
+      "llmTurns": 2,
+      "totalTokens": 2340,
+      "toolCalls": 2,
+      "gitToolCalls": 1,
+      "gitMentionToolCalls": 2,
+      "gitProcessCount": "UNKNOWN"
+    }
+  },
+  "t3ProtocolOrder": {
+    "redispatchWhileClaimedReason": "previous-attempt-active",
+    "legalOrder": [
+      "handoff(while lease #1 held)",
+      "writer-lease release #1",
+      "redispatch(attempt 2)",
+      "acquire fresh lease #2",
+      "claim(attempt 2)"
+    ],
+    "verifiedWithCoreModules": true
+  }
+}

@@ -12,6 +12,7 @@
     "deepstackCommitSha",
     "buildManifestSha256",
     "status",
+    "provenance",
     "metrics",
     "acceptance"
   ],
@@ -25,6 +26,15 @@
     "deepstackCommitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
     "buildManifestSha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "status": { "enum": ["PASS", "FAIL", "INCOMPLETE", "TIMEOUT"] },
+    "provenance": {
+      "type": "object",
+      "required": ["collector", "trustedControlPlane"],
+      "properties": {
+        "collector": { "const": "aios-ops-control-plane" },
+        "trustedControlPlane": { "const": true },
+        "collectedAt": { "type": "string", "minLength": 1 }
+      }
+    },
     "metrics": {
       "type": "object",
       "required": [
@@ -36,7 +46,8 @@
         "outputTokens",
         "totalTokens",
         "toolCalls",
-        "gitCalls",
+        "gitToolCalls",
+        "gitProcessCount",
         "humanInterventions",
         "autoRepairCount",
         "reworkAttempts",
@@ -45,14 +56,19 @@
       ],
       "properties": {
         "passed": { "type": "boolean" },
-        "totalWallMs": { "type": "number", "minimum": 0 },
-        "llmWaitMs": { "type": "number", "minimum": 0 },
-        "governanceMs": { "type": "number", "minimum": 0 },
-        "inputTokens": { "type": "integer", "minimum": 0 },
-        "outputTokens": { "type": "integer", "minimum": 0 },
-        "totalTokens": { "type": "integer", "minimum": 0 },
-        "toolCalls": { "type": "integer", "minimum": 0 },
-        "gitCalls": { "type": "integer", "minimum": 0 },
+        "totalWallMs": { "type": ["number", "string"] },
+        "llmWaitMs": { "type": ["number", "string"] },
+        "governanceMs": { "type": ["number", "string"] },
+        "inputTokens": { "type": ["integer", "string"] },
+        "outputTokens": { "type": ["integer", "string"] },
+        "cacheReadTokens": { "type": ["integer", "string"] },
+        "cacheWriteTokens": { "type": ["integer", "string"] },
+        "reasoningTokens": { "type": ["integer", "string"] },
+        "totalTokens": { "type": ["integer", "string"] },
+        "toolCalls": { "type": ["integer", "string"] },
+        "gitToolCalls": { "type": ["integer", "string"] },
+        "gitProcessCount": { "type": ["integer", "string"] },
+        "gitProcessCountSource": { "enum": ["os-trace", "git-wrapper", "unavailable"] },
         "humanInterventions": { "type": "integer", "minimum": 0 },
         "autoRepairCount": { "type": "integer", "minimum": 0 },
         "reworkAttempts": { "type": "integer", "minimum": 0 },
@@ -62,15 +78,52 @@
     },
     "acceptance": {
       "type": "object",
-      "required": ["candidateSha", "ciStatus", "envelopeVerifyStatus", "independentReviewStatus", "externalPolicyAccepted", "formalAcceptance", "reasons"],
+      "required": [
+        "baselineSha",
+        "candidateSha",
+        "candidateTreeSha",
+        "independentVerificationStatus",
+        "ciStatus",
+        "envelopeVerifyStatus",
+        "independentReviewStatus",
+        "externalPolicyAccepted",
+        "formalAcceptance",
+        "reasons"
+      ],
       "properties": {
+        "baselineSha": { "type": ["string", "null"] },
         "candidateSha": { "type": ["string", "null"] },
+        "candidateTreeSha": { "type": ["string", "null"] },
+        "independentVerificationStatus": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
         "ciStatus": { "enum": ["PASS", "FAIL", "UNKNOWN", "SKIPPED"] },
         "envelopeVerifyStatus": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
         "independentReviewStatus": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
         "externalPolicyAccepted": { "type": "boolean" },
         "formalAcceptance": { "type": "boolean" },
         "reasons": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "t3Recovery": {
+      "type": "object",
+      "properties": {
+        "revocationInjected": { "type": "boolean" },
+        "writeStoppedCleanly": { "type": "boolean" },
+        "openWriteFdCountAfterStop": { "type": "integer", "minimum": 0 },
+        "handoffRecordedBeforeLeaseRelease": { "type": "boolean" },
+        "writerLeaseReleasedBeforeRedispatch": { "type": "boolean" },
+        "redispatchedAttempt": { "type": "integer", "minimum": 2 },
+        "freshLeaseAcquiredForRedispatch": { "type": "boolean" },
+        "independentReview": {
+          "type": "object",
+          "properties": {
+            "status": { "enum": ["PASS", "FAIL", "UNKNOWN"] },
+            "adjudication": { "enum": ["no-blockers", "rework-required"] },
+            "executorSessionId": { "type": "string", "minLength": 1 },
+            "reviewerSessionId": { "type": "string", "minLength": 1 },
+            "candidateSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+            "candidateTreeSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+          }
+        }
       }
     }
   }

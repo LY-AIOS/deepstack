@@ -1,0 +1,18 @@
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"id":"stream-u1","role":"user","content":[{"type":"text","text":"Run tests and inspect status."}]}}
+{"type":"message_end","message":{"id":"stream-u1","role":"user","content":[{"type":"text","text":"Run tests and inspect status."}]}}
+{"type":"message_start","message":{"id":"stream-a1","role":"assistant","content":[]}}
+{"type":"message_update","message":{"id":"stream-a1","role":"assistant","content":[{"type":"text","text":"Let me "}]},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"Let me "}}
+{"type":"message_update","message":{"id":"stream-a1","role":"assistant","content":[{"type":"toolCall","id":"call_stream_1","name":"bash","arguments":{"command":"git status && node verify-task.mjs"}}]},"assistantMessageEvent":{"type":"toolcall_end","contentIndex":1}}
+{"type":"message_end","message":{"id":"stream-a1","role":"assistant","responseId":"resp-stream-1","content":[{"type":"toolCall","id":"call_stream_1","name":"bash","arguments":{"command":"git status && node verify-task.mjs"}},{"type":"toolCall","id":"call_stream_2","name":"read","arguments":{"path":".git/HEAD"}}],"usage":{"input":900,"output":110,"cacheRead":100,"cacheWrite":0,"totalTokens":1110},"stopReason":"toolUse","durationMs":1420}}
+{"type":"tool_execution_start","toolCallId":"call_stream_1","toolName":"bash","args":{"command":"git status && node verify-task.mjs"}}
+{"type":"tool_execution_update","toolCallId":"call_stream_1","toolName":"bash","args":{"command":"git status && node verify-task.mjs"},"partialResult":{"content":[{"type":"text","text":"running"}]}}
+{"type":"tool_execution_end","toolCallId":"call_stream_1","toolName":"bash","result":{"content":[{"type":"text","text":"clean"}]},"isError":false,"durationMs":88}
+{"type":"tool_execution_start","toolCallId":"call_stream_2","toolName":"read","args":{"path":".git/HEAD"}}
+{"type":"tool_execution_end","toolCallId":"call_stream_2","toolName":"read","result":{"content":[{"type":"text","text":"ref: refs/heads/main"}]},"isError":false,"durationMs":3}
+{"type":"turn_end","message":{"id":"stream-a1","role":"assistant","responseId":"resp-stream-1","content":[{"type":"toolCall","id":"call_stream_1","name":"bash","arguments":{"command":"git status && node verify-task.mjs"}},{"type":"toolCall","id":"call_stream_2","name":"read","arguments":{"path":".git/HEAD"}}],"usage":{"input":900,"output":110,"cacheRead":100,"cacheWrite":0,"totalTokens":1110},"stopReason":"toolUse","durationMs":1420},"toolResults":[{"role":"toolResult","toolCallId":"call_stream_1","toolName":"bash"},{"role":"toolResult","toolCallId":"call_stream_2","toolName":"read"}]}
+{"type":"turn_start"}
+{"type":"message_end","message":{"id":"stream-a2","role":"assistant","responseId":"resp-stream-2","content":[{"type":"text","text":"All checks passed."}],"usage":{"input":250,"output":30,"cacheRead":950,"cacheWrite":0,"totalTokens":1230},"stopReason":"stop","durationMs":610}}
+{"type":"turn_end","message":{"id":"stream-a2","role":"assistant","responseId":"resp-stream-2","content":[{"type":"text","text":"All checks passed."}],"usage":{"input":250,"output":30,"cacheRead":950,"cacheWrite":0,"totalTokens":1230},"stopReason":"stop","durationMs":610},"toolResults":[]}
+{"type":"agent_end","messages":[{"id":"stream-a1","role":"assistant","responseId":"resp-stream-1","usage":{"input":900,"output":110,"cacheRead":100,"cacheWrite":0,"totalTokens":1110},"durationMs":1420},{"id":"stream-a2","role":"assistant","responseId":"resp-stream-2","usage":{"input":250,"output":30,"cacheRead":950,"cacheWrite":0,"totalTokens":1230},"durationMs":610}]}
