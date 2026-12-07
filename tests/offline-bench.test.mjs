@@ -12,6 +12,13 @@ function runBench(args = []) {
     cwd: root,
     encoding: "utf8",
     shell: false,
+    env: {
+      ...process.env,
+      HTTP_PROXY: "http://127.0.0.1:1",
+      HTTPS_PROXY: "http://127.0.0.1:1",
+      ALL_PROXY: "http://127.0.0.1:1",
+      GIT_TERMINAL_PROMPT: "0",
+    },
   });
 }
 

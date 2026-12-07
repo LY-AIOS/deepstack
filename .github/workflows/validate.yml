@@ -45,7 +45,7 @@ jobs:
       - run: node scripts/check-plugin.mjs --compact
       - name: suites (contracts, evidence, hooks)
         timeout-minutes: 8
-        run: node --test --test-timeout=180000 tests/agent-preflight.test.mjs tests/ci-evidence.test.mjs tests/compact-output.test.mjs tests/hook-runner.test.mjs tests/install-hooks.test.mjs tests/issue-governance.test.mjs tests/managed-auth.test.mjs tests/manifest-provenance.test.mjs tests/model-policy.test.mjs tests/offline-bench.test.mjs tests/pi-extension-security.test.mjs tests/pi-extension.test.mjs tests/project-doctor.test.mjs tests/readonly-guard.test.mjs tests/review-evidence.test.mjs tests/security-audit.test.mjs tests/security-boundaries.test.mjs tests/fail-open-p2.test.mjs
+        run: node --test --test-timeout=180000 tests/agent-preflight.test.mjs tests/ci-evidence.test.mjs tests/compact-output.test.mjs tests/d4-d5-kit.test.mjs tests/hook-runner.test.mjs tests/install-hooks.test.mjs tests/issue-governance.test.mjs tests/managed-auth.test.mjs tests/manifest-provenance.test.mjs tests/model-policy.test.mjs tests/offline-bench.test.mjs tests/pi-extension-security.test.mjs tests/pi-extension.test.mjs tests/project-doctor.test.mjs tests/readonly-guard.test.mjs tests/review-evidence.test.mjs tests/security-audit.test.mjs tests/security-boundaries.test.mjs tests/fail-open-p2.test.mjs
       - name: suites (scm, staged, gates, acceptance)
         if: always()
         timeout-minutes: 10

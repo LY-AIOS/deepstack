@@ -96,18 +96,45 @@ test('quality-gate plan --compact omits NOT_CONFIGURED categories', () => {
   assert.equal(out.components.backend.test?.status, 'NOT_RUN');
 });
 
-test('project-doctor --compact outputs single-line compact JSON with preserved status and exit codes', () => {
-  const full = spawnSync(process.execPath, ['scripts/project-doctor.mjs', root], {
+test('project-doctor --compact outputs single-line compact JSON with preserved status and exit codes', (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'deepstack-compact-doctor-'));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 }));
+  const origin = path.join(base, 'origin.git');
+  const repo = path.join(base, 'repo');
+  fs.mkdirSync(origin, { recursive: true });
+  fs.mkdirSync(repo, { recursive: true });
+  git(origin, 'init', '--bare', '-b', 'main');
+  git(repo, 'init', '-b', 'main');
+  git(repo, 'config', 'user.email', 'fixture@example.test');
+  git(repo, 'config', 'user.name', 'fixture');
+  git(repo, 'remote', 'add', 'origin', origin);
+  fs.writeFileSync(path.join(repo, 'AGENTS.md'), '# Fixture\n');
+  fs.writeFileSync(path.join(repo, 'package.json'), JSON.stringify({
+    name: 'doctor-compact-fixture',
+    version: '0.0.0',
+    type: 'module',
+    scripts: { verify: 'node -e "process.exit(0)"', test: 'node -e "process.exit(0)"' },
+  }));
+  fs.writeFileSync(path.join(repo, 'deepstack.config.json'), JSON.stringify({
+    git: { workflow: 'branch-pr', baseBranch: 'main', remote: 'origin', writerPolicy: 'none' },
+  }));
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'seed');
+  git(repo, 'push', '-u', 'origin', 'HEAD:refs/heads/main');
+
+  const full = spawnSync(process.execPath, ['scripts/project-doctor.mjs', repo], {
     cwd: root, encoding: 'utf8', shell: false,
   });
-  const compact = spawnSync(process.execPath, ['scripts/project-doctor.mjs', root, '--compact'], {
+  const compact = spawnSync(process.execPath, ['scripts/project-doctor.mjs', repo, '--compact'], {
     cwd: root, encoding: 'utf8', shell: false,
   });
+  assert.equal(full.status, 0, full.stderr);
   assert.equal(compact.status, full.status);
   assert.equal(compact.stdout.trim().includes('\n'), false, 'expected single-line JSON');
   assert.ok(compact.stdout.length < full.stdout.length, 'compact output must be shorter than default');
   const fullObj = JSON.parse(full.stdout);
   const compactObj = JSON.parse(compact.stdout);
+  assert.equal(fullObj.status, 'READONLY_READY');
   assert.equal(compactObj.status, fullObj.status);
   assert.deepEqual(compactObj.technologies, fullObj.technologies);
   assert.deepEqual(compactObj.authorityPaths, fullObj.authorityPaths);

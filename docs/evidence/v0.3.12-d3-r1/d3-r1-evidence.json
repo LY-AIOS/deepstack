@@ -25,20 +25,32 @@
       "reproducedDefects": ["D3-R06", "D3-R07", "D3-R08", "D3-R09", "D3-R10", "D3-R11", "D3-R12"]
     },
     {
-      "stage": "D3-R1 Final Candidate (current)",
+      "stage": "D3-R1 Closure Commit (CI 47589052552)",
+      "commitSha": "817b10f6e9d9ca202d82c216d3045a2e9ee63527",
       "manifestSha256": "0ee691d1e87af27044abffe0b9b0800d2ed3587be14e1abc3b3391144bfa314d",
       "artifactCount": 60,
       "linuxLabExecuted": false,
       "offlineVerifiedBy": [
         "docs/evidence/v0.3.12-d3-r1/reproduce-d3-r1-counterexamples.mjs",
         "scripts/verify.mjs",
-        "node --test tests/*.test.mjs"
+        "node --test --test-concurrency=1 tests/*.test.mjs"
       ],
       "diffFrom222147c5": [
         "lib/build-manifest.mjs: full ancestor immutability walk, loader target binding verification, runtime executable immutability check",
         "lib/managed-auth.mjs: immediate signed-revocation watermark ratchet + authority floors, strict pure evaluateExternalAcceptancePolicy with full scope/identity/freshness/formal-mode binding, authorizeBatchPlanForGrant least-privilege batch scoping",
         "extensions/deepstack-pi/{index.js,install.mjs,lib/session-state.js}: instance-level watermark map, loaded-module root & NODE_OPTIONS fail-closed verification, closed-session permanent fence, unified Managed enforcement across tool_call/user_bash/deepstack-batch",
         "tests/{managed-auth,envelope-security-concurrency}.test.mjs: R06-R10 counterexamples and deterministic exited child PID in R04a"
+      ]
+    },
+    {
+      "stage": "D4/D5 Pre-Joint-Acceptance Candidate (current)",
+      "manifestSha256": "aa8570cd5d194b329137037fa1450d9b74f7a922dfa942768e46ec0a7e53f6ec",
+      "artifactCount": 60,
+      "linuxLabExecuted": false,
+      "diffFrom817b10f6": [
+        "scripts/offline-bench.mjs + tests/{offline-bench,compact-output}.test.mjs: isolated local bare origin.git fixture removes unnecessary live GitHub network dependency under parallel test execution",
+        "docs/evidence/v0.3.12-d4-d5/{materialize-tasks,collect-and-validate-metrics}.mjs + tests/d4-d5-kit.test.mjs: D4/D5 T1/T2/T3 real-LLM task materializer and Pi JSONL metrics collector/anti-fabrication validator",
+        "docs/V0.3.12-D3-CROSS-REPO-CONTRACT.md: AIOS-OPS f1606d8b reconciliation and envelope-redispatch/reworkCap/DS-PAR compatibility checkpoints"
       ]
     }
   ],
@@ -89,7 +101,7 @@
   "postFixVerifiedOnCurrentCandidate": {
     "reproHarnessExitCode": 0,
     "allPassed": true,
-    "manifestSha256": "0ee691d1e87af27044abffe0b9b0800d2ed3587be14e1abc3b3391144bfa314d",
+    "manifestSha256": "aa8570cd5d194b329137037fa1450d9b74f7a922dfa942768e46ec0a7e53f6ec",
     "artifactCount": 60,
     "checks": [
       { "id": "D3-R06", "verdict": "PASS", "observed": "epoch 2 revocation advances watermark automatically -> epoch 1 replay fails revocation-rollback-detected; minRevocationEpoch floor blocks cross-restart replay" },

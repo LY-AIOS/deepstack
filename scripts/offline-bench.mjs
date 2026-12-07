@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readJsonFrom } from '../lib/runtime.mjs';
+import { spawnGit } from "../lib/git-env.mjs";
+import { readJsonFrom } from "../lib/runtime.mjs";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -60,14 +62,88 @@ function measureCompact(scriptRel, args = [], validStatuses = [0], requireJson =
   };
 }
 
-function collectBench() {
+function withLocalDoctorFixture(fn) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "deepstack-bench-doctor-"));
+  const originDir = path.join(base, "origin.git");
+  const repoDir = path.join(base, "repo");
+  const g = (cwd, args) => {
+    const res = spawnGit(args, { cwd });
+    if (res.status !== 0) {
+      throw new Error(`git ${args.join(" ")} failed: ${res.stderr || res.stdout}`);
+    }
+    return res;
+  };
+  try {
+    fs.mkdirSync(originDir, { recursive: true });
+    fs.mkdirSync(repoDir, { recursive: true });
+    g(originDir, ["init", "--bare", "-b", "main"]);
+    g(repoDir, ["init", "-b", "main"]);
+    g(repoDir, ["remote", "add", "origin", originDir]);
+
+    fs.writeFileSync(path.join(repoDir, "AGENTS.md"), "# Fixture Repo\n", "utf8");
+    fs.writeFileSync(
+      path.join(repoDir, "package.json"),
+      `${JSON.stringify(
+        {
+          name: "deepstack-offline-bench-fixture",
+          version: "0.0.0",
+          private: true,
+          type: "module",
+          scripts: {
+            verify: "node -e \"process.exit(0)\"",
+            test: "node -e \"process.exit(0)\"",
+            "check-plugin": "node -e \"process.exit(0)\"",
+          },
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repoDir, "deepstack.config.json"),
+      `${JSON.stringify(
+        {
+          git: {
+            workflow: "branch-pr",
+            baseBranch: "main",
+            remote: "origin",
+            writerPolicy: "none",
+          },
+          hooks: {
+            protectedPaths: ["AGENTS.md", "deepstack.config.json"],
+          },
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    for (const dir of ["docs", "evals", "extensions", "lib", "scripts", "skills", "templates", "tests"]) {
+      fs.mkdirSync(path.join(repoDir, dir), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, dir, ".keep"), "", "utf8");
+    }
+    g(repoDir, ["add", "."]);
+    g(repoDir, ["-c", "user.email=bench@example.invalid", "-c", "user.name=bench", "commit", "-m", "seed"]);
+    g(repoDir, ["push", "-u", "origin", "HEAD:refs/heads/main"]);
+    return fn(repoDir);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+}
+
+function collectBench(projectRepo = null) {
   const contextBudget = {
     deepstackRouter: measureFileBudget("skills/deepstack/SKILL.md", 5632),
     goalSkill: measureFileBudget("skills/goal/SKILL.md", 2200),
   };
 
+  const projectDoctor = projectRepo
+    ? measureCompact("scripts/project-doctor.mjs", [path.resolve(projectRepo)], [0, 1, 3], true)
+    : withLocalDoctorFixture((fixtureRepo) => measureCompact("scripts/project-doctor.mjs", [fixtureRepo], [0, 1, 3], true));
+
   const compactReduction = {
-    projectDoctor: measureCompact("scripts/project-doctor.mjs", ["."], [0, 1, 3], true),
+    projectDoctor,
     checkPlugin: measureCompact("scripts/check-plugin.mjs", [], [0], false),
   };
 
@@ -174,8 +250,17 @@ function toMarkdown(report) {
   ].join("\n");
 }
 
-const args = new Set(process.argv.slice(2));
-const report = collectBench();
+const argv = process.argv.slice(2);
+const args = new Set();
+let projectRepo = null;
+for (let i = 0; i < argv.length; i += 1) {
+  if (argv[i] === "--project-repo") {
+    projectRepo = argv[++i] || null;
+  } else {
+    args.add(argv[i]);
+  }
+}
+const report = collectBench(projectRepo);
 if (!report.ok) process.exitCode = 1;
 
 if (args.has("--markdown")) {
