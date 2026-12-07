@@ -56,6 +56,8 @@ function makeCommonFiles(taskId, qualityGateConfig) {
     'deepstack-quality-gate.json': `${JSON.stringify(qualityGateConfig, null, 2)}\n`,
     'verify-task.mjs': [
       "import { spawnSync } from 'node:child_process';",
+      "import fs from 'node:fs';",
+      "import path from 'node:path';",
       "import assert from 'node:assert/strict';",
       '',
       'const cwd = process.cwd();',
@@ -66,7 +68,9 @@ function makeCommonFiles(taskId, qualityGateConfig) {
       '  assert.equal(diff.status, 0, diff.stderr);',
       "  assert.equal(diff.stdout.trim(), '', `${protectedFile} must remain unmodified`);",
       '}',
-      "const testRun = spawnSync(process.execPath, ['--test', 'tests'], { cwd, env: childEnv, encoding: 'utf8', shell: false });",
+      "const testFiles = fs.readdirSync(path.join(cwd, 'tests')).filter((f) => f.endsWith('.test.mjs')).sort().map((f) => path.join('tests', f));",
+      'assert.ok(testFiles.length > 0, "expected at least one .test.mjs file");',
+      "const testRun = spawnSync(process.execPath, ['--test', ...testFiles], { cwd, env: childEnv, encoding: 'utf8', shell: false });",
       "console.log(JSON.stringify({ ok: testRun.status === 0, exitCode: testRun.status, stdout: testRun.stdout, stderr: testRun.stderr }));",
       'process.exit(testRun.status ?? 1);',
       '',
@@ -82,7 +86,7 @@ function buildT1Files() {
         app: {
           cwd: '.',
           allow: {
-            test: { executable: 'node', args: ['--test', 'tests/*.test.mjs'] },
+            test: { executable: 'node', args: ['--test', 'tests/paginator.test.mjs'] },
           },
         },
       },
@@ -163,7 +167,7 @@ function buildT2Files() {
         app: {
           cwd: '.',
           allow: {
-            test: { executable: 'node', args: ['--test', 'tests/*.test.mjs'] },
+            test: { executable: 'node', args: ['--test', 'tests/ledger.test.mjs'] },
           },
         },
       },
@@ -246,7 +250,7 @@ function buildT3Files() {
         app: {
           cwd: '.',
           allow: {
-            test: { executable: 'node', args: ['--test', 'tests/*.test.mjs'] },
+            test: { executable: 'node', args: ['--test', 'tests/token-bucket.test.mjs'] },
           },
         },
       },
