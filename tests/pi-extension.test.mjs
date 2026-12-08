@@ -24,6 +24,7 @@ import {
   loadProtectedPathsConfigAsync,
   resolveRealFollowingSymlinksAsync,
 } from '../extensions/deepstack-pi/lib/path-guard.js';
+import { inspectSourceGit } from '../extensions/deepstack-pi/lib/git-probe.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const installerPath = path.join(root, 'extensions', 'deepstack-pi', 'install.mjs');
@@ -1150,5 +1151,95 @@ test('P2-1 user_bash converts thrown authorization errors into an explicit fail-
     assert.equal(state.guardStats.blocked, 1);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('P2-5 installer Git probe distinguishes UNKNOWN from NOT_GIT and bounds every probe', () => {
+  const timeout = inspectSourceGit('/tmp/unused', {
+    spawn: () => ({
+      error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }),
+      status: null,
+      signal: 'SIGTERM',
+      stdout: '',
+      stderr: '',
+    }),
+  });
+  assert.equal(timeout.status, 'UNKNOWN');
+  assert.equal(timeout.reason, 'git-timeout');
+
+  const missing = inspectSourceGit('/tmp/unused', {
+    spawn: () => ({
+      error: Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }),
+      status: null,
+      stdout: '',
+      stderr: '',
+    }),
+  });
+  assert.equal(missing.status, 'UNKNOWN');
+  assert.equal(missing.reason, 'git-not-found');
+
+  const nonGit = inspectSourceGit('/tmp/unused', {
+    spawn: () => ({
+      status: 128,
+      stdout: '',
+      stderr: 'fatal: not a git repository (or any of the parent directories): .git\n',
+    }),
+  });
+  assert.equal(nonGit.status, 'NOT_GIT');
+  assert.equal(nonGit.isGitRepo, false);
+
+  const opaqueFailure = inspectSourceGit('/tmp/unused', {
+    spawn: () => ({ status: 128, stdout: '', stderr: 'fatal: unable to read repository\n' }),
+  });
+  assert.equal(opaqueFailure.status, 'UNKNOWN');
+  assert.equal(opaqueFailure.reason, 'git-probe-failed:128');
+
+  const calls = [];
+  const ok = inspectSourceGit('/repo', {
+    spawn: (_cmd, args, opts) => {
+      calls.push({ args, opts });
+      if (args.includes('--is-inside-work-tree')) return { status: 0, stdout: 'true\n', stderr: '' };
+      if (args.includes('symbolic-ref')) return { status: 0, stdout: 'main\n', stderr: '' };
+      if (args.includes('HEAD')) return { status: 0, stdout: `${'a'.repeat(40)}\n`, stderr: '' };
+      if (args.includes('--porcelain')) return { status: 0, stdout: ' M src/x\n', stderr: '' };
+      return { status: 0, stdout: '', stderr: '' };
+    },
+  });
+  assert.equal(ok.status, 'GIT');
+  assert.equal(ok.head, 'a'.repeat(40));
+  assert.equal(ok.branch, 'main');
+  assert.equal(ok.dirty, true);
+  assert.ok(calls.length >= 4);
+  assert.ok(calls.every((c) => c.opts.timeout === 30_000 && c.opts.shell === false));
+});
+
+test('P2-5 installer refuses an UNKNOWN Git state instead of treating it as non-git', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('POSIX shell fixture');
+    return;
+  }
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-install-git-unknown-'));
+  try {
+    const fakeBin = path.join(base, 'bin');
+    fs.mkdirSync(fakeBin, { recursive: true });
+    const fakeGit = path.join(fakeBin, 'git');
+    fs.writeFileSync(fakeGit, '#!/bin/sh\necho "fatal: unable to read repository" >&2\nexit 128\n', 'utf8');
+    fs.chmodSync(fakeGit, 0o755);
+    const agentDir = path.join(base, 'agent');
+    const res = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--install', '--mode', 'pinned', '--source-root', root],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        shell: false,
+        env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH || ''}` },
+      },
+    );
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /source Git state is UNKNOWN/);
+    assert.equal(fs.existsSync(path.join(agentDir, 'extensions', 'deepstack-pi')), false);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });

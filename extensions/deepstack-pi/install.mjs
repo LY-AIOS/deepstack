@@ -11,12 +11,12 @@
  *   extension package and NEVER deletes `.tx.lock`, `writer.lock`, or `writer.active/*.op`.
  */
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { computeBuildManifestAsync, verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
 import { createAsyncBridge, inspectRollbackReadinessAsync } from './lib/async-bridge.js';
+import { inspectSourceGit } from './lib/git-probe.js';
 
 const MARKER_FILE = '.deepstack-managed.json';
 const MANIFEST_FILE = 'build-manifest.json';
@@ -81,19 +81,6 @@ function sha256FileOrNull(filePath) {
   } catch {
     return null;
   }
-}
-
-function inspectSourceGit(sourceRoot) {
-  const g = (args) => spawnSync('git', ['-C', sourceRoot, ...args], { encoding: 'utf8', shell: false });
-  const top = g(['rev-parse', '--is-inside-work-tree']);
-  if (top.status !== 0 || top.stdout.trim() !== 'true') {
-    return { isGitRepo: false, head: null, branch: null, dirty: false };
-  }
-  const head = g(['rev-parse', 'HEAD']).stdout.trim() || null;
-  const sym = g(['symbolic-ref', '-q', '--short', 'HEAD']);
-  const branch = sym.status === 0 ? sym.stdout.trim() : null;
-  const porcelain = g(['status', '--porcelain']).stdout.trim();
-  return { isGitRepo: true, head, branch, dirty: porcelain.length > 0 };
 }
 
 function readSourceVersions(sourceRoot) {
@@ -177,7 +164,11 @@ async function evaluateInstallStatusAsync(exists, marker, opts) {
   }
 
   const gitNow = inspectSourceGit(sourceRoot);
-  if (marker.gitHead && gitNow.isGitRepo && gitNow.head && gitNow.head !== marker.gitHead) {
+  if (gitNow.status === 'UNKNOWN') {
+    // An unverifiable Git probe is NOT a non-Git directory: surface it as drift
+    // instead of silently treating the source as an immutable plain directory.
+    driftReasons.push(`source-git-status-unknown:${gitNow.reason}`);
+  } else if (marker.gitHead && gitNow.status === 'GIT' && gitNow.head && gitNow.head !== marker.gitHead) {
     driftReasons.push('source-branch-or-commit-drift');
   }
 
@@ -213,6 +204,8 @@ async function evaluateInstallStatusAsync(exists, marker, opts) {
     currentExtVersion: extVersion,
     currentCoreVersion: coreVersion,
     deepstackRoot: sourceRoot,
+    gitStatus: gitNow.status,
+    gitReason: gitNow.reason,
     manifestSha256: marker.manifestSha256 || null,
     artifactCount: marker.artifactCount ?? manifestVerification?.fileCount ?? null,
     healthy: driftReasons.length === 0,
@@ -249,7 +242,14 @@ async function run() {
     }
 
     const gitInfo = inspectSourceGit(sourceRoot);
-    if (opts.mode === 'pinned' && gitInfo.isGitRepo) {
+    if (gitInfo.status === 'UNKNOWN') {
+      console.error(
+        `install: refusing to install because the source Git state is UNKNOWN (${gitInfo.reason}); `
+        + 'a missing, timed-out, or unreadable git probe is not treated as a non-git directory',
+      );
+      process.exit(1);
+    }
+    if (opts.mode === 'pinned' && gitInfo.status === 'GIT') {
       if (gitInfo.dirty || gitInfo.branch) {
         console.error(
           'install: --mode pinned requires an immutable directory or clean detached/tagged commit (not a dirty or mutable branch working tree)',
@@ -301,6 +301,8 @@ async function run() {
           sourceEntry,
           entrySha256,
           ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount, buildManifestPath: manifestOutPath } : {}),
+          gitStatus: gitInfo.status,
+          gitReason: gitInfo.reason,
           gitHead: gitInfo.head,
           gitBranch: gitInfo.branch,
           installedAt: new Date().toISOString(),
@@ -319,6 +321,8 @@ async function run() {
       version: extVersion,
       coreVersion,
       deepstackRoot: sourceRoot,
+      gitStatus: gitInfo.status,
+      gitReason: gitInfo.reason,
       ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount } : {}),
     }, opts.compact);
     return;
