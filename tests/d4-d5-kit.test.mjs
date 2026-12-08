@@ -86,7 +86,7 @@ function makeValidRecord(overrides = {}) {
   };
 }
 
-test('K01/K02: materializeTask enforces red-to-green target acceptance and verifyFormalTaskAcceptance rejects committed tampering', (t) => {
+test('K01/K02: materializeTask enforces red-to-green target acceptance and verifyFormalTaskAcceptance rejects committed tampering', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-d4d5-k01-k02-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -118,7 +118,12 @@ test('K01/K02: materializeTask enforces red-to-green target acceptance and verif
   assert.ok(tamperAuth.reasons.includes('protected-path-modified:deepstack-quality-gate.json'));
 
   // Run full end-to-end K01-K04 & T3 protocol order verification (without writing repo evidence file).
-  const evidence = runK01ToK04Evidence({ writeEvidence: false });
+  const evidence = await runK01ToK04Evidence({ writeEvidence: false });
+  assert.equal(evidence.baselineCommitSha, '3fb2de194502c4c2ee27263da0f4b5a0d76dc6b6');
+  assert.match(evidence.reverifiedCandidate.candidateSha, /^[0-9a-f]{40}$/);
+  assert.match(evidence.reverifiedCandidate.candidateTreeSha, /^[0-9a-f]{40}$/);
+  assert.match(evidence.reverifiedCandidate.buildManifestSha256, /^[0-9a-f]{64}$/);
+  assert.equal(evidence.pinnedRuntimeManifestSha256, evidence.reverifiedCandidate.buildManifestSha256);
   assert.equal(evidence.k01.t1.afterFixFormalAuthority, 'PASS');
   assert.equal(evidence.k01.t2.afterFixFormalAuthority, 'PASS');
   assert.equal(evidence.k01.t3.afterFixFormalAuthority, 'PASS');
