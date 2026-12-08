@@ -383,6 +383,14 @@ test('D3-B / D3-R06 / D3-R10 Ed25519 grant, automatic revocation watermark ratch
     assert.equal(crossUid.reason, 'grant-os-uid-mismatch');
     assert.equal(crossUid.identityTrust, 'caller-declared');
 
+    // Effective UID 0 and a root real UID are both untrusted execution identities.
+    const effectiveRoot = await callVerify({ currentUid: undefined, currentEuid: 0, currentRealUid: 61001 });
+    assert.equal(effectiveRoot.ok, false);
+    assert.equal(effectiveRoot.reason, 'execution-uid-is-root');
+    const realRoot = await callVerify({ currentUid: undefined, currentEuid: 61001, currentRealUid: 0 });
+    assert.equal(realRoot.ok, false);
+    assert.equal(realRoot.reason, 'execution-real-uid-is-root');
+
     // Cross-workspace reuse fails closed
     const crossWs = await callVerify({ workspace: otherRepo, gitCommonDir: path.join(otherRepo, '.git') });
     assert.equal(crossWs.ok, false);
@@ -446,8 +454,10 @@ test('D3-R07 evaluateExternalAcceptancePolicy rejects all 10 adversarial counter
       ok: true,
       identityTrust: 'authority-authorized',
       authorityKind: 'prod-authority',
+      revocationEpoch: 1,
       grant: {
         grantId: 'g-exec-1',
+        authorityId: 'authority-prod-1',
         authorityKind: 'prod-authority',
         project: 'proj-alpha',
         packageId: 'pkg-01',
@@ -464,8 +474,10 @@ test('D3-R07 evaluateExternalAcceptancePolicy rejects all 10 adversarial counter
       ok: true,
       identityTrust: 'authority-authorized',
       authorityKind: 'prod-authority',
+      revocationEpoch: 1,
       grant: {
         grantId: 'g-rev-1',
+        authorityId: 'authority-prod-1',
         authorityKind: 'prod-authority',
         project: 'proj-alpha',
         packageId: 'pkg-rev-01',
@@ -576,6 +588,59 @@ test('D3-R07 evaluateExternalAcceptancePolicy rejects all 10 adversarial counter
   const noGateSha = validInputs();
   delete noGateSha.acceptanceGateDecision.candidateSha;
   assert.ok(evaluateExternalAcceptancePolicy(noGateSha).reasons.includes('acceptance-gate-candidate-sha-missing'));
+
+  // P2-2 formal receipt completeness: every identity/task/attempt/SHA/tree/CI/gate
+  // binding is required, not merely checked when present.
+  const formalMissing = [
+    ['candidateTreeSha', (x) => { delete x.candidateTreeSha; }, 'candidate-tree-sha-missing'],
+    ['envelope candidateHeadSha', (x) => { delete x.envelopeVerify.candidateHeadSha; }, 'envelope-candidate-head-missing'],
+    ['envelope packageId', (x) => { delete x.envelopeVerify.binding.packageId; }, 'envelope-package-id-missing'],
+    ['executor authorityId', (x) => { delete x.authContext.grant.authorityId; }, 'executor-authority-id-missing'],
+    ['reviewer authorityId', (x) => { delete x.reviewerAuth.grant.authorityId; }, 'reviewer-authority-id-missing'],
+    ['executor packageId', (x) => { delete x.authContext.grant.packageId; }, 'executor-grant-package-id-missing'],
+    ['reviewer packageId', (x) => { delete x.reviewerAuth.grant.packageId; }, 'reviewer-grant-package-id-missing'],
+    ['executor session', (x) => { delete x.authContext.grant.hostSessionId; }, 'executor-grant-session-missing'],
+    ['reviewer session', (x) => { delete x.reviewerAuth.grant.hostSessionId; }, 'reviewer-grant-session-missing'],
+    ['executor revocation epoch', (x) => { delete x.authContext.revocationEpoch; }, 'executor-revocation-epoch-missing'],
+    ['reviewer revocation epoch', (x) => { x.reviewerAuth.revocationEpoch = 0; }, 'reviewer-revocation-epoch-missing'],
+    ['CI tree', (x) => { delete x.ciEvidence.candidateTreeSha; }, 'ci-candidate-tree-missing'],
+    ['CI project', (x) => { delete x.ciEvidence.project; }, 'ci-project-missing'],
+    ['gate tree', (x) => { delete x.acceptanceGateDecision.candidateTreeSha; }, 'acceptance-gate-candidate-tree-missing'],
+    ['gate task', (x) => { delete x.acceptanceGateDecision.taskId; }, 'acceptance-gate-task-id-missing'],
+    ['gate attempt', (x) => { delete x.acceptanceGateDecision.attempt; }, 'acceptance-gate-attempt-missing'],
+    ['gate project', (x) => { delete x.acceptanceGateDecision.project; }, 'acceptance-gate-project-missing'],
+  ];
+  for (const [label, mutate, reason] of formalMissing) {
+    const input = validInputs();
+    mutate(input);
+    const result = evaluateExternalAcceptancePolicy(input);
+    assert.equal(result.accepted, false, `${label} must be refused in formal mode`);
+    assert.ok(result.reasons.includes(reason), `${label} must report ${reason}: ${result.reasons.join(',')}`);
+  }
+
+  // Lab-experimental mode keeps its documented relaxed input contract: the same
+  // missing formal-only fields must not fabricate formal acceptance but may pass lab.
+  const relaxed = validInputs();
+  delete relaxed.candidateTreeSha;
+  delete relaxed.envelopeVerify.candidateHeadSha;
+  delete relaxed.envelopeVerify.binding.packageId;
+  delete relaxed.authContext.grant.authorityId;
+  delete relaxed.authContext.grant.packageId;
+  delete relaxed.authContext.grant.hostSessionId;
+  delete relaxed.authContext.revocationEpoch;
+  delete relaxed.reviewerAuth.grant.authorityId;
+  delete relaxed.reviewerAuth.grant.packageId;
+  delete relaxed.reviewerAuth.grant.hostSessionId;
+  delete relaxed.reviewerAuth.revocationEpoch;
+  delete relaxed.ciEvidence.candidateTreeSha;
+  delete relaxed.ciEvidence.project;
+  delete relaxed.acceptanceGateDecision.candidateTreeSha;
+  delete relaxed.acceptanceGateDecision.taskId;
+  delete relaxed.acceptanceGateDecision.attempt;
+  delete relaxed.acceptanceGateDecision.project;
+  const labRelaxed = evaluateExternalAcceptancePolicy({ ...relaxed, acceptanceMode: 'lab-experimental' });
+  assert.equal(labRelaxed.accepted, true, labRelaxed.reasons.join(','));
+  assert.equal(labRelaxed.formalAcceptance, false);
 });
 
 test('D3-R08 authorizeBatchPlanForGrant enforces task, attempt, package, role & per-op allowlists', () => {
