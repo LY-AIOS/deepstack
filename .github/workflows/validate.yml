@@ -21,6 +21,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The D4/D5 committed-evidence test resolves the runtime-closure candidate
+          # commit, which is absent in the default depth-1 checkout.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
@@ -39,6 +43,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Same full-history requirement as the POSIX job: d4-d5-kit resolves the
+          # runtime-closure candidate commit for committed evidence validation.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20

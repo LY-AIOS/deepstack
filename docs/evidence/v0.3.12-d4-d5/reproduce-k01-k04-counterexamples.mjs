@@ -21,11 +21,26 @@ import {
   validateRunSet,
 } from './collect-and-validate-metrics.mjs';
 import { spawnGit } from '../../../lib/git-env.mjs';
+import {
+  computeBuildManifestAsync,
+  TRUSTED_CLOSURE_DIRS,
+  TRUSTED_EVAL_DIR,
+  TRUSTED_ROOT_FILES,
+} from '../../../lib/build-manifest.mjs';
 import { acquireWriter, inspectWriter, releaseWriter } from '../../../lib/writer-lease.mjs';
 import { claimTask, completeTask, createTask, handoffTask, redispatchTask } from '../../../lib/task-envelope.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
+
+// Runtime closure covered by lib/build-manifest.mjs. The re-verified candidate is the
+// latest commit that changed this closure, not necessarily the (possibly evidence-only)
+// HEAD, so regenerating the evidence from the same code tree is byte-stable.
+const RUNTIME_CLOSURE_PATHS = [
+  ...TRUSTED_CLOSURE_DIRS,
+  ...TRUSTED_ROOT_FILES,
+  `${TRUSTED_EVAL_DIR}/*.json`,
+];
 
 function cleanEnv() {
   const env = { ...process.env };
@@ -111,7 +126,43 @@ function makeValidRecord(overrides = {}) {
   };
 }
 
-export function runK01ToK04Evidence({ writeEvidence = true } = {}) {
+async function bindCandidateIdentityAsync(rootDir, { requireClean = false } = {}) {
+  if (requireClean) {
+    const status = spawnGit(['status', '--porcelain'], { cwd: rootDir });
+    if (status.status !== 0) throw new Error(`cannot check working tree cleanliness: ${status.stderr}`);
+    if (String(status.stdout || '').trim()) {
+      throw new Error('refusing to bind evidence from a dirty working tree; commit the tested code first');
+    }
+  }
+  const head = spawnGit(['rev-parse', 'HEAD'], { cwd: rootDir });
+  if (head.status !== 0) throw new Error(`cannot resolve HEAD: ${head.stderr || 'unknown'}`);
+  const headSha = head.stdout.trim();
+  const candidate = spawnGit(['log', '-1', '--format=%H', '--', ...RUNTIME_CLOSURE_PATHS], { cwd: rootDir });
+  if (candidate.status !== 0) throw new Error(`cannot resolve closure candidate: ${candidate.stderr || 'unknown'}`);
+  const candidateSha = candidate.stdout.trim();
+  if (!/^[0-9a-f]{40}$/.test(candidateSha)) {
+    throw new Error(`cannot resolve a 40-hex closure candidate commit: ${candidateSha || 'empty'}`);
+  }
+  const drift = spawnGit(['diff', '--quiet', candidateSha, headSha, '--', ...RUNTIME_CLOSURE_PATHS], { cwd: rootDir });
+  if (drift.status !== 0) {
+    throw new Error(
+      drift.status === 1
+        ? 'runtime closure differs between the candidate commit and HEAD; commit the tested code first'
+        : `cannot compare candidate closure: ${drift.stderr || 'unknown'}`,
+    );
+  }
+  const tree = spawnGit(['rev-parse', `${candidateSha}^{tree}`], { cwd: rootDir });
+  if (tree.status !== 0) throw new Error(`cannot resolve candidate tree: ${tree.stderr || 'unknown'}`);
+  const manifest = await computeBuildManifestAsync(rootDir);
+  return {
+    candidateSha,
+    candidateTreeSha: tree.stdout.trim(),
+    buildManifestSha256: manifest.manifestSha256,
+    artifactCount: manifest.fileCount,
+  };
+}
+
+export async function runK01ToK04Evidence({ writeEvidence = true } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-k01-k04-'));
   try {
     // --- K01: Task discrimination (baseline regression green + target acceptance red -> green) ---
@@ -377,10 +428,20 @@ export function formatSummaryJson(summary) {
     }).status, 'PASS');
     assert.equal(releaseWriter(t3Proto.repoDir, lease2.token).status, 'PASS');
 
+    const candidateIdentity = await bindCandidateIdentityAsync(repoRoot, { requireClean: writeEvidence });
+
     const evidence = {
       schema: 1,
+      // The original counterexample baseline is permanently retained; it is NOT the
+      // commit that was just re-executed. Actual re-verification is bound separately.
       baselineCommitSha: '3fb2de194502c4c2ee27263da0f4b5a0d76dc6b6',
-      pinnedRuntimeManifestSha256: 'aa8570cd5d194b329137037fa1450d9b74f7a922dfa942768e46ec0a7e53f6ec',
+      reverifiedCandidate: {
+        candidateSha: candidateIdentity.candidateSha,
+        candidateTreeSha: candidateIdentity.candidateTreeSha,
+        buildManifestSha256: candidateIdentity.buildManifestSha256,
+        artifactCount: candidateIdentity.artifactCount,
+      },
+      pinnedRuntimeManifestSha256: candidateIdentity.buildManifestSha256,
       k01: {
         t1: { seedRegressionExit: t1RegSeed.status, seedTargetExit: t1TargetSeed.status, afterFixFormalAuthority: t1AuthPass.status },
         t2: { seedRegressionExit: t2RegSeed.status, seedTargetExit: t2TargetSeed.status, afterFixFormalAuthority: t2AuthPass.status },
@@ -443,6 +504,6 @@ export function formatSummaryJson(summary) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const out = runK01ToK04Evidence({ writeEvidence: true });
+  const out = await runK01ToK04Evidence({ writeEvidence: true });
   console.log(JSON.stringify(out, null, 2));
 }

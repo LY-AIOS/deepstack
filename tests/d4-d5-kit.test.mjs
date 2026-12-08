@@ -15,6 +15,7 @@ import {
 } from '../docs/evidence/v0.3.12-d4-d5/collect-and-validate-metrics.mjs';
 import { runK01ToK04Evidence } from '../docs/evidence/v0.3.12-d4-d5/reproduce-k01-k04-counterexamples.mjs';
 import { spawnGit } from '../lib/git-env.mjs';
+import { computeBuildManifestAsync, TRUSTED_CLOSURE_DIRS, TRUSTED_EVAL_DIR, TRUSTED_ROOT_FILES } from '../lib/build-manifest.mjs';
 import { acquireWriter, releaseWriter } from '../lib/writer-lease.mjs';
 import { claimTask, createTask, handoffTask, redispatchTask } from '../lib/task-envelope.mjs';
 
@@ -86,7 +87,7 @@ function makeValidRecord(overrides = {}) {
   };
 }
 
-test('K01/K02: materializeTask enforces red-to-green target acceptance and verifyFormalTaskAcceptance rejects committed tampering', (t) => {
+test('K01/K02: materializeTask enforces red-to-green target acceptance and verifyFormalTaskAcceptance rejects committed tampering', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-d4d5-k01-k02-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -118,11 +119,39 @@ test('K01/K02: materializeTask enforces red-to-green target acceptance and verif
   assert.ok(tamperAuth.reasons.includes('protected-path-modified:deepstack-quality-gate.json'));
 
   // Run full end-to-end K01-K04 & T3 protocol order verification (without writing repo evidence file).
-  const evidence = runK01ToK04Evidence({ writeEvidence: false });
+  const evidence = await runK01ToK04Evidence({ writeEvidence: false });
+  assert.equal(evidence.baselineCommitSha, '3fb2de194502c4c2ee27263da0f4b5a0d76dc6b6');
+  assert.match(evidence.reverifiedCandidate.candidateSha, /^[0-9a-f]{40}$/);
+  assert.match(evidence.reverifiedCandidate.candidateTreeSha, /^[0-9a-f]{40}$/);
+  assert.match(evidence.reverifiedCandidate.buildManifestSha256, /^[0-9a-f]{64}$/);
+  assert.equal(evidence.pinnedRuntimeManifestSha256, evidence.reverifiedCandidate.buildManifestSha256);
   assert.equal(evidence.k01.t1.afterFixFormalAuthority, 'PASS');
   assert.equal(evidence.k01.t2.afterFixFormalAuthority, 'PASS');
   assert.equal(evidence.k01.t3.afterFixFormalAuthority, 'PASS');
   assert.equal(evidence.t3ProtocolOrder.verifiedWithCoreModules, true);
+});
+
+test('committed K01-K04 evidence stays bound to the latest runtime-closure candidate', async () => {
+  const evidence = JSON.parse(fs.readFileSync(path.join(root, 'docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json'), 'utf8'));
+  assert.equal(evidence.baselineCommitSha, '3fb2de194502c4c2ee27263da0f4b5a0d76dc6b6');
+  const cand = evidence.reverifiedCandidate;
+  assert.match(cand.candidateSha, /^[0-9a-f]{40}$/);
+  assert.match(cand.candidateTreeSha, /^[0-9a-f]{40}$/);
+  assert.match(cand.buildManifestSha256, /^[0-9a-f]{64}$/);
+  assert.equal(spawnGit(['cat-file', '-e', `${cand.candidateSha}^{commit}`], { cwd: root }).status, 0);
+  assert.equal(
+    spawnGit(['rev-parse', `${cand.candidateSha}^{tree}`], { cwd: root }).stdout.trim(),
+    cand.candidateTreeSha,
+  );
+  // The committed evidence must describe the current runtime closure, not a stale code commit.
+  const headSha = spawnGit(['rev-parse', 'HEAD'], { cwd: root }).stdout.trim();
+  const closurePaths = [...TRUSTED_CLOSURE_DIRS, ...TRUSTED_ROOT_FILES, `${TRUSTED_EVAL_DIR}/*.json`];
+  const drift = spawnGit(['diff', '--quiet', cand.candidateSha, headSha, '--', ...closurePaths], { cwd: root });
+  assert.equal(drift.status, 0, 'committed evidence candidate closure must match HEAD');
+  const manifest = await computeBuildManifestAsync(root);
+  assert.equal(manifest.manifestSha256, cand.buildManifestSha256);
+  assert.equal(manifest.fileCount, cand.artifactCount);
+  assert.equal(evidence.pinnedRuntimeManifestSha256, cand.buildManifestSha256);
 });
 
 test('K03/K04: metrics deduplicates real Pi CLI/Pi-Web transcripts, marks UNKNOWN honestly, and enforces parity/T3/set rules', () => {
