@@ -755,89 +755,115 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.on('user_bash', async (event, ctx) => {
-      const sessionId = resolveSessionId(ctx);
-      if (store.isClosed(sessionId)) {
-        return {
-          result: {
-            output: `[DeepStack] user_bash blocked: session ${sessionId} is closed or invalidated.`,
-            exitCode: 126,
-            cancelled: false,
-            truncated: false,
-          },
-        };
-      }
-      const bridge = await getBridge();
-      const state = await getOrInitState(ctx, 'user_bash');
-      const envOpts = readEnvOptions(envFallback);
-      const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
-      await refreshSessionContextAsync(ctx, state, bridge, { useCachedBuild: wantsManaged });
-      if (isSessionInvalidated(state)) {
-        return {
-          result: {
-            output: `[DeepStack] user_bash blocked: session ${sessionId} was invalidated during authorization check.`,
-            exitCode: 126,
-            cancelled: false,
-            truncated: false,
-          },
-        };
-      }
-      if (!state.buildIdentity?.ok) {
-        state.guardStats.userBashBlocked += 1;
-        state.guardStats.blocked += 1;
-        syncUi(ctx, state, store);
-        return {
-          result: {
-            output: `[DeepStack] user_bash blocked: build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
-            exitCode: 126,
-            cancelled: false,
-            truncated: false,
-          },
-        };
-      }
-      if (wantsManaged) {
-        if (!state.managedAdmitted) {
-          state.guardStats.userBashBlocked += 1;
-          state.guardStats.blocked += 1;
-          syncUi(ctx, state, store);
+      // P2-1: Pi treats an event-handler rejection as "no objection" in some hosts.
+      // A thrown guard/bridge/config error must therefore always become an explicit
+      // fail-closed result, never an unhandled rejection that lets the command run.
+      let state = null;
+      try {
+        const sessionId = resolveSessionId(ctx);
+        if (store.isClosed(sessionId)) {
           return {
             result: {
-              output: `[DeepStack] user_bash blocked in managed mode: authorization failed (${state.managedAuthReason || 'denied'}).`,
+              output: `[DeepStack] user_bash blocked: session ${sessionId} is closed or invalidated.`,
               exitCode: 126,
               cancelled: false,
               truncated: false,
             },
           };
         }
-        const allowedOps = state.managedGrant?.allowedOps || [];
-        if (state.managedGrant?.role === 'reviewer' || (!allowedOps.includes('user_bash') && !allowedOps.includes('bash'))) {
-          state.guardStats.userBashBlocked += 1;
-          state.guardStats.blocked += 1;
-          syncUi(ctx, state, store);
+        const bridge = await getBridge();
+        state = await getOrInitState(ctx, 'user_bash');
+        const envOpts = readEnvOptions(envFallback);
+        const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
+        await refreshSessionContextAsync(ctx, state, bridge, { useCachedBuild: wantsManaged });
+        if (isSessionInvalidated(state)) {
           return {
             result: {
-              output: `[DeepStack] user_bash blocked: role '${state.managedGrant?.role}' lacks user_bash/bash permission in grant.`,
+              output: `[DeepStack] user_bash blocked: session ${sessionId} was invalidated during authorization check.`,
               exitCode: 126,
               cancelled: false,
               truncated: false,
             },
           };
         }
-      }
-      const verdict = evaluateUserBashPolicy({
-        command: event?.command,
-        excludeFromContext: event?.excludeFromContext,
-        policy: state.guardConfig.userBashPolicy,
-        readonlyLock: envOpts.readonlyLock,
-        configError: state.guardConfig.configError,
-      });
-      if (verdict.block) {
-        state.guardStats.userBashBlocked += 1;
+        if (!state.buildIdentity?.ok) {
+          state.guardStats.userBashBlocked += 1;
+          state.guardStats.blocked += 1;
+          syncUi(ctx, state, store);
+          return {
+            result: {
+              output: `[DeepStack] user_bash blocked: build identity mismatch (${state.buildIdentity?.reason || 'drift'}).`,
+              exitCode: 126,
+              cancelled: false,
+              truncated: false,
+            },
+          };
+        }
+        if (wantsManaged) {
+          if (!state.managedAdmitted) {
+            state.guardStats.userBashBlocked += 1;
+            state.guardStats.blocked += 1;
+            syncUi(ctx, state, store);
+            return {
+              result: {
+                output: `[DeepStack] user_bash blocked in managed mode: authorization failed (${state.managedAuthReason || 'denied'}).`,
+                exitCode: 126,
+                cancelled: false,
+                truncated: false,
+              },
+            };
+          }
+          const allowedOps = state.managedGrant?.allowedOps || [];
+          if (state.managedGrant?.role === 'reviewer' || (!allowedOps.includes('user_bash') && !allowedOps.includes('bash'))) {
+            state.guardStats.userBashBlocked += 1;
+            state.guardStats.blocked += 1;
+            syncUi(ctx, state, store);
+            return {
+              result: {
+                output: `[DeepStack] user_bash blocked: role '${state.managedGrant?.role}' lacks user_bash/bash permission in grant.`,
+                exitCode: 126,
+                cancelled: false,
+                truncated: false,
+              },
+            };
+          }
+        }
+        const verdict = evaluateUserBashPolicy({
+          command: event?.command,
+          excludeFromContext: event?.excludeFromContext,
+          policy: state.guardConfig.userBashPolicy,
+          readonlyLock: envOpts.readonlyLock,
+          configError: state.guardConfig.configError,
+        });
+        if (verdict.block) {
+          state.guardStats.userBashBlocked += 1;
+          syncUi(ctx, state, store);
+          return { result: verdict.result };
+        }
+        state.guardStats.userBashObserved += 1;
         syncUi(ctx, state, store);
-        return { result: verdict.result };
+        return undefined;
+      } catch (error) {
+        if (state) {
+          try {
+            state.degraded = true;
+            state.degradeReason = 'user-bash-exception';
+            state.guardStats.userBashBlocked += 1;
+            state.guardStats.blocked += 1;
+            syncUi(ctx, state, store);
+          } catch {
+            // UI/state bookkeeping must never turn a fail-closed block into execution.
+          }
+        }
+        return {
+          result: {
+            output: `[DeepStack] Fail-closed user_bash error: ${error?.message || 'unknown error'}`,
+            exitCode: 126,
+            cancelled: false,
+            truncated: false,
+          },
+        };
       }
-      state.guardStats.userBashObserved += 1;
-      syncUi(ctx, state, store);
-      return undefined;
     });
 
     pi.on('agent_end', async (_event, ctx) => {

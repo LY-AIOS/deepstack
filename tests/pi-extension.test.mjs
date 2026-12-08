@@ -1121,3 +1121,34 @@ test('R12-12 & R12-13 strict batch authorization boundary + live repo/policy reb
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('P2-1 user_bash converts thrown authorization errors into an explicit fail-closed result', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-ext-ub-catch-'));
+  try {
+    initGitRepo(dir, { 'README.md': 'fail-closed\n' });
+    const host = createMockPiHost({ sessionId: 'sess-ub-catch', cwd: dir });
+    const env = { DEEPSTACK_MANAGED_EXPERIMENTAL: '0' };
+    const ext = createDeepStackExtension({
+      deepstackRoot: root,
+      env,
+      now: () => { throw new Error('injected-clock-failure'); },
+    });
+    ext.register(host.pi);
+    // Initialize the session in Observe mode first so the subsequent throw happens
+    // after state creation and exercises the catch-side degraded bookkeeping.
+    await host.emit('session_start', { reason: 'startup' });
+    env.DEEPSTACK_MANAGED_EXPERIMENTAL = '1';
+    const [res] = await host.emit('user_bash', { command: 'echo SHOULD-NOT-RUN' });
+    assert.equal(res?.result?.exitCode, 126);
+    assert.equal(res?.result?.cancelled, false);
+    assert.equal(res?.result?.truncated, false);
+    assert.match(res?.result?.output, /Fail-closed user_bash error: injected-clock-failure/);
+    const state = ext.store.get('sess-ub-catch');
+    assert.equal(state.degraded, true);
+    assert.equal(state.degradeReason, 'user-bash-exception');
+    assert.equal(state.guardStats.userBashBlocked, 1);
+    assert.equal(state.guardStats.blocked, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
