@@ -21,7 +21,12 @@ import {
   validateRunSet,
 } from './collect-and-validate-metrics.mjs';
 import { spawnGit } from '../../../lib/git-env.mjs';
-import { computeBuildManifestAsync } from '../../../lib/build-manifest.mjs';
+import {
+  computeBuildManifestAsync,
+  TRUSTED_CLOSURE_DIRS,
+  TRUSTED_EVAL_DIR,
+  TRUSTED_ROOT_FILES,
+} from '../../../lib/build-manifest.mjs';
 import { acquireWriter, inspectWriter, releaseWriter } from '../../../lib/writer-lease.mjs';
 import { claimTask, completeTask, createTask, handoffTask, redispatchTask } from '../../../lib/task-envelope.mjs';
 
@@ -32,12 +37,9 @@ const repoRoot = path.resolve(here, '../../..');
 // latest commit that changed this closure, not necessarily the (possibly evidence-only)
 // HEAD, so regenerating the evidence from the same code tree is byte-stable.
 const RUNTIME_CLOSURE_PATHS = [
-  'extensions/deepstack-pi',
-  'lib',
-  'scripts',
-  'package.json',
-  'plugin.json',
-  'evals',
+  ...TRUSTED_CLOSURE_DIRS,
+  ...TRUSTED_ROOT_FILES,
+  `${TRUSTED_EVAL_DIR}/*.json`,
 ];
 
 function cleanEnv() {

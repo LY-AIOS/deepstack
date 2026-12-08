@@ -390,6 +390,9 @@ test('D3-B / D3-R06 / D3-R10 Ed25519 grant, automatic revocation watermark ratch
     const realRoot = await callVerify({ currentUid: undefined, currentEuid: 61001, currentRealUid: 0 });
     assert.equal(realRoot.ok, false);
     assert.equal(realRoot.reason, 'execution-real-uid-is-root');
+    const nullReal = await callVerify({ currentUid: undefined, currentEuid: 61001, currentRealUid: null });
+    assert.equal(nullReal.ok, false);
+    assert.equal(nullReal.reason, 'posix-real-uid-unavailable');
 
     // Cross-workspace reuse fails closed
     const crossWs = await callVerify({ workspace: otherRepo, gitCommonDir: path.join(otherRepo, '.git') });
@@ -917,5 +920,64 @@ test('D3-R06 / D3-R08 / D3-R09 extension integration: cross-session watermark, b
     assert.match(revUserBash?.result?.output || '', /reviewer/);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('P1 regression: managed-style identity reaches the kernel W_OK probe; realUid=null fails closed', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('POSIX uid semantics');
+    return;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-uid-probe-'));
+  try {
+    const preload = path.join(dir, 'preload.mjs');
+    const probe = path.join(dir, 'probe.mjs');
+    const buildManifestUrl = pathToFileURL(path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), 'lib', 'build-manifest.mjs')).href;
+    fs.writeFileSync(preload, [
+      "import fs from 'node:fs/promises';",
+      'globalThis.__dsAccessCalls = 0;',
+      'fs.lstat = async () => ({ uid: 999999, gid: 999999, mode: 0o640, isSymbolicLink: () => false, isFile: () => true, isDirectory: () => false });',
+      'fs.access = async () => {',
+      '  globalThis.__dsAccessCalls += 1;',
+      "  if (process.env.DS_FAKE_ACCESS === 'allow') return;",
+      "  const err = new Error('EACCES'); err.code = 'EACCES'; throw err;",
+      '};',
+      '',
+    ].join('\n'), 'utf8');
+    fs.writeFileSync(probe, [
+      `import { checkPathImmutableAsync, resolveExecutionIdentity } from ${JSON.stringify(buildManifestUrl)};`,
+      'const identity = resolveExecutionIdentity({ currentRealUid: null, currentEuid: 1000 });',
+      "const nullReal = await checkPathImmutableAsync('/fake/path', { currentUid: process.getuid(), currentEuid: process.geteuid(), currentRealUid: null });",
+      "const probeResult = await checkPathImmutableAsync('/fake/path', { currentUid: process.getuid(), currentEuid: process.geteuid(), currentRealUid: process.getuid() });",
+      'console.log(JSON.stringify({ identity, nullReal, probeResult, calls: globalThis.__dsAccessCalls }));',
+      '',
+    ].join('\n'), 'utf8');
+
+    const run = (mode) => spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(preload).href, probe],
+      {
+        cwd: dir,
+        encoding: 'utf8',
+        shell: false,
+        env: { ...process.env, DS_FAKE_ACCESS: mode },
+      },
+    );
+
+    const allowed = run('allow');
+    assert.equal(allowed.status, 0, allowed.stderr);
+    const allowedOut = JSON.parse(allowed.stdout);
+    assert.equal(allowedOut.identity.realUid, null);
+    assert.equal(allowedOut.nullReal.reason, 'posix-real-uid-unavailable');
+    assert.equal(allowedOut.probeResult.reason, 'writable-by-execution-uid');
+    assert.equal(allowedOut.calls, 1);
+
+    const denied = run('deny');
+    assert.equal(denied.status, 0, denied.stderr);
+    const deniedOut = JSON.parse(denied.stdout);
+    assert.equal(deniedOut.probeResult.immutable, true);
+    assert.equal(deniedOut.calls, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

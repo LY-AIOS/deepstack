@@ -15,7 +15,7 @@ import {
 } from '../docs/evidence/v0.3.12-d4-d5/collect-and-validate-metrics.mjs';
 import { runK01ToK04Evidence } from '../docs/evidence/v0.3.12-d4-d5/reproduce-k01-k04-counterexamples.mjs';
 import { spawnGit } from '../lib/git-env.mjs';
-import { computeBuildManifestAsync } from '../lib/build-manifest.mjs';
+import { computeBuildManifestAsync, TRUSTED_CLOSURE_DIRS, TRUSTED_EVAL_DIR, TRUSTED_ROOT_FILES } from '../lib/build-manifest.mjs';
 import { acquireWriter, releaseWriter } from '../lib/writer-lease.mjs';
 import { claimTask, createTask, handoffTask, redispatchTask } from '../lib/task-envelope.mjs';
 
@@ -145,7 +145,7 @@ test('committed K01-K04 evidence stays bound to the latest runtime-closure candi
   );
   // The committed evidence must describe the current runtime closure, not a stale code commit.
   const headSha = spawnGit(['rev-parse', 'HEAD'], { cwd: root }).stdout.trim();
-  const closurePaths = ['extensions/deepstack-pi', 'lib', 'scripts', 'package.json', 'plugin.json', 'evals'];
+  const closurePaths = [...TRUSTED_CLOSURE_DIRS, ...TRUSTED_ROOT_FILES, `${TRUSTED_EVAL_DIR}/*.json`];
   const drift = spawnGit(['diff', '--quiet', cand.candidateSha, headSha, '--', ...closurePaths], { cwd: root });
   assert.equal(drift.status, 0, 'committed evidence candidate closure must match HEAD');
   const manifest = await computeBuildManifestAsync(root);

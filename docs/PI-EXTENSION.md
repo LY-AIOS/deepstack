@@ -126,6 +126,7 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 ### 7.2 实际执行身份
 
 - 仅 POSIX：`process.getuid()` / `process.geteuid()` 必须可用且均不为 0。有效 UID（euid）用于文件属主/写权限判定与 `grant.audience.osUid` 绑定；real UID 为 0 也拒绝（可重新提权）。
+- 内核 `access(2)` 的 `W_OK` 探针在部分 POSIX 实现按 real UID/GID 判定。正常部署 real==euid；若使用 setuid-like 启动使 real≠euid（且两者均非 root），ACL 仅授予 euid 的写权限可能漏判，此类部署必须由 OS 隔离与部署审计兜底，不能只依赖本扩展。
 - `grant.audience.hostId` 必须匹配 `trust.json` 的 `hostId`；声明了 `hostSessionId` 的 grant 必须匹配宿主真实 `sessionId`。`sessionId` 只证明宿主上下文，不构成角色可信。
 - Windows 或无法取得 POSIX UID 时 Managed 准入失败，**不得**降级为 Observe 后宣称受管。
 
