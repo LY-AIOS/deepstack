@@ -1,6 +1,6 @@
 # v0.3.10 原始测评证据（DS-0310-H/F/E）
 
-供后续数据分析的原始样本记录。结论性数字见 [CHANGELOG](../../CHANGELOG.md) 0.3.10 节与 [HOST-VALIDATION](../../HOST-VALIDATION.md)；本目录只存逐样本数据与协议事件，不含任何 token/凭据（信封事件仅存 leaseId，Pi Web 会话原文因内嵌 Writer token 未入库，存档于 `~/Downloads/DeepStack-v0.3.10-evidence-20261202/`）。
+供后续数据分析的原始样本记录。结论性数字见 [CHANGELOG](../../../CHANGELOG.md) 0.3.10 节与 [HOST-VALIDATION](../../HOST-VALIDATION.md)；本目录只存逐样本数据与协议事件，不含任何 token/凭据（信封事件仅存 leaseId，Pi Web 会话原文因内嵌 Writer token 未入库，存档于 `~/Downloads/DeepStack-v0.3.10-evidence-20261202/`）。
 
 ## `h-t1-bench.csv` — T1 只读调查成本对照（pi CLI headless）
 

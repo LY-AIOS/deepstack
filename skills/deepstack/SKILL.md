@@ -72,7 +72,7 @@ L1/L2 或含写入的任务执行前补充不超过四行（L0 只读任务免�
 
 ## 按需加载
 
-- **执行清单**：实际执行时读 `./playbooks/<主流程>.md`；完成后只报事实、证据、未验证项与剩余风险。
+- **执行清单**：按主流程对应的内部 SKILL 执行；完成后只报事实、证据、未验证项与剩余风险。
 - **治理与守卫**：涉及 `project-doctor.mjs` / `deepstack.config.json` / Writer 租约 / 质量门 / 暂存区 / CI 证据或 `readonly-guard.mjs` 时读 `./references/governance.md`。
 - **宿主与模型**：涉及并行代理、隔离工作区、原生 Goal 或宿主降级时读 `../../docs/HOST-CAPABILITIES.md` 与 `../../docs/MODEL-POLICY.md`。
 - **并行/对抗**：仅当 `host-acceptance.mjs skill-gate <host>` 返回 `decision: ALLOW` 时读 `../arena/SKILL.md` / `../swarm/SKILL.md` 并行；`DECLINE` 即顺序降级并声明。独立审查读 `../interrogate/SKILL.md`。

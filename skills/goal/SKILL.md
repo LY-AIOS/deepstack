@@ -32,4 +32,4 @@ user-invocable: false
 
 ## 按需协议细则
 
-回退模板字段、`goal-state.mjs` 命令参数、质量门前置与完成输出清单见 `./references/protocol.md`。
+回退模板、命令参数与完成输出以 `node "$DEEPSTACK_ROOT/scripts/goal-state.mjs"` 的用法输出与脚本结果为准；脚本不可用时保持纯 Skill 模式并标 `NOT_CONFIGURED` / `UNVERIFIED`。

@@ -4,36 +4,26 @@ DeepStack is a cross-host engineering workflow plugin and deterministic governan
 
 ## Repository Layout
 
-- `skills/` — Agent Skills (`skills/deepstack/SKILL.md` is the single user-facing router; `skills/deepstack/playbooks/` and `skills/deepstack/references/` are loaded on demand).
-- `scripts/` — Deterministic CLI entry points (`verify.mjs`, `check-plugin.mjs`, `model-policy.mjs`, `project-doctor.mjs`, `quality-gate.mjs`, `scm-workflow.mjs`, `writer-lease.mjs`, `staged-check.mjs`, `review-evidence.mjs`, `ci-evidence.mjs`, `readonly-guard.mjs`, `route-adjudicate.mjs`, `host-acceptance.mjs`, `agent-preflight.mjs`, `goal-state.mjs`, `hook-runner.mjs`, `install-hooks.mjs`, `issue-governance.mjs`, `offline-bench.mjs`).
-- `lib/` — Pure Node.js ESM libraries backing `scripts/`.
-- `evals/` — Routing cases, model policy fixtures, and `evals/hosts.json` (single source of truth for host capabilities).
-- `tests/` — Built-in `node:test` suites covering governance, gates, host acceptance, concurrency/crash counterexamples, and static security auditing. `verify.mjs` enumerates this directory; the Windows CI job keeps an explicit list that `verify` checks for drift.
-- `templates/hooks/` — Opt-in Claude Code and Git hook adapters (never auto-installed).
-- `docs/` — Architecture, capability probing, hook setup, verification contracts, upstream research, and the orchestration decision record.
+- `skills/` — Agent Skills; `skills/deepstack/SKILL.md` is the single user-facing router, with supporting references loaded on demand.
+- `scripts/` — deterministic CLI entry points; `lib/` — pure Node.js ESM libraries backing them.
+- `evals/` — routing/model fixtures and `evals/hosts.json`, the single source of truth for host capabilities.
+- `tests/` — `node:test` suites; `templates/hooks/` — opt-in hooks (never auto-installed); `docs/` — architecture, contracts, and evidence.
 
-## Verification Requirements
+## Verification
 
-Run both offline gates after any edit and report actual results before claiming completion:
+Run `node scripts/verify.mjs`. It runs the entire `tests/` suite, `check-plugin`, host negative checks and fixtures, quality-gate/readonly-guard/goal-state suites, and the Windows CI test-list drift check. Report actual output before claiming completion.
 
-```bash
-node scripts/verify.mjs
-node --test tests/*.test.mjs
-```
+## Enforced Invariants
 
-## Engineering & Security Invariants
+These are enforced by code; do not restate or weaken them:
 
-1. **Zero external dependencies**: Files in `scripts/` and `lib/` may only import `node:*` built-ins and local relative modules (`./` or `../`). Never add third-party packages or root `node_modules`.
-2. **Zero hidden network or shell execution**: Never use `node:http`, `node:https`, `node:net`, `node:dgram`, `node:tls`, `node:dns`, `fetch()`, `WebSocket`, `eval()`, `new Function()`, `createRequire`, `process.getBuiltinModule`, `node:worker_threads`, any `shell:` option other than `false`, `exec()`, or `execSync()` in `scripts/` or `lib/`. External VCS calls go exclusively through explicit `git` / `gh` invocations with `shell: false`; `tests/security-audit.test.mjs` enforces these patterns as static tripwires (not a sandbox).
-3. **5-field route output contract**: Changes to `skills/deepstack/SKILL.md` must preserve the verbatim 5-field block (`路由器状态`, `路由`, `模型策略`, `降级`, `可用模型`), its enum vocabularies, and the progressive disclosure budgets (`skills/deepstack/SKILL.md` <= 5632 bytes, `skills/goal/SKILL.md` <= 2200 bytes); `check-plugin.mjs` enforces all three.
-4. **Honest capability & CI claims**: Never fabricate live host results, set `ciAsserts: true` on `manualObservations` in `evals/hosts.json`, or claim unexecuted gates passed.
-5. **Opt-in boundaries**: Never auto-install Git/host hooks or mutate `~/.claude`, `~/.codex`, `~/.pi`, or external project Authorities without explicit authorization.
+- Zero external dependencies, hidden network, shell, or dynamic execution: `tests/security-audit.test.mjs` (static tripwires, not a sandbox).
+- Router 5-field block, route vocabulary, skill byte budgets, manifest/version coherence: `scripts/check-plugin.mjs`.
+- Full offline suite and CI test-list drift: `scripts/verify.mjs`.
+- Acceptance-defining files, including this file, are protected from silent modification: `lib/review-evidence.mjs`.
 
-## Multi-Executor Parallelism (DS-PAR, 2026-12-03)
+## Boundaries
 
-Parallel capability is expressed through the existing Writer lease + Task Envelope protocols; DeepStack remains a protocol/toolkit, never a distributed scheduler or a second project authority.
-
-- **Implemented at the protocol level (DS-PAR-1~4)**: execution-package binding between a task and the lease that drives it (fail-closed on cross-package, undeclared, expired, role- or workspace-mismatch); the envelope never expresses or grants formal integration rights (any such field/event is rejected); the `transfer` event expresses a cross-workspace relay (handoff → transfer → redispatch) with atomic publish, idempotent replay, stale-attempt fencing and unchanged candidate-tree evidence binding; host parallel admission judges a registry-declared parallel scenario capability set with per-capability current-version evidence.
-- **Still targets**: automatic scheduling, cross-host distributed locks, filling in the per-host parallel capability matrix with real observations, multi-package authority arbitration, and the actual creation/isolation of workspaces.
-- Execution-package and session identities remain **caller-declared** (`identityTrust: 'caller-declared'`), never attested credentials; parallel admission still requires per-capability current-version PASS evidence (DS-0310-B) and degrades to sequential execution otherwise.
-- This repository stays free of any single downstream project's internals: networks, credentials, private contracts, server paths, and raw run records never enter this public repo.
+- **Honest evidence**: never fabricate live host results, set `ciAsserts: true` on `manualObservations`, or claim an unexecuted gate passed. Current status is in `evals/hosts.json`; `HISTORICAL_ONLY` is not current evidence.
+- **Opt-in**: never auto-install Git/host hooks or mutate `~/.claude`, `~/.codex`, `~/.pi`, or external project Authorities without explicit authorization.
+- **Scope**: DeepStack is a protocol/toolkit, never a distributed scheduler or a second project authority. Parallelism uses the Writer lease + Task Envelope; implementation and remaining targets are in `docs/TASK-ENVELOPE.md` and `tests/ds-par.test.mjs`. This repository stays free of downstream project internals (networks, credentials, private contracts, server paths, raw run records).
