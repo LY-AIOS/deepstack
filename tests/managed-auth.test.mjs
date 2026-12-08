@@ -597,6 +597,8 @@ test('D3-R07 evaluateExternalAcceptancePolicy rejects all 10 adversarial counter
     ['envelope packageId', (x) => { delete x.envelopeVerify.binding.packageId; }, 'envelope-package-id-missing'],
     ['executor authorityId', (x) => { delete x.authContext.grant.authorityId; }, 'executor-authority-id-missing'],
     ['reviewer authorityId', (x) => { delete x.reviewerAuth.grant.authorityId; }, 'reviewer-authority-id-missing'],
+    ['executor authority kind', (x) => { x.authContext.authorityKind = 'other-authority'; }, 'executor-authority-kind-mismatch'],
+    ['reviewer authority kind', (x) => { x.reviewerAuth.authorityKind = 'other-authority'; }, 'reviewer-authority-kind-mismatch'],
     ['executor packageId', (x) => { delete x.authContext.grant.packageId; }, 'executor-grant-package-id-missing'],
     ['reviewer packageId', (x) => { delete x.reviewerAuth.grant.packageId; }, 'reviewer-grant-package-id-missing'],
     ['executor session', (x) => { delete x.authContext.grant.hostSessionId; }, 'executor-grant-session-missing'],
@@ -608,6 +610,7 @@ test('D3-R07 evaluateExternalAcceptancePolicy rejects all 10 adversarial counter
     ['gate tree', (x) => { delete x.acceptanceGateDecision.candidateTreeSha; }, 'acceptance-gate-candidate-tree-missing'],
     ['gate task', (x) => { delete x.acceptanceGateDecision.taskId; }, 'acceptance-gate-task-id-missing'],
     ['gate attempt', (x) => { delete x.acceptanceGateDecision.attempt; }, 'acceptance-gate-attempt-missing'],
+    ['gate attempt zero', (x) => { x.acceptanceGateDecision.attempt = 0; }, 'acceptance-gate-attempt-invalid'],
     ['gate project', (x) => { delete x.acceptanceGateDecision.project; }, 'acceptance-gate-project-missing'],
   ];
   for (const [label, mutate, reason] of formalMissing) {

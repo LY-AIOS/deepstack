@@ -119,7 +119,7 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 
 ### 7.1 信任根、祖先路径与文件所有权
 
-- `trust.json`、`grant.json`、`revocation.json` 及其**全部祖先目录**必须由 root 或专用可信部署者 UID 持有；执行 UID 不得拥有、不得可写。`uid === 0`、属主为执行 UID、`o+w`、或执行 UID 实际可写均 fail-closed。
+- `trust.json`、`grant.json`、`revocation.json` 及其**全部祖先目录**必须由 root 或专用可信部署者 UID 持有；执行 UID 不得拥有、不得可写。`uid === 0`、属主为执行 UID、`o+w`、或执行 UID 实际可写均 fail-closed。代码只能证明“执行 UID 不是属主且实际不可写”；“由 root/专用部署者持有”是部署者必须保证的运维前提，不由扩展自证。
 - 信任文件建议 `0444`，信任目录 `0555`；禁止符号链接；每次启动/刷新都校验祖先链，**不因文件 SHA-256 正确而放行可写目录**。
 - 信任根、公钥与 `expectedBuildManifestSha256` 只能由外部控制面写入；扩展不提供写入信任配置的命令，也不把信任材料放进 Agent 可读的工作区。
 

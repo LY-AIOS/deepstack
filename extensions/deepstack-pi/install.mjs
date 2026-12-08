@@ -165,9 +165,12 @@ async function evaluateInstallStatusAsync(exists, marker, opts) {
 
   const gitNow = inspectSourceGit(sourceRoot);
   if (gitNow.status === 'UNKNOWN') {
-    // An unverifiable Git probe is NOT a non-Git directory: surface it as drift
-    // instead of silently treating the source as an immutable plain directory.
-    driftReasons.push(`source-git-status-unknown:${gitNow.reason}`);
+    // Pinned installs claim an immutable, verifiable source; an UNKNOWN probe is
+    // therefore drift. A dev-link deliberately points at a mutable local tree, so it
+    // reports the UNKNOWN state (gitStatus/gitReason) without claiming drift.
+    if (marker.installMode === 'pinned') {
+      driftReasons.push(`source-git-status-unknown:${gitNow.reason}`);
+    }
   } else if (marker.gitHead && gitNow.status === 'GIT' && gitNow.head && gitNow.head !== marker.gitHead) {
     driftReasons.push('source-branch-or-commit-drift');
   }
@@ -242,9 +245,9 @@ async function run() {
     }
 
     const gitInfo = inspectSourceGit(sourceRoot);
-    if (gitInfo.status === 'UNKNOWN') {
+    if (gitInfo.status === 'UNKNOWN' && opts.mode === 'pinned') {
       console.error(
-        `install: refusing to install because the source Git state is UNKNOWN (${gitInfo.reason}); `
+        `install: refusing a pinned install because the source Git state is UNKNOWN (${gitInfo.reason}); `
         + 'a missing, timed-out, or unreadable git probe is not treated as a non-git directory',
       );
       process.exit(1);

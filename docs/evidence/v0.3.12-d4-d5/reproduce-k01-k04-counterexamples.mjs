@@ -28,6 +28,18 @@ import { claimTask, completeTask, createTask, handoffTask, redispatchTask } from
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
 
+// Runtime closure covered by lib/build-manifest.mjs. The re-verified candidate is the
+// latest commit that changed this closure, not necessarily the (possibly evidence-only)
+// HEAD, so regenerating the evidence from the same code tree is byte-stable.
+const RUNTIME_CLOSURE_PATHS = [
+  'extensions/deepstack-pi',
+  'lib',
+  'scripts',
+  'package.json',
+  'plugin.json',
+  'evals',
+];
+
 function cleanEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) {
@@ -113,11 +125,6 @@ function makeValidRecord(overrides = {}) {
 }
 
 async function bindCandidateIdentityAsync(rootDir, { requireClean = false } = {}) {
-  const head = spawnGit(['rev-parse', 'HEAD'], { cwd: rootDir });
-  const tree = spawnGit(['rev-parse', 'HEAD^{tree}'], { cwd: rootDir });
-  if (head.status !== 0 || tree.status !== 0) {
-    throw new Error(`cannot resolve candidate git identity: ${head.stderr || tree.stderr || 'unknown'}`);
-  }
   if (requireClean) {
     const status = spawnGit(['status', '--porcelain'], { cwd: rootDir });
     if (status.status !== 0) throw new Error(`cannot check working tree cleanliness: ${status.stderr}`);
@@ -125,9 +132,28 @@ async function bindCandidateIdentityAsync(rootDir, { requireClean = false } = {}
       throw new Error('refusing to bind evidence from a dirty working tree; commit the tested code first');
     }
   }
+  const head = spawnGit(['rev-parse', 'HEAD'], { cwd: rootDir });
+  if (head.status !== 0) throw new Error(`cannot resolve HEAD: ${head.stderr || 'unknown'}`);
+  const headSha = head.stdout.trim();
+  const candidate = spawnGit(['log', '-1', '--format=%H', '--', ...RUNTIME_CLOSURE_PATHS], { cwd: rootDir });
+  if (candidate.status !== 0) throw new Error(`cannot resolve closure candidate: ${candidate.stderr || 'unknown'}`);
+  const candidateSha = candidate.stdout.trim();
+  if (!/^[0-9a-f]{40}$/.test(candidateSha)) {
+    throw new Error(`cannot resolve a 40-hex closure candidate commit: ${candidateSha || 'empty'}`);
+  }
+  const drift = spawnGit(['diff', '--quiet', candidateSha, headSha, '--', ...RUNTIME_CLOSURE_PATHS], { cwd: rootDir });
+  if (drift.status !== 0) {
+    throw new Error(
+      drift.status === 1
+        ? 'runtime closure differs between the candidate commit and HEAD; commit the tested code first'
+        : `cannot compare candidate closure: ${drift.stderr || 'unknown'}`,
+    );
+  }
+  const tree = spawnGit(['rev-parse', `${candidateSha}^{tree}`], { cwd: rootDir });
+  if (tree.status !== 0) throw new Error(`cannot resolve candidate tree: ${tree.stderr || 'unknown'}`);
   const manifest = await computeBuildManifestAsync(rootDir);
   return {
-    candidateSha: head.stdout.trim(),
+    candidateSha,
     candidateTreeSha: tree.stdout.trim(),
     buildManifestSha256: manifest.manifestSha256,
     artifactCount: manifest.fileCount,

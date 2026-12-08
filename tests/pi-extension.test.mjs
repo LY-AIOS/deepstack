@@ -1194,6 +1194,10 @@ test('P2-5 installer Git probe distinguishes UNKNOWN from NOT_GIT and bounds eve
   assert.equal(opaqueFailure.status, 'UNKNOWN');
   assert.equal(opaqueFailure.reason, 'git-probe-failed:128');
 
+  const missingRoot = inspectSourceGit(path.join(os.tmpdir(), 'ds-no-such-source-root-20261208'));
+  assert.equal(missingRoot.status, 'UNKNOWN');
+  assert.equal(missingRoot.reason, 'source-root-missing');
+
   const calls = [];
   const ok = inspectSourceGit('/repo', {
     spawn: (_cmd, args, opts) => {
@@ -1239,6 +1243,48 @@ test('P2-5 installer refuses an UNKNOWN Git state instead of treating it as non-
     assert.equal(res.status, 1);
     assert.match(res.stderr, /source Git state is UNKNOWN/);
     assert.equal(fs.existsSync(path.join(agentDir, 'extensions', 'deepstack-pi')), false);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('P2-5 dev-link install records an UNKNOWN Git probe without refusing a mutable local tree', (t) => {
+  if (process.platform === 'win32') {
+    t.skip('POSIX shell fixture');
+    return;
+  }
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-install-git-devl-'));
+  try {
+    const fakeBin = path.join(base, 'bin');
+    fs.mkdirSync(fakeBin, { recursive: true });
+    const fakeGit = path.join(fakeBin, 'git');
+    fs.writeFileSync(fakeGit, '#!/bin/sh\necho "fatal: unable to read repository" >&2\nexit 128\n', 'utf8');
+    fs.chmodSync(fakeGit, 0o755);
+    const agentDir = path.join(base, 'agent');
+    const env = { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH || ''}` };
+    const install = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--install', '--mode', 'dev-link', '--source-root', root],
+      { cwd: root, encoding: 'utf8', shell: false, env },
+    );
+    assert.equal(install.status, 0, install.stderr);
+    const installed = JSON.parse(install.stdout);
+    assert.equal(installed.gitStatus, 'UNKNOWN');
+    assert.equal(fs.existsSync(path.join(agentDir, 'extensions', 'deepstack-pi', 'index.js')), true);
+    const marker = JSON.parse(fs.readFileSync(path.join(agentDir, 'extensions', 'deepstack-pi', '.deepstack-managed.json'), 'utf8'));
+    assert.equal(marker.gitStatus, 'UNKNOWN');
+    assert.equal(marker.installMode, 'dev-link');
+
+    // A dev-link source is mutable by design: UNKNOWN is reported, not turned into drift.
+    const status = spawnSync(
+      process.execPath,
+      [installerPath, '--agent-dir', agentDir, '--status', '--compact'],
+      { cwd: root, encoding: 'utf8', shell: false, env },
+    );
+    assert.equal(status.status, 0, status.stderr);
+    const statusOut = JSON.parse(status.stdout);
+    assert.equal(statusOut.gitStatus, 'UNKNOWN');
+    assert.equal(statusOut.healthy, true);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

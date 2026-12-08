@@ -762,9 +762,9 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.on('user_bash', async (event, ctx) => {
-      // P2-1: Pi treats an event-handler rejection as "no objection" in some hosts.
-      // A thrown guard/bridge/config error must therefore always become an explicit
-      // fail-closed result, never an unhandled rejection that lets the command run.
+      // P2-1: hosts surface a thrown handler differently (Pi RPC returns an extension
+      // error; interactive mode catches and skips local execution). Do not depend on
+      // host-specific behavior: always return an explicit fail-closed result instead.
       let state = null;
       try {
         const sessionId = resolveSessionId(ctx);
