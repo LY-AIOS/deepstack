@@ -24,7 +24,7 @@ import {
   loadProtectedPathsConfigAsync,
   resolveRealFollowingSymlinksAsync,
 } from '../extensions/deepstack-pi/lib/path-guard.js';
-import { inspectSourceGit } from '../extensions/deepstack-pi/lib/git-probe.js';
+import { inspectSourceGit } from '../lib/git-probe.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const installerPath = path.join(root, 'extensions', 'deepstack-pi', 'install.mjs');

@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { computeBuildManifestAsync, verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
 import { createAsyncBridge, inspectRollbackReadinessAsync } from './lib/async-bridge.js';
-import { inspectSourceGit } from './lib/git-probe.js';
+import { inspectSourceGit } from '../../lib/git-probe.mjs';
 
 const MARKER_FILE = '.deepstack-managed.json';
 const MANIFEST_FILE = 'build-manifest.json';
