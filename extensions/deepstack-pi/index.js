@@ -452,6 +452,12 @@ export function createDeepStackExtension(options = {}) {
       state.managedAuthorityKind = state.managedAdmitted ? auth.authorityKind : null;
       state.managedAuthReason = state.managedAdmitted ? null : (auth.reason || buildIdentity.reason || 'managed-auth-denied');
       state.managedGrant = state.managedAdmitted ? auth.grant : null;
+      // Observable for the external control plane: this is the signed revocation epoch
+      // this process actually validated. Cross-restart anti-replay still depends on the
+      // control plane persisting a floor in trustConfig (see docs/PI-EXTENSION.md §7).
+      state.managedRevocationEpoch = state.managedAdmitted && Number.isInteger(auth.revocationEpoch)
+        ? auth.revocationEpoch
+        : null;
       state.mode = state.managedAdmitted
         ? 'managed-experimental'
         : ((guardConfig.explicitConfigured || envOpts.readonlyLock) ? 'observe-guarded' : 'observe');
@@ -461,6 +467,7 @@ export function createDeepStackExtension(options = {}) {
       state.managedAuthorityKind = null;
       state.managedAuthReason = null;
       state.managedGrant = null;
+      state.managedRevocationEpoch = null;
       state.mode = (guardConfig.explicitConfigured || envOpts.readonlyLock) ? 'observe-guarded' : 'observe';
     }
 
@@ -940,6 +947,7 @@ export function createDeepStackExtension(options = {}) {
             managedAdmitted: state.managedAdmitted,
             managedAuthorityKind: state.managedAuthorityKind,
             managedAuthReason: state.managedAuthReason,
+            managedRevocationEpoch: state.managedRevocationEpoch,
             identityTrust: state.identityTrust,
             sessionId: state.sessionId,
             repoRoot: state.repoRoot,

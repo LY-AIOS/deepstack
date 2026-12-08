@@ -110,3 +110,38 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 - `agent_end` **不是**任务完成（`agent_before_settle` 可继续拉起新一轮）。
 - `agent_settled`（含 `aborted: true`）仅表示单轮结束且无自动续跑，**绝不等于任务成功**，也**绝不会**自动生成 `record-verified`、`record-review` 或正式交付记录。
 - 会话状态绑定在工厂实例私有 `Map<(sessionId, gitCommonDir), state>` 中；Pi-Web 中保留源会话的 `fork` 不触发父会话 `session_shutdown`，子会话通过独立 `sessionId` 隔离存储。
+
+---
+
+## 7. Managed 实验模式信任边界（默认关闭，未准入）
+
+> `DEEPSTACK_MANAGED_EXPERIMENTAL=1` 仅用于隔离实验。正式 `Managed:YES` 需要本节全部条件、外部控制平面 A–E 与真实联合验收同时成立；扩展自身不会把实验授权写成正式集成权。
+
+### 7.1 信任根、祖先路径与文件所有权
+
+- `trust.json`、`grant.json`、`revocation.json` 及其**全部祖先目录**必须由 root 或专用可信部署者 UID 持有；执行 UID 不得拥有、不得可写。`uid === 0`、属主为执行 UID、`o+w`、或执行 UID 实际可写均 fail-closed。
+- 信任文件建议 `0444`，信任目录 `0555`；禁止符号链接；每次启动/刷新都校验祖先链，**不因文件 SHA-256 正确而放行可写目录**。
+- 信任根、公钥与 `expectedBuildManifestSha256` 只能由外部控制面写入；扩展不提供写入信任配置的命令，也不把信任材料放进 Agent 可读的工作区。
+
+### 7.2 实际执行身份
+
+- 仅 POSIX：`process.getuid()` / `process.geteuid()` 必须可用且均不为 0。有效 UID（euid）用于文件属主/写权限判定与 `grant.audience.osUid` 绑定；real UID 为 0 也拒绝（可重新提权）。
+- `grant.audience.hostId` 必须匹配 `trust.json` 的 `hostId`；声明了 `hostSessionId` 的 grant 必须匹配宿主真实 `sessionId`。`sessionId` 只证明宿主上下文，不构成角色可信。
+- Windows 或无法取得 POSIX UID 时 Managed 准入失败，**不得**降级为 Observe 后宣称受管。
+
+### 7.3 跨重启撤销水位（外部控制面持久化）
+
+- 扩展内的 `managedWatermarksByTrust` 仅存活于当前进程：同进程内 epoch/generation 单调递增，**进程重启后归零**。
+- 跨重启防重放**必须**由外部可信控制面持久化已观察到的最大 `lastRevocationEpoch` / `lastGrantGeneration`，并在每次部署时把不低于该值的 `minRevocationEpoch` / `minGrantGeneration` 写入只读 `trust.json`；控制面还必须在 `maxOfflineGraceSeconds` 内换发新的签名撤销快照。
+- DeepStack **不写本地水位文件**、不建立第二套持久化权威。`/deepstack-status` 输出的 `managedRevocationEpoch` 仅报告本进程实际验证过的 epoch，供控制面核对。
+- 未设置外部下限的部署只具备进程内防重放，**不得**宣称具备跨重启撤销保证。
+
+### 7.4 正式接收（formal）绑定
+
+`evaluateExternalAcceptancePolicy({ acceptanceMode: 'formal' })` 要求显式且完整的绑定，缺一即拒收：
+
+- **候选**：`candidateSha` 与 `candidateTreeSha` 均必填；envelope 的 `taskId`、`attempt`、`candidateHeadSha`、`candidateTreeSha`、`binding.packageId` 必填并与候选一致。
+- **身份**：executor/reviewer 均须 `identityTrust === 'authority-authorized'`；双方 grant 的 `authorityId`、`packageId`、`taskId`、`attempt`、`project`、`audience`、`hostSessionId` 必填，双方 `authorityId` 一致，且 `revocationEpoch` 为正整数。
+- **审阅**：独立会话、与双方 grant 的 `hostSessionId` 一致、绑定候选 SHA/tree/task/attempt/grantId，且时间位于 reviewer grant 窗口内。
+- **CI 与外部验收门**：CI 必须 PASS 且绑定候选 SHA/tree/project；验收门必须 `ACCEPTED` 且携带候选 SHA/tree、`taskId`、`attempt`、`project`。
+- `lab-experimental` 保留既有宽松输入契约，但**永远不得**产生 `formalAcceptance: true`。
