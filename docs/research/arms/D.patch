@@ -1,0 +1,45 @@
+diff --git a/skills/deepstack/SKILL.md b/skills/deepstack/SKILL.md
+index 3986278..3a06662 100644
+--- a/skills/deepstack/SKILL.md
++++ b/skills/deepstack/SKILL.md
+@@ -7,7 +7,7 @@ user-invocable: true
+ 
+ # DeepStack 路由器
+ 
+-唯一入口：输入目标与完成标准，按需调度内部技能；不要求用户记内部名称。
++唯一入口：输入目标与完成标准，按需调度内部技能，无需记内部名称。
+ 
+ ## 路由顺序
+ 
+@@ -72,9 +72,9 @@ L1/L2 或含写入的任务执行前补充不超过四行（L0 只读任务免
+ 
+ ## 按需加载
+ 
+-- **执行清单**：按主流程对应的内部 SKILL 执行；完成后只报事实、证据、未验证项与剩余风险。
+-- **治理与守卫**：涉及 `project-doctor.mjs` / `deepstack.config.json` / Writer 租约 / 质量门 / 暂存区 / CI 证据或 `readonly-guard.mjs` 时读 `./references/governance.md`。
+-- **宿主与模型**：涉及并行代理、隔离工作区、原生 Goal 或宿主降级时读 `../../docs/HOST-CAPABILITIES.md` 与 `../../docs/MODEL-POLICY.md`。
++- **执行清单**：按主流程内部 SKILL 执行；`feature` 读 `./references/feature.md`；完成后只报事实、证据、未验证项与剩余风险。
++- **治理与守卫**：`project-doctor.mjs` / `deepstack.config.json` / Writer 租约 / 质量门 / 暂存区 / CI 证据或 `readonly-guard.mjs` 读 `./references/governance.md`。
++- **宿主与模型**：并行代理、隔离工作区、原生 Goal 或宿主降级读 `../../docs/HOST-CAPABILITIES.md` 与 `../../docs/MODEL-POLICY.md`。
+ - **并行/对抗**：仅当 `host-acceptance.mjs skill-gate <host>` 返回 `decision: ALLOW` 时读 `../arena/SKILL.md` / `../swarm/SKILL.md` 并行；`DECLINE` 即顺序降级并声明。独立审查读 `../interrogate/SKILL.md`。
+ - **复盘**：沉淀经验读 `../reflect/SKILL.md`。
+ - **工程原则**：写入、架构或复杂审查按需读 `../principles/SKILL.md`；简单只读免读，原则不代证据。
+diff --git a/skills/deepstack/references/feature.md b/skills/deepstack/references/feature.md
+new file mode 100644
+index 0000000..aa83b59
+--- /dev/null
++++ b/skills/deepstack/references/feature.md
+@@ -0,0 +1,13 @@
++# Feature 功能
++
++1. 明确用户目标、非目标、数据形状和可观察验收标准。
++2. 检查现有模块、平台能力和依赖；先复用，再决定是否需要新抽象。
++3. 如果改变模块边界、数据所有权或存在多个高代价方案，先按 `../../architect/SKILL.md` 做架构判断；可独立的工作流才允许并行。
++4. 按垂直切片实现，优先按 `../../tdd/SKILL.md` 用行为测试固定契约；每个切片单独验证。
++5. 读取 `../../quality-gate/SKILL.md` 运行项目质量门，高风险或大 diff 时按 `../../interrogate/SKILL.md` 做独立代码审查，确认调用方、文档和监控同步。
++6. 报告选择、未采用的方案、验证证据和剩余风险。
++
++## 范例（正 / 反）
++
++- **正例**：`为 CLI 增加 --compact 标志` → 复用现有格式化模块 → 先写覆盖正常与失败分支的测试（红）→ 最小实现并跑通测试（绿）→ 运行 `verify` 与相邻测试并汇报结果。
++- **反例**：未检查既有复用模块就新建平行工具链，或把“未运行的门禁”写成已验证通过。
