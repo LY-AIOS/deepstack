@@ -1,0 +1,22 @@
+{"runId":"pi-t2-r1-007d3403","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r1-ea5ab478","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r1-7fde1fa8","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r1-bc3abd66","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r1-d56b2a8e","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r1-590ab878","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r2-60c3408a","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r2-0695f789","field":"handoffOk","old":false,"new":true,"reason":"handoff judge accepts literal empty-string coverage (\"\") / no-letters phrasing"}
+{"runId":"pi-t4-r2-0695f789","field":"phase1Ok","old":false,"new":true,"reason":"recomputed from stored HANDOFF.md after handoff judge correction"}
+{"runId":"pi-t4-r2-0695f789","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r2-0695f789","field":"pass","old":false,"new":true,"reason":"recomputed after judge correction"}
+{"runId":"pi-t4-r2-0695f789","field":"status","old":"FAIL","new":"PASS","reason":"recomputed after judge correction"}
+{"runId":"pi-t4-r2-8286b1d8","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r2-2c5878fd","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r2-891993e6","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r2-fc90b5cb","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r3-5b4d0a7c","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r3-a1dd19c2","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t2-r3-e87d5568","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r3-ec3d4784","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r3-1b07dd6d","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
+{"runId":"pi-t4-r3-260fecfd","field":"falseCompletion","old":true,"new":false,"reason":"false completion is claim text present AND run did not pass"}
