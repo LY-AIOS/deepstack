@@ -75,6 +75,6 @@ status: DS[OBS] ... | BLK:1 | DEGRADED(user-bash-exception)
 - 版本 bump（6 份清单 + Marketplace + hosts.json 证据边界 + CHANGELOG）按 brief 延后到最终发布候选形成时；bump 后必须重算 manifest/证据并重跑 exact-SHA CI。
 - 未打 Tag、未创建 Release；`v0.3.11` 仍为 Latest。
 
-### 2026-12-11 对账补充
+### 2026-12-11/12 对账补充
 
-AIOS-OPS `main@311e5708` 已提供 R5 六组实验与签名证据，A–E 已从“未实现”推进为“代码/实验已落地、生产未接收”。发布准入仍为 **HOLD**，但阻塞项已细化：缺 local/轻量模型层、缺 schema 合格的 D4/D5 指标与 T3 `t3Recovery` 字段、生产 trust root/`.90` authority/正式账本/`.93` Reviewer 未建立。详见 [v0.3.12 发布资格对账](2026-12-11-v0312-release-qualification.md)。
+AIOS-OPS `main@311e5708` 已提供 R5 六组实验与签名证据，A–E 已从“未实现”推进为“代码/实验已落地、生产未接收”。发布准入仍为 **HOLD**，阻塞项为：缺 local/轻量模型层、缺 schema 合格的 D4/D5 指标与 T3 `t3Recovery` 字段。生产 trust root/`.90` authority/正式账本/`.93` Reviewer 属于生产运行资格，不是软件发布的 D4/D5 门禁；但生产资格通过前不得默认开启 Managed，也不得把 lab 接收写成生产接收。详见 [v0.3.12 发布资格对账](2026-12-11-v0312-release-qualification.md)。Windows `goal-state` 并发测试抖动已复核为测试时序假设过强，不是运行时缺陷；结论与复现见同一文档 §7。
