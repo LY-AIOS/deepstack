@@ -74,3 +74,7 @@ status: DS[OBS] ... | BLK:1 | DEGRADED(user-bash-exception)
 - 真实 Linux D4/D5 T1/T2/T3 联合验收仍 BLOCKED。
 - 版本 bump（6 份清单 + Marketplace + hosts.json 证据边界 + CHANGELOG）按 brief 延后到最终发布候选形成时；bump 后必须重算 manifest/证据并重跑 exact-SHA CI。
 - 未打 Tag、未创建 Release；`v0.3.11` 仍为 Latest。
+
+### 2026-12-11 对账补充
+
+AIOS-OPS `main@311e5708` 已提供 R5 六组实验与签名证据，A–E 已从“未实现”推进为“代码/实验已落地、生产未接收”。发布准入仍为 **HOLD**，但阻塞项已细化：缺 local/轻量模型层、缺 schema 合格的 D4/D5 指标与 T3 `t3Recovery` 字段、生产 trust root/`.90` authority/正式账本/`.93` Reviewer 未建立。详见 [v0.3.12 发布资格对账](2026-12-11-v0312-release-qualification.md)。
