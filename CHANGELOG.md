@@ -2,6 +2,30 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.12] — 2026-12-12
+
+### Added
+
+- **D4/D5 真实 Agent 联合验收矩阵（12 组）**：T1/T2/T3 × 原生 Managed / 传统完整治理 × 本地模型 / 强编码模型。执行模型分别为 `Qwen4-35B-A3B-abliterated-UD-Q8_K_XL`（Mac oMLX/Splash 本地端点，经受控 SSH 隧道接入隔离实验网络）与强编码模型；每组绑定候选 SHA/tree、exact-SHA 任务 CI、独立 Reviewer 会话与外部正式接收。12/12 组 `formalAcceptance=true`，指标记录由 AIOS-OPS 控制侧从真实 transcript 采集并经官方 `validateRunSet` 校验通过（含 token/tool/git 去重、T3 恢复字段与 provenance）。
+- **T3 协议顺序实测证据**：撤销 epoch 推升 → 终止执行域 → 写 FD 清零（`openWriteFdCountAfterStop=0`，来自 lease gate 的 `fdSweepCount`）→ 持有租约 #1 记录 handoff → 合法释放租约 #1 → resume signing → redispatch attempt 2 → 全新租约 claim。两路径均验证旧 grant 重放被拒、旧执行者写权限回收、attempt 1 transcript 在宿主销毁前留存。
+- **四级发布资格门禁**：软件发布 / OPS 固定版本实验消费 / OPS 固定版本生产消费 / 正式 Managed 生产运行分开裁决；生产 trust root、正式账本与真实生产部署不再作为通用软件发布的硬性前置，但 D4/D5 的模型覆盖、指标、外部接收、T3 恢复、CI 与独立复审门槛不降低。见 `docs/reviews/2026-12-11-v0312-release-qualification.md`。
+- **隔离实验授权语义**：`authorityKind` 是策略类别而非生产环境证明；`lab-authority` 等实验类别仍禁止进入 formal，隔离实验使用独立 `authorityId`/密钥/trust root 并在接收包标记 `notProductionAcceptance`；生产信任根只登记生产身份，lab grant 因签名与 `authorityId` 绑定不可被生产误信任或重放。
+
+### Fixed
+
+- **Windows `goal-state` 并发测试抖动**：测试不再依赖 900ms/1500ms 定时 hold 与固定竞争胜者，改为文件屏障驱动；断言保持“恰好一个写者成功、其余 `revision-conflict`、revision 单调、无丢失更新”。运行时协议未改动，20 次重复与本机全量测试、四平台 CI 均通过。
+- **D3/D4-D5 合同口径**：澄清 `formalAcceptance` 的隔离 lab 语义与生产接收边界，撤回把生产 trust/账本误并入软件发布门禁的过度绑定；R5 六组实验与后续 T1 复核运行分开记录，不混用候选树。
+
+### Changed
+
+- 六份版本清单、Claude/ZCode Marketplace、`evals/hosts.json` 与 CHANGELOG 同步到 `0.3.12`；`pi-web` 以 D4/D5 隔离实验的当前版本观察维持 `PARTIAL_CURRENT`，其余宿主降级为 `HISTORICAL_ONLY`，不继承 `0.3.11` 的当前资格。
+- 构建 manifest 重算；K01–K04 反例证据、`verify`、389 项测试、`check-plugin`、`offline-bench` 与四平台 exact-SHA CI 在最终候选上复跑。
+
+### 升级与回滚限制
+
+- 协议 schema 无变更，`.deepstack/` 状态无需迁移；但 `0.3.12` 的 Managed 证据链要求宿主、租约、grant 与 revocation 水位按本版本流程操作。升级/回滚前停止旧执行者，核对活动信封与租约，禁止新旧版本并发写同一仓库。
+- 隔离实验授权与生产信任根不可互换；`notProductionAcceptance=true` 的接收包不得写入生产账本。正式 Managed 生产运行资格仍为 `NOT_QUALIFIED`，默认关闭。
+
 ## [0.3.11] — 2026-12-04
 
 ### Added

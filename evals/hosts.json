@@ -37,7 +37,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -178,7 +178,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -272,9 +272,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.11",
+        "latestObservationVersion": "0.3.12",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -404,7 +404,7 @@
         {
           "recordedAt": "2026-12-04",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "id": "piagent-ds0311-smoke-20261204",
@@ -417,6 +417,23 @@
             "model-policy",
             "external-cli"
           ]
+        },
+        {
+          "id": "piagent-ds0312-router-20261212",
+          "recordedAt": "2026-12-12",
+          "pluginVersion": "0.3.12",
+          "hostVersion": "1.9.1 (Pi CLI, macOS 27 arm64)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Pi CLI 1.9.1 with the 0.3.12 DeepStack skill invoked via /deepstack in an isolated /tmp git repo: exact five-field router block (UNVERIFIED / investigation / L0 / ROUTER_UNVERIFIED / 未确认), no files modified. The router honestly reported unverified single-entry and model registry rather than fabricating values.",
+          "capabilities": [
+            "single-entry",
+            "skill-loading",
+            "readonly-execution",
+            "model-policy"
+          ]
         }
       ]
     },
@@ -428,7 +445,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -487,9 +504,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.11",
+        "latestObservationVersion": "0.3.12",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -562,7 +579,7 @@
         {
           "recordedAt": "2026-12-04",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "id": "piweb-ds0311-smoke-20261204",
@@ -571,6 +588,22 @@
           "summary": "Release smoke in the browser UI (Chrome session on the ds-smoke-311 project): the pi 1.5.0 engine read the candidate SKILL.md and emitted the verbatim five-field router block (UNVERIFIED/ROUTER_UNVERIFIED honestly, because the probe toolset could neither run the model-policy script nor read a model registry), with no writes. Model-policy script, external CLI, quality-gate, session-recovery, hooks and the parallel pair were NOT exercised this round; they stay backed by historical observations only.",
           "capabilities": [
             "skill-loading"
+          ]
+        },
+        {
+          "id": "piweb-d4d5-lab-20261212",
+          "recordedAt": "2026-12-12",
+          "pluginVersion": "0.3.12",
+          "hostVersion": "0.20.0 (pi-web, isolated Linux lab aios-verify-lab-01)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "D4/D5 12-run joint acceptance on the isolated Linux lab: pi-web with the signed 0.3.12 Extension completed T1/T2/T3 in native-managed and traditional paths for both the local Qwen4 and strong-coding model tiers. Exact-SHA task CI, independent review, formal acceptance, and T3 revoke/abort/zero-write-FD/handoff/lease-release/redispatch evidence were collected by the AIOS-OPS control plane. This observation covers only the listed capabilities; routing/single-entry and hooks were not re-verified here.",
+          "capabilities": [
+            "quality-gate",
+            "session-recovery",
+            "external-cli"
           ]
         }
       ]
@@ -583,7 +616,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
@@ -631,7 +664,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.11",
+        "currentPluginVersion": "0.3.12",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
