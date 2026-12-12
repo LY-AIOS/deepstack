@@ -1,16 +1,19 @@
 # v0.3.12 发布资格对账与裁决（2026-12-11，2026-12-12 复核更新）
 
 > 范围：只读核验 AIOS-OPS `main@311e5708` 的 R5/R4-FIX 证据，复核 DeepStack `main@2e20cf1` 的发布合同、宿主证据边界与 PR #29 文档差异。
-> 结论：**DeepStack 软件发布 `BLOCKED`；OPS 固定版本消费仅实验/隔离环境合格；正式 Managed 生产运行 `NOT_QUALIFIED`。**
+> 结论：**四级资格分开裁决（2026-12-12 用户批准）：DeepStack 软件发布 `BLOCKED`；OPS 固定版本实验消费合格；OPS 固定版本生产消费不合格；正式 Managed 生产运行 `NOT_QUALIFIED`。**
 > 边界：未打 Tag、未创建 Release、未合并研究分支、未修改运行时、未启用正式 Managed；`v0.3.11` 仍为 Latest。
 
-## 1. 三种资格分开裁决
+## 1. 四级资格分开裁决（2026-12-12 用户批准）
 
 | 资格 | 裁决 | 依据 |
 |---|---|---|
-| DeepStack 软件发布资格（GitHub Release） | **BLOCKED** | D4/D5 合同证据未齐：只有隔离实验验收，缺 local/轻量模型层、符合 `metrics-schema.json` 的 D4/D5 指标（含 `collector=aios-ops-control-plane` provenance）与 T3 `t3Recovery` 四个必填字段。生产信任根不是软件发布门禁，见 §6。 |
-| OPS 固定版本消费资格（pin `2e20cf1`） | **仅实验/隔离环境合格** | 61 文件运行时 manifest `2e2d217f…3735` 与 CI `47992468266` 可复核；R5 在 lab 信任根下六组 `ACCEPTED`。生产 `.90` 仍为 0.3.8 与旧控制面，生产 trust root 不存在，故生产消费不合格。 |
-| 正式 Managed 生产运行资格 | **NOT_QUALIFIED** | 生产 trust/revocation/密钥、`.90` authority、`.93` Reviewer、正式账本、部署级回滚/重升级均未建立；`offline-strict` 未跑真实模型任务。 |
+| ① DeepStack 软件发布资格（GitHub Release） | **BLOCKED** | D4/D5 合同证据未齐：只有隔离实验验收，缺 local/轻量模型层、符合 `metrics-schema.json` 的 D4/D5 指标（含 `collector=aios-ops-control-plane` provenance）与 T3 `t3Recovery` 四个必填字段。生产信任根/账本/部署**不是**软件发布门禁，见 §6。 |
+| ② OPS 固定版本实验消费资格（pin `2e20cf1`） | **合格** | 61 文件运行时 manifest `2e2d217f…3735` 与 CI `47992468266` 可复核；R5 在隔离 lab 信任根下六组 `ACCEPTED`，且该信任根独立于生产、不可被生产误信任。 |
+| ③ OPS 固定版本生产消费资格（pin `2e20cf1`） | **不合格** | 生产 `.90` 仍为 0.3.8 与旧控制面，生产 trust root/密钥/正式账本不存在，部署切换与回滚未执行。 |
+| ④ 正式 Managed 生产运行资格 | **NOT_QUALIFIED** | 生产 trust/revocation/签发、`.90` authority、`.93` 独立 Reviewer、正式账本、部署级回滚/重升级均未建立；`offline-strict` 未跑真实模型任务。默认关闭。 |
+
+> 用户批准的调整（2026-12-12）：生产 trust root、生产账本与真实生产部署是 ③④ 的门禁，**不再作为 ① 通用软件发布的硬性前置**；D4/D5 的真实模型覆盖、指标、独立外部接收、T3 恢复、CI 与独立复审要求不降低。
 
 > 口径修正（2026-12-12）：2026-12-11 版本把“生产信任根/生产接收”列入 D4/D5 正式验收缺口，属于把**生产运行资格**误并入**软件发布资格**。D4/D5 合同的 `formalAcceptance` 指外部控制侧在隔离信任根下的正式接收；R5 的 `gate.json` `formal=true` 是该口径下的有效策略输出，但 D4/D5 §4.9 还要求 metrics provenance `collector=aios-ops-control-plane` 与 `trustedControlPlane=true`，R5 未提交 metrics，`TRUSTED.json` 的 `collectedBy.role` 是 `lab-control-plane`。因此 formal acceptance 只到 gate 层，不能算 D4/D5 完整通过；生产信任根/账本/Reviewer 另属生产运行门禁，见 §6。D4/D5 仍不通过的真实原因是模型覆盖、指标 schema/T3 恢复字段与 metrics provenance。
 
@@ -84,11 +87,11 @@ OPS `main@311e5708` 已在代码级实现 A–E，并有隔离实验证据；这
 
 ### 6.3 最小调整建议（不降低安全标准）
 
-1. 在发布资格文档中固定三张门禁表（本 §6.1），明确软件发布只对 D4/D5 合同证据负责，生产 trust/账本/Reviewer 只对生产运行资格负责。
+1. 在发布资格文档中固定四级资格门禁表（本 §1 与 §6.1），明确软件发布只对 D4/D5 合同证据负责，生产 trust/账本/Reviewer/部署只对 ③④ 负责。**2026-12-12 已获用户批准并落实。**
 2. D4/D5 的 `formalAcceptance` 明确写成“外部控制侧在隔离或生产信任根下的正式接收”，并要求 metrics `provenance.collector=aios-ops-control-plane`/`trustedControlPlane=true`；`notProductionAcceptance=true` 只影响生产运行资格，不影响 gate 层实验输出，但也不能替代 D4/D5 的 metrics provenance。
 3. 软件发布说明必须同时声明：Managed 仍为 opt-in/实验路径，生产运行资格 `NOT_QUALIFIED`，默认不开启 Managed。
 4. 不修改 D4/D5 的模型覆盖、metrics schema、T3 recovery、exact-SHA CI 与独立复审要求；这些是本次 BLOCKED 的真实原因。
-5. 该调整需用户批准后才生效；在批准前，现行“D4/D5 通过前不发布 v0.3.12”仍然有效。
+5. 该调整已于 2026-12-12 获用户批准并生效（见 §1）；“D4/D5 合同证据通过前不发布 v0.3.12”仍然有效。
 
 ## 7. Windows `goal-state` 并发测试抖动复核
 
@@ -102,13 +105,13 @@ OPS `main@311e5708` 已在代码级实现 A–E，并有隔离实验证据；这
 
 ## 8. 裁决与下一步
 
-**裁决：`BLOCKED`。**
+**裁决：① 软件发布 `BLOCKED`；② 实验消费合格；③ 生产消费不合格；④ 正式 Managed `NOT_QUALIFIED`（2026-12-12 用户批准的四级口径）。**
 
-按现有 [D4/D5 验收合同](../V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md)，“严禁在 D4/D5 通过前发布 `v0.3.12`”仍然有效。当前差距不是 DeepStack 运行时缺陷，而是 D4/D5 证据未齐：
+按 [D4/D5 验收合同](../V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md)，“严禁在 D4/D5 通过前发布 `v0.3.12`”仍然有效。当前 ① 的差距不是 DeepStack 运行时缺陷，而是 D4/D5 证据未齐：
 
 1. 补 local/轻量模型层的 T1/T2/T3 × 两路径对照（同一 `(taskCategory, modelTier)` 使用同一 `modelId`）。当前 lab 的本地 GPU 端点 `10.30.51.12:8350/8352` 无监听、`.92` 访问超时；GPU-VM 主机在线但模型服务未启动。启动外部 GPU 模型服务不属于 DeepStack 权限，本轮未执行，也未用云模型冒充 local。
 2. 由 OPS 控制侧生成符合 `metrics-schema.json` 的 D4/D5 记录，补齐 T3 `t3Recovery` 四个必填字段。R5 `t3-phase.json` 不含这些字段；`fdSweep: none` 不是 `openWriteFdCountAfterStop` 的整数计数。需要新的 T3 运行或控制侧插桩，不能事后构造 PASS。
-3. 生产 trust root/撤销/签发密钥、`.90` authority、正式账本、`.93` Reviewer 与部署级回滚/重升级属于生产运行资格，不阻塞软件发布；但在生产资格通过前，不得把 lab `formalAcceptance` 写成生产接收，不得默认开启 Managed。
+3. 生产 trust root/撤销/签发密钥、`.90` authority、正式账本、`.93` Reviewer 与部署级回滚/重升级属于 ③④ 资格，不阻塞 ① 软件发布；但在 ③④ 通过前，不得把 lab `formalAcceptance` 写成生产接收，不得默认开启 Managed。
 4. 若生产使用 `offline-strict`，补一次真实模型任务的该档实测。
 5. 完成上述 D4/D5 条件后，再 bump 六份版本清单、Marketplace、`evals/hosts.json` 证据边界与 CHANGELOG，重算 build manifest/K01–K04 证据，跑 exact-SHA 四平台 CI 与独立复审。
 
