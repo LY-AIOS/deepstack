@@ -13,14 +13,20 @@ const SCRIPT = path.join(ROOT, 'scripts', 'goal-state.mjs');
 const HOLD_FSYNC = `
 import fs from 'node:fs';
 const original = fs.fsyncSync;
-const holdMs = Number(process.env.DEEPSTACK_TEST_HOLD_MS || 0);
 const marker = process.env.DEEPSTACK_TEST_HOLD_READY;
+const release = process.env.DEEPSTACK_TEST_RELEASE;
+const timeoutMs = Number(process.env.DEEPSTACK_TEST_HOLD_TIMEOUT_MS || 15000);
 let held = false;
 fs.fsyncSync = function (fd) {
-  if (!held && holdMs > 0) {
+  if (!held && marker && release) {
     held = true;
-    if (marker) fs.writeFileSync(marker, '');
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+    fs.writeFileSync(marker, '');
+    const deadline = Date.now() + timeoutMs;
+    const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    while (!fs.existsSync(release)) {
+      if (Date.now() > deadline) throw new Error('test barrier timeout');
+      Atomics.wait(sleeper, 0, 0, 10);
+    }
   }
   return original.call(fs, fd);
 };`;
@@ -261,13 +267,19 @@ test('writers that commit late detect the newer revision instead of overwriting 
   const repo = fixture(t);
   const hold = preload(repo, 'hold-fsync.mjs', HOLD_FSYNC);
   const marker = path.join(repo, 'held');
+  const release = path.join(repo, 'release');
   assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
-  // Writer 1 has read revision 1 and is stuck just before committing.
+  // Writer 1 has read revision 1 and is parked immediately before publishing its claim.
   const slow = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'from writer-1'], {
-    import: [hold], env: { DEEPSTACK_TEST_HOLD_MS: 900, DEEPSTACK_TEST_HOLD_READY: marker },
+    import: [hold], env: { DEEPSTACK_TEST_HOLD_READY: marker, DEEPSTACK_TEST_RELEASE: release },
   });
   await waitForFile(marker);
-  const fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from writer-2']);
+  let fast;
+  try {
+    fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from writer-2']);
+  } finally {
+    fs.writeFileSync(release, '');
+  }
   assert.equal(fast.code, 0, fast.err);
   const late = await slow.done;
   assert.equal(late.code, 1);
@@ -280,10 +292,17 @@ test('five processes committing the same revision: exactly one lands, the rest a
   const repo = fixture(t);
   const hold = preload(repo, 'hold-fsync.mjs', HOLD_FSYNC);
   assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
-  // Staggered holds make the commit order deterministic without touching production code.
-  const writers = Array.from({ length: 5 }, (_, index) => startGoal(['update', repo, '--expect-revision', '1', '--evidence', `writer-${index}`], {
-    import: [hold], env: { DEEPSTACK_TEST_HOLD_MS: 100 + index * 250 },
+  // Park every writer before the claim, then release them together: the race is real,
+  // but the invariant does not depend on which process wins or on startup timing.
+  const barriers = Array.from({ length: 5 }, (_, index) => ({
+    marker: path.join(repo, `held-${index}`),
+    release: path.join(repo, `release-${index}`),
   }));
+  const writers = barriers.map((barrier, index) => startGoal(['update', repo, '--expect-revision', '1', '--evidence', `writer-${index}`], {
+    import: [hold], env: { DEEPSTACK_TEST_HOLD_READY: barrier.marker, DEEPSTACK_TEST_RELEASE: barrier.release },
+  }));
+  await Promise.all(barriers.map((barrier) => waitForFile(barrier.marker)));
+  for (const barrier of barriers) fs.writeFileSync(barrier.release, '');
   const results = await Promise.all(writers.map((writer) => writer.done));
   const landed = results.filter((result) => result.code === 0);
   assert.equal(landed.length, 1, JSON.stringify(results));
@@ -338,25 +357,36 @@ test('a writer paused before its rename cannot overwrite a revision committed by
   const hold = preload(repo, 'hold-rename.mjs', `
 import fs from 'node:fs';
 const original = fs.renameSync;
-const holdMs = Number(process.env.DEEPSTACK_TEST_HOLD_MS || 0);
 const marker = process.env.DEEPSTACK_TEST_HOLD_READY;
+const release = process.env.DEEPSTACK_TEST_RELEASE;
 let held = false;
 fs.renameSync = function (from, to) {
-  if (!held && holdMs > 0 && String(to).endsWith('goal.md')) {
+  if (!held && marker && release && String(to).endsWith('goal.md')) {
     held = true;
-    if (marker) fs.writeFileSync(marker, '');
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+    fs.writeFileSync(marker, '');
+    const deadline = Date.now() + 15000;
+    const sleeper = new Int32Array(new SharedArrayBuffer(4));
+    while (!fs.existsSync(release)) {
+      if (Date.now() > deadline) throw new Error('test barrier timeout');
+      Atomics.wait(sleeper, 0, 0, 10);
+    }
   }
   return original.apply(fs, arguments);
 };`);
   const marker = path.join(repo, 'held');
+  const release = path.join(repo, 'release');
   assert.equal(goal(['init', repo, '--goal', 'g', '--acceptance', 'a']).code, 0);
   const slow = startGoal(['update', repo, '--expect-revision', '1', '--evidence', 'from-A'], {
-    import: [hold], env: { DEEPSTACK_TEST_HOLD_MS: 1500, DEEPSTACK_TEST_HOLD_READY: marker },
+    import: [hold], env: { DEEPSTACK_TEST_HOLD_READY: marker, DEEPSTACK_TEST_RELEASE: release },
   });
   await waitForFile(marker);
   // While the first writer is paused after its atomic claim, the second cannot claim the same revision.
-  const fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from-B']);
+  let fast;
+  try {
+    fast = goal(['update', repo, '--expect-revision', '1', '--evidence', 'from-B']);
+  } finally {
+    fs.writeFileSync(release, '');
+  }
   assert.equal(fast.code, 1, fast.err);
   assert.match(fast.err, /revision-conflict: expected 1 .* revision 2/);
   const slowResult = await slow.done;
