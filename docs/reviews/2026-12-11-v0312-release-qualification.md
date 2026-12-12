@@ -122,5 +122,6 @@ OPS `main@311e5708` 已在代码级实现 A–E，并有隔离实验证据；这
 - OPS `srv/aios/governance/evidence/production-admission-20261210/README.md`
 - DeepStack `docs/V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md`、`docs/V0.3.12-D3-CROSS-REPO-CONTRACT.md`、`evals/hosts.json`
 - DeepStack CI `47992468266`；本机 `node scripts/verify.mjs` 与 `node --test tests/*.test.mjs` 在 `2e20cf1` 上 31/31、389/389
-- PR #29 CI：run `48807111201`（push）与 `48807247767`（pull_request，Windows 首轮抖动后重跑通过）
+- PR #29 `4fc394b`：run `48807111201`（push）/`48807247767`（pull_request，Windows 首轮抖动后重跑通过）
+- PR #29 更新提交 `6b37a8d`：run `48901886026`（push）/`48901890208`（pull_request），四平台全 success
 - Windows 失败日志：job `150060834512`（`gh api repos/LY-AIOS/deepstack/actions/jobs/150060834512/logs`）
