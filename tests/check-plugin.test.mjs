@@ -80,19 +80,19 @@ test('a confirmed parallel-gated capability without current-version PASS evidenc
   const dir = copyTree(t);
   const hostsFile = path.join(dir, 'evals/hosts.json');
   const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
-  const piAgent = hosts.hosts.find((host) => host.id === 'pi-agent');
+  const piWeb = hosts.hosts.find((host) => host.id === 'pi-web');
   // pi-agent's only current-version observation names no capability, yet its host-wide stamp is
   // PARTIAL_CURRENT: confirming the parallel pair on top of that stamp must fail the mirror.
-  piAgent.confirmed.push('parallel-agents', 'isolated-workspace');
-  piAgent.unknown = piAgent.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  piWeb.confirmed.push('parallel-agents', 'isolated-workspace');
+  piWeb.unknown = piWeb.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
   fs.writeFileSync(hostsFile, `${JSON.stringify(hosts, null, 2)}\n`);
   const stale = check(dir);
   assert.equal(stale.code, 1);
   assert.match(stale.text, /confirms parallel-agents \(a parallel-gated capability\) without a current-version PASS observation/);
   assert.match(stale.text, /confirms isolated-workspace \(a parallel-gated capability\) without a current-version PASS observation/);
   // The mirror is satisfiable, not a blanket ban: naming the pair in a current PASS observation passes.
-  const liveObs = piAgent.manualObservations.find((observation) => observation.scope === 'current'
-    && observation.outcome === 'PASS' && observation.pluginVersion === piAgent.evidenceBoundary.currentPluginVersion);
+  const liveObs = piWeb.manualObservations.find((observation) => observation.scope === 'current'
+    && observation.outcome === 'PASS' && observation.pluginVersion === piWeb.evidenceBoundary.currentPluginVersion);
   // ADD to the observation's capabilities (never replace wholesale): other capabilities already
   // confirmed on the strength of this observation must keep their cover.
   liveObs.capabilities = [...new Set([...(liveObs.capabilities || []), 'parallel-agents', 'isolated-workspace'])];
@@ -280,11 +280,11 @@ test('the gated mirror refuses fixture-sim current PASS and unknown kinds for pa
   const dir = copyTree(t);
   const hostsFile = path.join(dir, 'evals/hosts.json');
   const hosts = JSON.parse(fs.readFileSync(hostsFile, 'utf8'));
-  const piAgent = hosts.hosts.find((host) => host.id === 'pi-agent');
-  piAgent.confirmed.push('parallel-agents', 'isolated-workspace');
-  piAgent.unknown = piAgent.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
-  const liveObs = piAgent.manualObservations.find((observation) => observation.scope === 'current'
-    && observation.outcome === 'PASS' && observation.pluginVersion === piAgent.evidenceBoundary.currentPluginVersion);
+  const piWeb = hosts.hosts.find((host) => host.id === 'pi-web');
+  piWeb.confirmed.push('parallel-agents', 'isolated-workspace');
+  piWeb.unknown = piWeb.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  const liveObs = piWeb.manualObservations.find((observation) => observation.scope === 'current'
+    && observation.outcome === 'PASS' && observation.pluginVersion === piWeb.evidenceBoundary.currentPluginVersion);
   // ADD to the observation's capabilities (never replace wholesale): other capabilities already
   // confirmed on the strength of this observation must keep their cover.
   liveObs.capabilities = [...new Set([...(liveObs.capabilities || []), 'parallel-agents', 'isolated-workspace'])];
@@ -298,8 +298,8 @@ test('the gated mirror refuses fixture-sim current PASS and unknown kinds for pa
   const dir2 = copyTree(t);
   const hostsFile2 = path.join(dir2, 'evals/hosts.json');
   const hosts2 = JSON.parse(fs.readFileSync(hostsFile2, 'utf8'));
-  const piAgent2 = hosts2.hosts.find((host) => host.id === 'pi-agent');
-  const obs2 = piAgent2.manualObservations.find((observation) => observation.scope === 'current');
+  const piWeb2 = hosts2.hosts.find((host) => host.id === 'pi-web');
+  const obs2 = piWeb2.manualObservations.find((observation) => observation.scope === 'current');
   obs2.kind = 'host-manuall';
   fs.writeFileSync(hostsFile2, `${JSON.stringify(hosts2, null, 2)}\n`);
   const typo = check(dir2);
@@ -310,13 +310,13 @@ test('the gated mirror refuses fixture-sim current PASS and unknown kinds for pa
   const dir3 = copyTree(t);
   const hostsFile3 = path.join(dir3, 'evals/hosts.json');
   const hosts3 = JSON.parse(fs.readFileSync(hostsFile3, 'utf8'));
-  const piAgent3 = hosts3.hosts.find((host) => host.id === 'pi-agent');
-  piAgent3.confirmed.push('parallel-agents', 'isolated-workspace');
-  piAgent3.unknown = piAgent3.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
-  const obs3 = piAgent3.manualObservations.find((observation) => observation.scope === 'current'
-    && observation.outcome === 'PASS' && observation.pluginVersion === piAgent3.evidenceBoundary.currentPluginVersion);
+  const piWeb3 = hosts3.hosts.find((host) => host.id === 'pi-web');
+  piWeb3.confirmed.push('parallel-agents', 'isolated-workspace');
+  piWeb3.unknown = piWeb3.unknown.filter((c) => c !== 'parallel-agents' && c !== 'isolated-workspace');
+  const obs3 = piWeb3.manualObservations.find((observation) => observation.scope === 'current'
+    && observation.outcome === 'PASS' && observation.pluginVersion === piWeb3.evidenceBoundary.currentPluginVersion);
   obs3.capabilities = [...new Set([...(obs3.capabilities || []), 'parallel-agents', 'isolated-workspace'])];
-  piAgent3.evidenceBoundary.currentPluginBuild = 'build-x';
+  piWeb3.evidenceBoundary.currentPluginBuild = 'build-x';
   fs.writeFileSync(hostsFile3, `${JSON.stringify(hosts3, null, 2)}\n`);
   const anchorless = check(dir3);
   assert.equal(anchorless.code, 1);

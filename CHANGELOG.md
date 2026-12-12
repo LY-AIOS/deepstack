@@ -7,7 +7,7 @@
 ### Added
 
 - **D4/D5 真实 Agent 联合验收矩阵（12 组）**：T1/T2/T3 × 原生 Managed / 传统完整治理 × 本地模型 / 强编码模型。执行模型分别为 `Qwen4-35B-A3B-abliterated-UD-Q8_K_XL`（Mac oMLX/Splash 本地端点，经受控 SSH 隧道接入隔离实验网络）与强编码模型；每组绑定候选 SHA/tree、exact-SHA 任务 CI、独立 Reviewer 会话与外部正式接收。12/12 组 `formalAcceptance=true`，指标记录由 AIOS-OPS 控制侧从真实 transcript 采集并经官方 `validateRunSet` 校验通过（含 token/tool/git 去重、T3 恢复字段与 provenance）。
-- **T3 协议顺序实测证据**：撤销 epoch 推升 → 终止执行域 → 写 FD 清零（`openWriteFdCountAfterStop=0`，来自 lease gate 的 `fdSweepCount`）→ 持有租约 #1 记录 handoff → 合法释放租约 #1 → resume signing → redispatch attempt 2 → 全新租约 claim。两路径均验证旧 grant 重放被拒、旧执行者写权限回收、attempt 1 transcript 在宿主销毁前留存。
+- **T3 协议顺序实测证据**：撤销 epoch 推升 → 终止执行域 → 写 FD 清零（`openWriteFdCountAfterStop=0`，来自 lease gate 的 `fdSweepCount`）→ 持有租约 #1 记录 handoff → 合法释放租约 #1 → resume signing → redispatch attempt 2 → 全新租约 claim。Managed 路径验证旧 grant 重放被拒；两路径均验证旧执行者写权限回收、attempt 1 transcript 在宿主销毁前留存与 fresh lease 获取。
 - **四级发布资格门禁**：软件发布 / OPS 固定版本实验消费 / OPS 固定版本生产消费 / 正式 Managed 生产运行分开裁决；生产 trust root、正式账本与真实生产部署不再作为通用软件发布的硬性前置，但 D4/D5 的模型覆盖、指标、外部接收、T3 恢复、CI 与独立复审门槛不降低。见 `docs/reviews/2026-12-11-v0312-release-qualification.md`。
 - **隔离实验授权语义**：`authorityKind` 是策略类别而非生产环境证明；`lab-authority` 等实验类别仍禁止进入 formal，隔离实验使用独立 `authorityId`/密钥/trust root 并在接收包标记 `notProductionAcceptance`；生产信任根只登记生产身份，lab grant 因签名与 `authorityId` 绑定不可被生产误信任或重放。
 
@@ -18,7 +18,7 @@
 
 ### Changed
 
-- 六份版本清单、Claude/ZCode Marketplace、`evals/hosts.json` 与 CHANGELOG 同步到 `0.3.12`；`pi-web` 以 D4/D5 隔离实验的当前版本观察维持 `PARTIAL_CURRENT`，其余宿主降级为 `HISTORICAL_ONLY`，不继承 `0.3.11` 的当前资格。
+- 六份版本清单、Claude/ZCode Marketplace、`evals/hosts.json` 与 CHANGELOG 同步到 `0.3.12`；`pi-web` 以 0.3.12 签名构建的 D4/D5 隔离实验观察维持 `PARTIAL_CURRENT`；`pi-agent` 的 0.3.12 五字段探针未稳定复现契约，保持 `HISTORICAL_ONLY`；其余宿主同样降级为 `HISTORICAL_ONLY`，不继承 `0.3.11` 的当前资格。
 - 构建 manifest 重算；K01–K04 反例证据、`verify`、389 项测试、`check-plugin`、`offline-bench` 与四平台 exact-SHA CI 在最终候选上复跑。
 
 ### 升级与回滚限制

@@ -273,9 +273,9 @@
       },
       "evidenceBoundary": {
         "currentPluginVersion": "0.3.12",
-        "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.12",
-        "status": "PARTIAL_CURRENT"
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.11",
+        "status": "HISTORICAL_ONLY"
       },
       "confirmed": [
         "single-entry",
@@ -425,15 +425,11 @@
           "hostVersion": "1.9.1 (Pi CLI, macOS 27 arm64)",
           "kind": "host-manual",
           "scope": "current",
-          "outcome": "PASS",
+          "outcome": "PARTIAL",
           "ciAsserts": false,
-          "summary": "Pi CLI 1.9.1 with the 0.3.12 DeepStack skill invoked via /deepstack in an isolated /tmp git repo: exact five-field router block (UNVERIFIED / investigation / L0 / ROUTER_UNVERIFIED / 未确认), no files modified. The router honestly reported unverified single-entry and model registry rather than fabricating values.",
-          "capabilities": [
-            "single-entry",
-            "skill-loading",
-            "readonly-execution",
-            "model-policy"
-          ]
+          "summary": "Pi CLI 1.9.1 with the 0.3.12 DeepStack skill invoked via /deepstack in an isolated /tmp git repo: a route-shaped block was returned, but the exact five-field contract was not reproduced reliably (a second probe returned an English route block). The exact-contract PASS is therefore not claimed; pi-agent stays HISTORICAL_ONLY at 0.3.12.",
+          "capabilities": [],
+          "probeTranscriptSha256": "5b206ffc0465edeb322b1a665903be99f87a85dfbda6b25e507be4d4a9c79093"
         }
       ]
     },
@@ -599,9 +595,8 @@
           "scope": "current",
           "outcome": "PASS",
           "ciAsserts": false,
-          "summary": "D4/D5 12-run joint acceptance on the isolated Linux lab: pi-web with the signed 0.3.12 Extension completed T1/T2/T3 in native-managed and traditional paths for both the local Qwen4 and strong-coding model tiers. Exact-SHA task CI, independent review, formal acceptance, and T3 revoke/abort/zero-write-FD/handoff/lease-release/redispatch evidence were collected by the AIOS-OPS control plane. This observation covers only the listed capabilities; routing/single-entry and hooks were not re-verified here.",
+          "summary": "D4/D5 12-run joint acceptance on the isolated Linux lab against the signed 0.3.12 build: pi-web with the 0.3.12 Extension completed T1/T2/T3 in native-managed and traditional paths for both the local Qwen4 and strong-coding model tiers. Exact-SHA task CI, independent review, formal acceptance, and T3 revoke/abort/zero-write-FD/handoff/lease-release/redispatch evidence were collected by the AIOS-OPS control plane. This observation covers only the listed capabilities; routing/single-entry, hooks and the DeepStack quality-gate CLI were not re-verified here.",
           "capabilities": [
-            "quality-gate",
             "session-recovery",
             "external-cli"
           ]

@@ -239,7 +239,7 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   assert.ok(current, 'a current-version Pi Web observation must be recorded');
   assert.equal(current.pluginVersion, canonical);
   assert.equal(current.outcome, 'PASS');
-  assert.deepEqual(current.capabilities, ['quality-gate', 'session-recovery', 'external-cli'],
+  assert.deepEqual(current.capabilities, ['session-recovery', 'external-cli'],
     'only capabilities actually observed on the current candidate version may be named');
   assert.ok(piWeb.unknown.includes('parallel-agents'), 'the parallel pair must remain unknown');
 
