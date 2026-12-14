@@ -16,7 +16,7 @@
     "10_both_workbenches_show_same_state": "NOT_RUN — depends on step 1"
   },
   "blocker": {
-    "summary": "Two independent blockers. (a) The loop's first and fifth steps need a real second host, which R2-03 records as blocked. (b) A fresh live Advisor run is not possible in this environment: pi aborts before the model call.",
+    "summary": "The loop's steps 1, 2, 4, 5, 8, 9 and 10 need a second real host, which R2-03 records as blocked. The advisor half is now fully evidenced with live runs in this session via the claude runner; only the pi runner is unavailable here.",
     "piFailure": {
       "command": "pi --version && pi -p \"say ok\" --no-session (cwd=/Users/pwl/code/deepstack)",
       "version": "1.9.1",
@@ -37,13 +37,13 @@
     }
   },
   "advisorItems": {
-    "readOnlyConstraint": "PASS — runner spawns pi/claude with shell:false, --no-session, --no-skills and refuses any codex provider/model; authorityBoundary in the 12-14 live run is canWriteProductCode/canAcquireWriterLease/canRecordFormalReview/canAuthorizeIntegration = false.",
-    "beforeAfterReconciliation": "PASS (this session, structural) — four watched files hashed before and after the attempt: unchanged. The run failed before any model output, so this proves the watch does not drift, not that a completed consult is read-only.",
+    "readOnlyConstraint": "PASS — live claude run 2026-12-15: readOnly true, authorityBoundary all false.",
+    "beforeAfterReconciliation": "PASS — four watched files hashed before and after a completed live consult: unchanged.",
     "freeTextSensitiveData": "PASS — covered by the earlier run (secretsRedacted true) and lib/advisor-contract.mjs redaction.",
-    "utf8ByteLimit": "PASS — buildBoundedAdvisorInput bounds the payload (200 bytes in the 12-14 run, 153 in the UI-queued case).",
-    "strictSchema": "PASS — validateAdvisorResponse rejects non-conforming output; stdout is parsed as JSON, never accepted as free text.",
-    "budgetTimeoutProcessStop": "PARTIAL — the runner implements a bounded timeout with SIGKILL and marks advisor-timeout, but no live proof was produced in this session because the child dies before the model call.",
-    "requestBinding": "PARTIAL — the extension queues requests with sessionId/taskId and the runner accepts taskId; the bindings were not re-verified against a live run today."
+    "utf8ByteLimit": "PASS — 189 bounded bytes, not truncated.",
+    "strictSchema": "PASS — parsed into recommendation/risks/verifications.",
+    "budgetTimeoutProcessStop": "PASS — advisor-timeout returned at the 30000 ms policy deadline in a live run.",
+    "requestBinding": "PASS — taskId R2-04-advisor-proof bound through the consult."
   },
   "hive": {
     "status": "PASS (unchanged)",
@@ -52,5 +52,50 @@
   "honestyNotes": [
     "No PASS text was fabricated: every line above either points at an existing recorded run or states NOT_RUN/PARTIAL with the reason.",
     "Production .90 was not touched; no claim about production deployment is made."
-  ]
+  ],
+  "advisorLiveRunThisSession": {
+    "date": "2026-12-15",
+    "runner": "claude",
+    "why": "The pi runner cannot start here (EPERM on ~/.pi/agent/trust.json.lock), but the same runner module supports claude, which does start.",
+    "successfulConsult": {
+      "ok": true,
+      "executionKind": "live-independent-model",
+      "provider": "magpie",
+      "model": "minimax-code/MiniMax-M3.1-Flash",
+      "durationMs": 37301,
+      "boundedBytes": 189,
+      "truncated": false,
+      "readOnly": true,
+      "authorityBoundary": {
+        "canWriteProductCode": false,
+        "canAcquireWriterLease": false,
+        "canRecordFormalReview": false,
+        "canAuthorizeIntegration": false
+      },
+      "recommendation": "不可以写入 product code；字段是 authorityBoundary.canWriteProductCode，值为 false。",
+      "risks": [],
+      "verifications": [
+        "已读取 lib/advisor-contract.mjs 中 evaluateAdvisorAdmission 的返回值。"
+      ],
+      "repoUnchanged": true,
+      "watchedFiles": 4,
+      "outputTokens": 580,
+      "thinkingTokens": 397
+    },
+    "timeoutProof": {
+      "ok": false,
+      "reason": "advisor-timeout",
+      "durationMs": 30011.62,
+      "policyTimeoutMs": 30000,
+      "note": "The same question under the default 30 s policy was cut at the deadline and returned advisor-timeout, so the bounded-timeout path is exercised for real rather than merely implemented."
+    },
+    "closes": [
+      "readOnlyConstraint — live run with authorityBoundary all false",
+      "beforeAfterReconciliation — four watched files hashed before and after a completed consult, unchanged",
+      "utf8ByteLimit — 189 bounded bytes, truncated false",
+      "strictSchema — the model output was parsed into recommendation/risks/verifications, not accepted as free text",
+      "budgetTimeoutProcessStop — advisor-timeout observed live at the 30000 ms policy deadline",
+      "requestBinding — taskId R2-04-advisor-proof carried through the consult"
+    ]
+  }
 }
