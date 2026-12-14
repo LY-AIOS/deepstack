@@ -1,24 +1,29 @@
 {
   "task": "R2-02 npm productization readiness (package / publish files / blockers)",
   "date": "2026-12-14",
-  "repoHead": "9ad319a",
+  "repoHead": "9ad319a + 本轮文档修正（与本证据同一提交；docs/ 不在 files 白名单内，不影响 tarball）",
   "environment": {
     "node": "v26.13.0",
     "npm": "11.20.0",
     "platform": "darwin arm64 (agent sandbox)"
   },
-  "method": "npm pack --dry-run --json (npm cache overridden to sandbox tmpdir; no network publish, no npm registry mutation)",
+  "method": "npm pack --dry-run --json + 真实 npm pack 到沙盒临时目录并解包做内容扫描（npm cache 重定向到沙盒 tmpdir；无网络发布、无 registry 变更）",
   "result": {
     "id": "deepstack@0.3.13",
     "name": "deepstack",
     "version": "0.3.13",
     "entryCount": 113,
-    "unpackedSize": 965860,
-    "tarballSize": 262929,
-    "shasum": "4124bada29a4dea4bb83083a74681159143fa9b9",
-    "integrity": "sha512-GXEARLz+Meamg7O7lwelpYst/tIVEjRd3YCIADTvcgGQucumzutWD7MFSp4cCnVohU5czV0fd9HOEx9opmbuYQ==",
+    "unpackedSize": 966450,
+    "tarballSize": 263189,
+    "shasumSha1": "3db92f4cbcd4b7ac0421baa5bb252b4fe64b6ffb",
+    "integrity": "sha512-0jGOOpiCw/PaaxZb5BFrpQNc3SexcqK2BP5IuTeziJzD9Ij05J8QLuo3oyxo1Qp00WkESRg5sXBeLEoWKWFtUw==",
+    "tarballSha256": "3fbb451254180391e48487fb5ea69bf3d708d274ee79ee462806010803981154",
     "filename": "deepstack-0.3.13.tgz",
-    "sensitiveContentScan": "PASS - regex scan over all 113 paths for .env/keys/tokens/credentials/pem/id_rsa: 0 hits; tests/, docs/ and evidence files are not included (package.json \"files\" whitelist governs)",
+    "sensitiveContentScan": {
+      "filenameScan": "PASS - regex over all 113 paths (.env/keys/tokens/credentials/pem/id_rsa): 0 hits; tests/, docs/ 与证据文件不在包内（package.json files 白名单生效）",
+      "contentScanBroad": "2 hits，均判定为误报：workbench-state.js:270 的 \"task-selection-not-session-bound\" 与 ops-piweb-gateway.mjs:408 的 \"task-already-dispatched-unconfirmed\" 因单词内含 \"task-s…\" 被 sk- 前缀模式命中",
+      "contentScanTightened": "PASS - 收紧模式（PRIVATE KEY / AKIA / ghp_ / sk-24+ / password|passwd 赋值）解包全量扫描：0 hits"
+    },
     "files": [
       {
         "path": "LICENSE",
@@ -30,7 +35,7 @@
       },
       {
         "path": "README.md",
-        "size": 9238
+        "size": 9828
       },
       {
         "path": "adapters/mcp-bridge/advisor-runner.mjs",
@@ -474,20 +479,30 @@
       }
     ]
   },
+  "supersededPacks": [
+    "9ad319a 树：shasum 4124bada29a4dea4bb83083a74681159143fa9b9（首轮，README 编辑前）",
+    "db2961a 树：shasum 34aaef9dc356f4d113e2756632a2cb42d6a2e7d8（README 模式修正前）"
+  ],
   "resolutionSemanticsFinding": {
-    "correctedClaim": "此前口头汇报曾提及 \"pi-web install --ext 按名解析\" —— 该子命令不存在（pi-web 0.22.2 --help 仅有 version/status/stop/open/update），现予更正；该说法未进入任何已提交证据文件。",
+    "correctedClaim": "此前口头汇报曾提及 \"pi-web install --ext 按名解析导致 npm 安装路径断裂\" —— 该子命令不存在（pi-web 0.22.2 --help 仅有 version/status/stop/open/update），说法撤销；它未进入任何已提交证据文件。",
     "verified": [
-      "pi-web 包源支持类型化前缀：npm:、file:、git+、绝对路径（server bundle chunk 402.js 的 source 分类与 isAbsolute 检查）",
-      "DeepStack 官方安装路径 = install.mjs 写入 <agent-dir>/extensions/deepstack-pi/（路径式，含 marker 漂移检查），不依赖 npm 包名解析",
+      "pi-web 包源解析支持 \"npm:\" 前缀（server bundle chunk 402.js 模块 38363：startsWith(\"npm:\") + name[@version]/scope 正则解析）与绝对路径（402.js isAbsolute 检查）",
+      "git+ 与 file: 前缀未在 server chunks 中找到直接证据（grep -cF \"git+\" 402.js/4698.js 均为 0），故不作为已验证能力记载",
+      "DeepStack 官方安装路径 = install.mjs 写入 <agent-dir>/extensions/deepstack-pi/（路径式，marker 漂移检查），不依赖 npm 包名解析",
       "pi-web /api/plugins/check 仅对按名安装的包用 npm view 做更新检查；路径式包走 installedPath 存在性检查",
       "结论：npm 名称占用不影响 DeepStack 已验证的安装路径，只阻塞未来 npm 分发本身"
     ]
   },
+  "installPathVerification": {
+    "date": "2026-12-14",
+    "method": "install.mjs --install（默认 dev-link）装入全新沙盒 agent 目录（ds-npm-lab/agent）→ dry-run/install/status 三步退出码均 0、status healthy:true driftDetected:false → 以该 agent 目录启动第二个 pi-web 0.22.2 实例（127.0.0.1:39042）→ 按 lab 头部格式构造最小会话 → POST /api/agent/npmload {\"type\":\"get_commands\"}",
+    "result": "PASS - get_commands 返回 deepstack、deepstack-status、deepstack-batch、deepstack-rollback-check 全部 4 个扩展命令，证明 install.mjs 产物可被 Pi-Web 0.22.2 真实加载"
+  },
   "blockers": [
     "B1（用户决策）：npm 包名 \"deepstack\" 已被占用（registry.npmjs.org/deepstack HTTP 200，2026-12-14 复核）；发布需新名称或组织 scope",
     "B2：根 package.json private:true —— 发布前必须移除（npm pack 本身不受影响）",
-    "B3：发布需显式授权 —— 本轮未执行任何 npm publish",
+    "B3：发布需显式授权 —— 未执行任何 npm publish",
     "B4（可选加固，非阻塞）：根 package.json 无 exports map；bin 入口可用，但 ESM 深度导入无显式契约"
   ],
-  "installDocsGapClosed": "本提交补充 docs/PI-EXTENSION.md §2.1（npm 分发状态）与 README §3（Pi / Pi-Web 安装节）"
+  "installDocsGapClosed": "docs/PI-EXTENSION.md §2.1（npm 分发状态）与 README §3（Pi / Pi-Web 安装节，dev-link 默认模式 + 实测声明）已补充"
 }

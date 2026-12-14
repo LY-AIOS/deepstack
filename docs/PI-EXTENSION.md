@@ -62,9 +62,9 @@ DeepStack 当前**未发布到 npm**，`npm install deepstack` 不可用。已�
 
 npm 产品化就绪但发布阻塞（证据：`docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`）：
 
-- `npm pack --dry-run` 通过：113 个文件、解压 965,860 字节，不含 tests/docs/凭据。
+- `npm pack --dry-run` 通过：113 个文件、解压约 944 KB，不含 tests/docs/凭据；完整清单、哈希与内容级敏感扫描结果见 `docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`。
 - 阻塞项（需用户决策，不擅自发布）：① npm 包名 `deepstack` 已被占用；② 根 `package.json` `private: true` 需移除；③ 发布需显式授权。
-- pi-web 的 `packages` 支持多来源（`npm:`/`file:`/`git+`/绝对路径）；官方安装为路径式，不依赖 npm 名称解析，名称占用不影响上述安装路径。
+- pi-web 包源解析已验证支持 `npm:` 前缀与绝对路径；官方安装为路径式（`install.mjs` → `<agent-dir>/extensions/`，已实测被 Pi-Web 0.22.2 加载），不依赖 npm 名称解析，名称占用不影响上述安装路径。
 
 ---
 

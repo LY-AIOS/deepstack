@@ -49,10 +49,10 @@ https://github.com/LY-AIOS/deepstack.git
 ### Pi / Pi-Web
 
 ```text
-node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent 目录> --install --mode pinned --source-root <DeepStack 源码根目录>
+node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent 目录> --install --source-root <DeepStack 源码根目录>
 ```
 
-可先用 `--dry-run` 预览不写盘；完整安装/卸载/回滚语义见 [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md)。DeepStack 当前未发布到 npm，本脚本即已验证的安装路径。
+默认 `dev-link` 模式（软链到源码目录，适合本地/开发使用）；面向不可变构建源用 `--mode pinned`（附加 git 漂移与构建清单校验）。可先用 `--dry-run` 预览不写盘；完整安装/卸载/回滚与漂移语义见 [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md)。DeepStack 当前未发布到 npm，安装器脚本即官方分发路径（安装链路已实测至 Pi-Web 0.22.2 扩展加载）。
 
 ### 其他支持 Agent Skills 的宿主
 
