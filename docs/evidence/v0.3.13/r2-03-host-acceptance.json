@@ -6,7 +6,7 @@
   "summary": "Neither host exposes an operable interface for the required actions. Both halves are recorded BLOCKED with the exact manual steps and the evidence boundary of what was and was not verified.",
   "instructionRule": "§4: 如果宿主不提供可操作接口或必要权限，明确记录 BLOCKED/NOT_RUN 和具体人工操作需求。",
   "zcode": {
-    "status": "BLOCKED",
+    "status": "PARTIAL (MCP registered and verified; in-app load pending)",
     "required": [
       "load DeepStack MCP",
       "query real tasks",
@@ -19,7 +19,9 @@
       "no `zcode` binary on PATH",
       "~/.zcode/v2/config.json keys = ['provider'] only; ~/.zcode/v2/setting.json keys carry recentProjects/locale/shortcutBindings/... and no mcpServers",
       "grep -ril mcpservers ~/.zcode --include=*.json --depth 3 → no match",
-      "no ZCode adapter in the repo (adapters/ = mcp-bridge, minimax-code); the generic stdio server is adapters/mcp-bridge/mcp-stdio-server.mjs"
+      "no ZCode adapter in the repo (adapters/ = mcp-bridge, minimax-code); the generic stdio server is adapters/mcp-bridge/mcp-stdio-server.mjs",
+      "CORRECTION: ZCode does hold an MCP config — ~/.zcode/cli/config.json has an `mcp.servers` map (magpie, ssh-trial). My earlier grep for 'mcpservers' at depth 3 missed it because the key is nested as mcp.servers.",
+      "No ZCode CLI binary exists (~/.zcode/cli holds no executables, PATH has no zcode), so the app can only be driven through its GUI, which this session cannot operate."
     ],
     "blocker": "No discoverable MCP registration surface: no config file holding mcpServers, no CLI entry point, GUI-only settings. Writing a config file that does not exist cannot be verified and would be a guess.",
     "manualSteps": [
@@ -33,6 +35,50 @@
       "submit an approved task",
       "send a follow-up message",
       "read actual events and results"
+    ],
+    "registration": {
+      "date": "2026-12-15",
+      "written": "~/.zcode/cli/config.json → mcp.servers.deepstack",
+      "entry": {
+        "type": "stdio",
+        "command": "node (process.execPath)",
+        "args": [
+          "<repo>/adapters/mcp-bridge/mcp-stdio-server.mjs"
+        ],
+        "env": [
+          "DEEPSTACK_BRIDGE_URL",
+          "DEEPSTACK_BRIDGE_TOKEN",
+          "DEEPSTACK_BRIDGE_HOST_ID=zcode",
+          "DEEPSTACK_BRIDGE_CLIENT_ID=zcode-1"
+        ]
+      },
+      "backup": "~/.zcode/cli/config.json.bak-deepstack-<timestamp> (the previous servers magpie and ssh-trial are untouched and still present)",
+      "additive": true,
+      "secretHandling": "The token lives only in that config file and in the gateway process environment; it was never printed to the transcript."
+    },
+    "verification": {
+      "method": "Spawned exactly the command+args+env the new config entry declares, against a real gateway, then issued MCP requests.",
+      "initialize": "serverInfo.name deepstack-agent-bridge, protocolVersion 2024-11-05",
+      "toolsListed": 10,
+      "realCalls": [
+        {
+          "tool": "project_query",
+          "httpStatus": 200,
+          "observed": "head eb4db8534f7504b670548010d7e950e501581b8e, lease UNLOCKED"
+        },
+        {
+          "tool": "claimable_tasks",
+          "httpStatus": 200,
+          "observed": "ok true, 0 claimable tasks"
+        }
+      ],
+      "authBoundaryProof": "With a gateway token that did not match the configured token the same call returned 401 unauthorized-client, so the 200 above reflects a real authenticated call rather than an open endpoint.",
+      "verdict": "PASS (MCP entry works when launched as configured)"
+    },
+    "remainingGap": [
+      "ZCode itself has not loaded this server yet: the app reads its MCP config at startup and this session cannot restart or drive it. Loading cannot be claimed until ZCode is restarted.",
+      "The gateway must be running for the server to work: node adapters/mcp-bridge/serve-gateway.mjs --repo <repo> --port 8791 with DEEPSTACK_BRIDGE_TOKEN set to the value in the config.",
+      "ZCode submitting a task and sending a follow-up message (steps 3-5 of R2-04) still need the in-app session."
     ]
   },
   "minimaxCode": {
@@ -123,5 +169,13 @@
   "honestyNotes": [
     "Nothing above is claimed as passed. The 2026-12-14 file describes a staged verification and is deliberately not upgraded to in-host evidence.",
     "The two blocked halves cannot be converted to PASS without the user performing the manual host steps; no substitute (standalone Chromium, Node start(context), fixture harness) is offered as equivalent."
-  ]
+  ],
+  "newProductGap": {
+    "finding": "Before this round nothing could start the gateway: createOpsPiWebGateway was reachable only from tests and always bound an ephemeral port, so a host had no URL to configure.",
+    "fix": [
+      "adapters/mcp-bridge/serve-gateway.mjs — a standalone loopback launcher (--repo, --port, DEEPSTACK_BRIDGE_TOKEN) that prints the URL a host must use.",
+      "ops-piweb-gateway start() now accepts {port, host}; the default stays port 0 so every existing caller is unchanged.",
+      "test in tests/v0313-r2-01d-gateway-lifecycle.test.mjs asserting an explicit port is honoured and the default stays ephemeral."
+    ]
+  }
 }

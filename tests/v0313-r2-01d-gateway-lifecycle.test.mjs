@@ -276,3 +276,43 @@ test('R2-01D a session with no dispatched prompt is never running, before or aft
     await h.teardown();
   }
 });
+
+// The standalone launcher (adapters/mcp-bridge/serve-gateway.mjs) needs a stable URL for a
+// host's MCP entry, so start() must honour an explicit port while keeping the ephemeral
+// default that every other caller relies on.
+test('gateway start binds an explicit port and keeps port 0 ephemeral', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-gw-port-'));
+  const git = (args) => spawnGit(args, { cwd: dir, env: cleanGitEnv() });
+  git(['init']);
+  fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
+  git(['add', '.']);
+  git(['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-m', 'init']);
+
+  const ephemeral = createOpsPiWebGateway({
+    repoRoot: dir,
+    piWebBaseUrl: 'http://127.0.0.1:8787',
+    clients: { t: { clientId: 'c', hostId: 'h' } },
+  });
+  const first = await ephemeral.start();
+  assert.ok(first.port > 0, 'the default start still yields a real ephemeral port');
+  await ephemeral.stop();
+
+  const probe = http.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const wantedPort = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+
+  const fixed = createOpsPiWebGateway({
+    repoRoot: dir,
+    piWebBaseUrl: 'http://127.0.0.1:8787',
+    clients: { t: { clientId: 'c', hostId: 'h' } },
+  });
+  try {
+    const bound = await fixed.start({ port: wantedPort });
+    assert.equal(bound.port, wantedPort, 'an explicit port must be honoured, not replaced by an ephemeral one');
+    assert.equal(bound.baseUrl, `http://127.0.0.1:${wantedPort}`);
+  } finally {
+    await fixed.stop().catch(() => {});
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

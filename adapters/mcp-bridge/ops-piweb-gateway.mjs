@@ -842,11 +842,13 @@ export function createOpsPiWebGateway({
   });
 
   return {
-    start: () => new Promise((resolve, reject) => {
+    // Port 0 (the default) keeps the tests on an ephemeral port; a host needing a stable
+    // URL for its MCP entry passes an explicit port.
+    start: ({ port: listenPort = 0, host: listenHost = '127.0.0.1' } = {}) => new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => {
+      server.listen(listenPort, listenHost, () => {
         const addr = server.address();
-        resolve({ host: '127.0.0.1', port: addr.port, baseUrl: `http://127.0.0.1:${addr.port}` });
+        resolve({ host: listenHost, port: addr.port, baseUrl: `http://${listenHost}:${addr.port}` });
       });
     }),
     stop: async () => {
