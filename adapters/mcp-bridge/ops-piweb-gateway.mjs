@@ -10,7 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BRIDGE_TOOLS,
+  REVIEW_VERDICTS,
   TASK_LIFECYCLE_PHASES,
+  buildHostPromptCommand,
   reconcileBridgeEvents,
   validateBridgeRequest,
 } from '../../lib/agent-bridge.mjs';
@@ -50,9 +52,43 @@ export function createOpsPiWebGateway({
 
   const resolvedRepo = path.resolve(repoRoot);
   const dsDir = resolveCommonDeepstackDir(resolvedRepo);
+  const MAX_BODY_BYTES = 256 * 1024;
+  const MAX_TASKS = 200;
+  const MAX_CACHED_REQUESTS = 1000;
+
   const requestsById = new Map(); // requestId -> cached response (idempotency)
   const tasks = new Map(); // taskId -> { taskId, sessionId, attempt, lifecyclePhase, workerClientId, events: [], seq: 0, sseAbort }
   const advisorCallsByTask = new Map();
+  const stateFile = dsDir ? path.join(dsDir, 'bridge-state.json') : null;
+
+  // Single-process snapshot: read at start, rewritten atomically on every mutation. It keeps
+  // dispatch receipts and lifecycle phases across a bridge restart; it is NOT a second task
+  // authority (the Task Envelope on disk stays authoritative).
+  function loadSnapshot() {
+    if (!stateFile) return;
+    const snap = readJsonSafe(stateFile);
+    if (!snap || snap.schema !== 1) return;
+    for (const rec of snap.tasks || []) {
+      if (rec && typeof rec.taskId === 'string' && typeof rec.sessionId === 'string') {
+        tasks.set(rec.taskId, { ...rec, events: Array.isArray(rec.events) ? rec.events : [], sseAbort: null });
+      }
+    }
+    for (const [requestId, receipt] of snap.requests || []) requestsById.set(requestId, receipt);
+  }
+
+  function persistSnapshot() {
+    if (!stateFile) return;
+    const kept = [...tasks.values()].slice(-MAX_TASKS).map(({ sseAbort, ...rest }) => rest);
+    writeJsonAtomic(stateFile, {
+      schema: 1,
+      environment,
+      savedAt: new Date().toISOString(),
+      tasks: kept,
+      requests: [...requestsById.entries()].slice(-MAX_CACHED_REQUESTS),
+    });
+  }
+
+  loadSnapshot();
 
   function appendTaskEvent(taskRec, type, payload = {}) {
     taskRec.seq += 1;
@@ -152,6 +188,29 @@ export function createOpsPiWebGateway({
     return { ok: res.ok, status: res.status, json, text };
   }
 
+  // Only the host's own confirmation counts: `success: true` from pi-web, never our intent.
+  async function piWebSendCommand(sessionId, command) {
+    const res = await piWebJson(`/api/agent/${encodeURIComponent(sessionId)}`, {
+      method: 'POST',
+      body: JSON.stringify(command),
+    }).catch((err) => ({ ok: false, status: 0, json: null, text: String(err && err.message) }));
+    const accepted = res.ok && res.json?.success === true;
+    const refused = res.json?.accepted === false || res.json?.code === 'prompt_rejected';
+    return { accepted, refused, status: res.status, json: res.json, text: res.text };
+  }
+
+  // The host's own view of whether a session is running; a missing answer is UNKNOWN, not "stopped".
+  async function piWebIsRunning(sessionId) {
+    const res = await piWebJson(`/api/agent/${encodeURIComponent(sessionId)}?systemPrompt=0`)
+      .catch(() => ({ ok: false, status: 0, json: null }));
+    if (!res.ok || typeof res.json?.running !== 'boolean') return null;
+    return res.json.running;
+  }
+
+  function reconciliationFor(tool, taskId) {
+    return { tool, taskId, note: 'authoritative state lives in the Task Envelope and the host, not in this bridge' };
+  }
+
   async function handleToolCall(req, client) {
     const v = validateBridgeRequest({ ...req, callerIdentity: client });
     if (!v.ok) {
@@ -166,7 +225,8 @@ export function createOpsPiWebGateway({
 
     if (req.tool === 'task_submit' && requestsById.has(req.requestId)) {
       const cached = requestsById.get(req.requestId);
-      return { status: 200, body: { ...cached, deduplicated: true } };
+      // A replay must not turn a refused dispatch into a success.
+      return { status: cached.httpStatus || 200, body: { ...cached.body, deduplicated: true } };
     }
 
     if (req.tool === 'project_query') {
@@ -230,33 +290,64 @@ export function createOpsPiWebGateway({
         sessionId: pwNew.json.sessionId,
         attempt: 1,
         lifecyclePhase: 'dispatched',
+        promptDispatched: false,
         workerClientId: req.workerClientId || client.clientId,
         events: [],
         seq: 0,
         sseAbort: null,
       };
       tasks.set(taskId, taskRec);
+      if (tasks.size > MAX_TASKS) {
+        const oldest = [...tasks.keys()].find((key) => key !== taskId);
+        tasks.delete(oldest);
+      }
       appendTaskEvent(taskRec, 'task_accepted', { requestId: req.requestId, caller: client.hostId });
       appendTaskEvent(taskRec, 'session_bound', { sessionId: taskRec.sessionId, model: pwNew.json.model || null });
       startPiWebSseWatch(taskRec);
 
-      if (typeof req.prompt === 'string' && req.prompt.trim()) {
-        taskRec.lifecyclePhase = 'running';
-        appendTaskEvent(taskRec, 'prompt_dispatched', { prompt: req.prompt.slice(0, 200) });
+      const prompt = typeof req.prompt === 'string' ? req.prompt.trim() : '';
+      let promptDispatch = null;
+      if (prompt) {
+        // A session is not a dispatch: the instruction has to reach the host.
+        const send = await piWebSendCommand(taskRec.sessionId, buildHostPromptCommand(prompt));
+        if (send.accepted) {
+          taskRec.lifecyclePhase = 'running';
+          taskRec.promptDispatched = true;
+          promptDispatch = { accepted: true, status: send.status };
+          appendTaskEvent(taskRec, 'prompt_dispatched', { prompt: prompt.slice(0, 200) });
+        } else {
+          taskRec.lifecyclePhase = 'blocked';
+          promptDispatch = { accepted: false, status: send.status, refused: send.refused };
+          appendTaskEvent(taskRec, 'prompt_rejected', {
+            status: send.status,
+            refused: send.refused,
+            detail: String(send.text || '').slice(0, 200),
+          });
+        }
       }
 
       const out = {
-        ok: true,
+        ok: taskRec.lifecyclePhase !== 'blocked',
         deduplicated: false,
         requestId: req.requestId,
         taskId,
         attempt: taskRec.attempt,
         sessionId: taskRec.sessionId,
         lifecyclePhase: taskRec.lifecyclePhase,
+        promptDispatched: taskRec.promptDispatched,
+        promptDispatch,
         environment,
       };
-      requestsById.set(req.requestId, out);
-      return { status: 200, body: out };
+      if (!out.ok) {
+        out.reason = 'host-refused-prompt-dispatch';
+        out.reconciliation = reconciliationFor('task_status', taskId);
+      }
+      requestsById.set(req.requestId, { httpStatus: out.ok ? 200 : 502, body: out });
+      if (requestsById.size > MAX_CACHED_REQUESTS) {
+        requestsById.delete(requestsById.keys().next().value);
+      }
+      persistSnapshot();
+      return { status: out.ok ? 200 : 502, body: out };
     }
 
     const taskRec = req.taskId ? tasks.get(req.taskId) : null;
@@ -290,34 +381,117 @@ export function createOpsPiWebGateway({
     }
 
     if (req.tool === 'task_message') {
-      if (Number.isInteger(req.attempt) && req.attempt !== taskRec.attempt) {
+      if (!Number.isInteger(req.attempt)) {
+        return { status: 400, body: { ok: false, reason: 'missing-attempt' } };
+      }
+      if (req.attempt !== taskRec.attempt) {
         return { status: 409, body: { ok: false, reason: `stale-attempt:${req.attempt}!=${taskRec.attempt}` } };
       }
       const message = typeof req.message === 'string' ? req.message.trim() : '';
       if (!message) return { status: 400, body: { ok: false, reason: 'missing-message' } };
-      const msgRes = await piWebJson(`/api/agent/${encodeURIComponent(taskRec.sessionId)}`, {
-        method: 'POST',
-        body: JSON.stringify(req.command || { type: 'get_state' }),
-      });
-      appendTaskEvent(taskRec, 'task_message', { from: client.hostId, message: message.slice(0, 500), piWebOk: msgRes.ok });
-      return { status: 200, body: { ok: true, taskId: taskRec.taskId, sessionId: taskRec.sessionId, seq: taskRec.seq, piWebOk: msgRes.ok } };
+
+      // The host command is built here, never taken from the request (no client RPC injection).
+      const send = await piWebSendCommand(taskRec.sessionId, buildHostPromptCommand(message));
+      if (!send.accepted) {
+        appendTaskEvent(taskRec, 'task_message_failed', {
+          from: client.hostId,
+          status: send.status,
+          refused: send.refused,
+        });
+        return {
+          status: 502,
+          body: {
+            ok: false,
+            reason: `host-refused-message:${send.status}`,
+            taskId: taskRec.taskId,
+            sessionId: taskRec.sessionId,
+            seq: taskRec.seq,
+          },
+        };
+      }
+      appendTaskEvent(taskRec, 'task_message', { from: client.hostId, message: message.slice(0, 500), piWebOk: true });
+      persistSnapshot();
+      return { status: 200, body: { ok: true, taskId: taskRec.taskId, sessionId: taskRec.sessionId, seq: taskRec.seq, piWebOk: true } };
     }
 
     if (req.tool === 'task_control') {
-      if (Number.isInteger(req.attempt) && req.attempt !== taskRec.attempt) {
+      if (!Number.isInteger(req.attempt)) {
+        return { status: 400, body: { ok: false, reason: 'missing-attempt' } };
+      }
+      if (req.attempt !== taskRec.attempt) {
         return { status: 409, body: { ok: false, reason: `stale-attempt:${req.attempt}!=${taskRec.attempt}` } };
       }
-      if (req.action === 'stop' || req.action === 'pause') {
-        await piWebJson(`/api/agent/${encodeURIComponent(taskRec.sessionId)}`, {
-          method: 'POST',
-          body: JSON.stringify({ type: 'abort' }),
-        }).catch(() => {});
-        taskRec.lifecyclePhase = 'stopped';
-      } else if (req.action === 'resume') {
-        taskRec.lifecyclePhase = 'running';
+
+      // pi-web has no pause and no resume command. Saying otherwise would be a fake state machine.
+      if (req.action === 'pause') {
+        return {
+          status: 501,
+          body: {
+            ok: false,
+            reason: 'pause-unsupported-by-host',
+            taskId: taskRec.taskId,
+            lifecyclePhase: taskRec.lifecyclePhase,
+            reconciliation: reconciliationFor('task_status', taskRec.taskId),
+          },
+        };
       }
-      appendTaskEvent(taskRec, 'task_control', { action: req.action, by: client.hostId });
-      return { status: 200, body: { ok: true, taskId: taskRec.taskId, lifecyclePhase: taskRec.lifecyclePhase, seq: taskRec.seq } };
+      if (req.action === 'resume') {
+        return {
+          status: 501,
+          body: {
+            ok: false,
+            reason: 'resume-requires-ops-redispatch',
+            taskId: taskRec.taskId,
+            lifecyclePhase: taskRec.lifecyclePhase,
+            reconciliation: reconciliationFor('claimable_tasks', taskRec.taskId),
+          },
+        };
+      }
+
+      const abort = await piWebSendCommand(taskRec.sessionId, { type: 'abort' });
+      if (!abort.accepted) {
+        taskRec.lifecyclePhase = 'unknown';
+        appendTaskEvent(taskRec, 'task_control_unknown', { action: 'stop', by: client.hostId, status: abort.status });
+        persistSnapshot();
+        return {
+          status: 502,
+          body: {
+            ok: false,
+            reason: `host-abort-unconfirmed:${abort.status}`,
+            taskId: taskRec.taskId,
+            lifecyclePhase: 'unknown',
+            seq: taskRec.seq,
+            reconciliation: reconciliationFor('task_status', taskRec.taskId),
+          },
+        };
+      }
+
+      const running = await piWebIsRunning(taskRec.sessionId);
+      if (running !== false) {
+        // abort accepted but the host still reports a run, or cannot say: not a stop.
+        taskRec.lifecyclePhase = 'unknown';
+        appendTaskEvent(taskRec, 'task_control_unknown', { action: 'stop', by: client.hostId, running });
+        persistSnapshot();
+        return {
+          status: 502,
+          body: {
+            ok: false,
+            reason: running === true ? 'host-still-running-after-abort' : 'host-state-unknown',
+            taskId: taskRec.taskId,
+            lifecyclePhase: 'unknown',
+            seq: taskRec.seq,
+            reconciliation: reconciliationFor('task_status', taskRec.taskId),
+          },
+        };
+      }
+
+      taskRec.lifecyclePhase = 'stopped';
+      appendTaskEvent(taskRec, 'task_control', { action: 'stop', by: client.hostId, hostConfirmed: true });
+      persistSnapshot();
+      return {
+        status: 200,
+        body: { ok: true, taskId: taskRec.taskId, lifecyclePhase: 'stopped', hostConfirmed: true, seq: taskRec.seq },
+      };
     }
 
     if (req.tool === 'events_poll') {
@@ -388,27 +562,60 @@ export function createOpsPiWebGateway({
 
     if (req.tool === 'review_submit') {
       if (!req.taskId) return { status: 400, body: { ok: false, reason: 'missing-task-id' } };
-      if (taskRec && client.clientId === taskRec.workerClientId) {
+      if (!taskRec) return { status: 404, body: { ok: false, reason: 'unknown-task' } };
+      if (!Number.isInteger(req.attempt)) {
+        return { status: 400, body: { ok: false, reason: 'missing-attempt' } };
+      }
+      if (req.attempt !== taskRec.attempt) {
+        return { status: 409, body: { ok: false, reason: 'stale-attempt' } };
+      }
+      if (client.role !== 'Reviewer') {
+        return { status: 403, body: { ok: false, reason: 'reviewer-role-required' } };
+      }
+      // No verdict, no evidence, no review. Never default to PASS.
+      const verdict = req.reviewStatus;
+      if (!REVIEW_VERDICTS.includes(verdict)) {
+        return { status: 400, body: { ok: false, reason: 'invalid-review-status' } };
+      }
+      const evidence = req.reviewEvidence;
+      const reviewerSessionId = typeof evidence?.reviewerSessionId === 'string' ? evidence.reviewerSessionId.trim() : '';
+      const evidenceRefs = Array.isArray(evidence?.evidenceRefs)
+        ? evidence.evidenceRefs.filter((ref) => typeof ref === 'string' && ref.trim())
+        : [];
+      if (!reviewerSessionId || evidenceRefs.length === 0) {
+        return { status: 400, body: { ok: false, reason: 'missing-review-evidence' } };
+      }
+      // Independence is checked against the executing session, not asserted in the payload.
+      if (reviewerSessionId === taskRec.sessionId || client.clientId === taskRec.workerClientId) {
         return { status: 403, body: { ok: false, reason: 'self-review-forbidden' } };
       }
       const head = spawnGit(['rev-parse', 'HEAD'], { cwd: resolvedRepo }).stdout?.trim();
+      if (req.candidateSha && head && req.candidateSha !== head) {
+        return { status: 409, body: { ok: false, reason: 'candidate-sha-mismatch' } };
+      }
       const reviewTarget = path.join(dsDir || path.join(resolvedRepo, '.git', 'deepstack'), 'review-evidence.json');
-      const status = req.reviewStatus || 'PASS';
       const reviewObj = {
         schema: 1,
         taskId: req.taskId,
+        attempt: taskRec.attempt,
         reviewerClientId: client.clientId,
         reviewerHostId: client.hostId,
-        candidateSha: req.candidateSha || head,
-        status,
-        adjudication: status === 'PASS' ? 'no-blockers' : 'rework-required',
-        independence: 'separate-session',
-        summary: req.summary || 'Independent cross-host review recorded.',
+        reviewerSessionId,
+        candidateSha: req.candidateSha || head || null,
+        status: verdict,
+        adjudication: verdict === 'PASS' ? 'no-blockers' : 'rework-required',
+        independence: 'verified-separate-session',
+        evidenceRefs,
+        summary: typeof req.summary === 'string' && req.summary.trim()
+          ? req.summary.trim().slice(0, 2000)
+          : null,
+        evidenceAuthority: 'experimental-isolated-lab',
         recordedAt: new Date().toISOString(),
         formalAcceptanceGranted: false,
       };
       writeJsonAtomic(reviewTarget, reviewObj);
-      if (taskRec) appendTaskEvent(taskRec, 'review_recorded', { reviewer: client.clientId, status });
+      appendTaskEvent(taskRec, 'review_recorded', { reviewer: client.clientId, status: verdict });
+      persistSnapshot();
       return { status: 200, body: { ok: true, review: reviewObj, formalAcceptanceGranted: false } };
     }
 
@@ -438,7 +645,17 @@ export function createOpsPiWebGateway({
     }
 
     const chunks = [];
-    for await (const ch of req) chunks.push(ch);
+    let received = 0;
+    for await (const ch of req) {
+      received += ch.length;
+      if (received > MAX_BODY_BYTES) {
+        res.writeHead(413, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, reason: 'request-too-large' }));
+        req.destroy();
+        return;
+      }
+      chunks.push(ch);
+    }
     let body;
     try {
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));

@@ -5,6 +5,7 @@
  * single canonical authority in git (zero duplicated SKILL.md files committed).
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,10 +13,35 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
 const templateRoot = path.join(here, 'deepstack-console');
 
+// Written by this script into every directory it stages. Its absence is what makes a
+// recursive delete of the target unsafe: we would be deleting someone else's data.
+const STAGE_MARKER = '.deepstack-staged';
+
+function assertSafeTarget(out) {
+  const root = path.parse(out).root;
+  if (out === root) throw new Error('refuse-filesystem-root-target');
+  if (out === repoRoot || out.startsWith(repoRoot + path.sep)) {
+    throw new Error('refuse-target-inside-repository: stage into a temp directory instead');
+  }
+  const home = os.homedir();
+  if (out === home || out.startsWith(path.join(home, '.minimax') + path.sep) || out === path.join(home, '.minimax')) {
+    throw new Error('refuse-target-in-user-data: never overwrite ~/.minimax');
+  }
+  if (!fs.existsSync(out)) return;
+  const stat = fs.lstatSync(out);
+  if (stat.isSymbolicLink()) throw new Error('refuse-symlink-target');
+  if (!stat.isDirectory()) throw new Error('refuse-non-directory-target');
+  if (!fs.existsSync(path.join(out, STAGE_MARKER))) {
+    throw new Error('refuse-unmanaged-directory: target was not staged by this script');
+  }
+}
+
 export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
   const out = path.resolve(targetDir);
+  assertSafeTarget(out);
   fs.rmSync(out, { recursive: true, force: true });
   fs.cpSync(templateRoot, out, { recursive: true });
+  fs.writeFileSync(path.join(out, STAGE_MARKER), `${new Date().toISOString()}\n`, 'utf8');
 
   // Stage canonical skills into skills/<name>/SKILL.md (MiniMax Code portable subset)
   const skillsOut = path.join(out, 'skills');

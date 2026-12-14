@@ -272,10 +272,30 @@ test('MiniMax Code 3.1.26 MiniApp start(context) lifecycle, staging, and MCP std
       jsonrpc: '2.0',
       id: 4,
       method: 'tools/call',
-      params: { name: 'review_submit', arguments: { requestId: 'req-rev-1', taskId: 'task-m1', reviewStatus: 'PASS' } },
+      params: {
+        name: 'review_submit',
+        arguments: {
+          requestId: 'req-rev-1',
+          taskId: 'task-m1',
+          attempt: 1,
+          reviewStatus: 'PASS',
+          reviewEvidence: { reviewerSessionId: 'reviewer-sess-1', evidenceRefs: ['node --test tests/v0313-joint-bridge-and-drills.test.mjs'] },
+        },
+      },
     });
-    assert.equal(JSON.parse(revOk.result.content[0].text).ok, true);
-    assert.equal(JSON.parse(revOk.result.content[0].text).formalAcceptanceGranted, false);
+    const revBody = JSON.parse(revOk.result.content[0].text);
+    assert.equal(revBody.ok, true, JSON.stringify(revBody));
+    assert.equal(revBody.formalAcceptanceGranted, false);
+    assert.equal(revBody.review.independence, 'verified-separate-session');
+
+    // A verdict without evidence is not a review, and must never be recorded as PASS.
+    const revNoEvidence = await mcpRev({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'review_submit', arguments: { requestId: 'req-rev-2', taskId: 'task-m1', attempt: 1, reviewStatus: 'PASS' } },
+    });
+    assert.equal(JSON.parse(revNoEvidence.result.content[0].text).ok, false);
   } finally {
     await gateway?.stop().catch(() => {});
     await new Promise((resolve) => (piWebStub ? piWebStub.close(resolve) : resolve()));
