@@ -48,7 +48,9 @@
       "host plugin_list returned 60 installed plugins and none is deepstack/deepstack-console",
       "the host app namespace exposes plugin_list / plugin_set_enabled / plugin_uninstall and no install-from-path operation",
       "repository adapter present: adapters/minimax-code/deepstack-console (.minimax-plugin/plugin.json, miniapp/miniapp.json, deepstack-bridge.mcp.json)",
-      "existing evidence docs/evidence/v0.3.13/minimax-code-verification.json (2026-12-14): skillsStagedFromSingleAuthority 14, miniAppStartAndDisposeVerified true, mcpStdioToolsVerified 10, liveHomeDirMutated false — staged, not an in-host plugin install"
+      "existing evidence docs/evidence/v0.3.13/minimax-code-verification.json (2026-12-14): skillsStagedFromSingleAuthority 14, miniAppStartAndDisposeVerified true, mcpStdioToolsVerified 10, liveHomeDirMutated false — staged, not an in-host plugin install",
+      "A DeepStack plugin package already exists on disk at /Users/pwl/.minimax/plugins/deepstack (a git clone dated 2026-12-07, plugin.json version 0.3.11, with .claude-plugin/, .zcode-plugin/ and skills/), yet plugin_list still returns 60 plugins with none of them DeepStack.",
+      "That directory also holds leftovers from an earlier probe (.ds-probe-dir/, .ds-probe-test.txt), so placing files there was already tried once and did not result in a registered plugin."
     ],
     "blocker": "The desktop host offers no operation to install a local plugin package, and enabling a plugin state requires the user's explicit approval naming that plugin. Placing files into the host data directory by hand is unverifiable (the running app would not pick it up without a restart) and mutates the user's app outside a sanctioned path.",
     "manualSteps": [
@@ -63,7 +65,16 @@
       "open a real in-host Mini App",
       "verify MCP calls from the host",
       "compare tasks and sessions with Pi-Web"
-    ]
+    ],
+    "diskPlacementIsNotInstall": {
+      "claim": "Dropping a package into the plugins directory is not equivalent to installing it in this host; the running app does not register it.",
+      "evidence": [
+        "directory present: /Users/pwl/.minimax/plugins/deepstack (plugin.json name=deepstack version=0.3.11)",
+        "plugin_list: 60 entries, zero matching /deepstack/i"
+      ],
+      "implication": "This is why the MiniMax Code half stays BLOCKED rather than being satisfied by copying a newer 0.3.13 build into the same directory: the host's own install action is required, and the app exposes only plugin_list / plugin_set_enabled / plugin_uninstall."
+    },
+    "staleInstallNote": "The on-disk package is version 0.3.11 while this release is 0.3.13, so even if it were registered it would not represent the 0.3.13 candidate. No files were modified or removed in the user's app data."
   },
   "honestyNotes": [
     "Nothing above is claimed as passed. The 2026-12-14 file describes a staged verification and is deliberately not upgraded to in-host evidence.",
