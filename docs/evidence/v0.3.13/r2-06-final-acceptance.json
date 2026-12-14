@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "task": "R2-06 — final acceptance and independent review",
+  "date": "2026-12-15",
+  "candidate": {
+    "sha": "f50846b2715060439d717fd68229ab7f6784707a",
+    "branch": "feat/v0.3.13-g0-g4",
+    "pr": 34,
+    "note": "Candidate for this review round. K01-K04 closure evidence is bound to 331b0e6; docs-only commits after it do not change the runtime closure."
+  },
+  "gatesRun": {
+    "check-plugin.mjs": {
+      "result": "PASS",
+      "detail": "OK plugin manifests=3 skills=14 route_cases=10 (exit 0)"
+    },
+    "offline-bench.mjs": {
+      "result": "PASS",
+      "detail": "exit 0; suite cases emitted (budgetSandwichCases 4, hosts 7, qualityGateSuiteCases 6, hostAcceptanceSuiteCases 7)"
+    },
+    "git diff --check": {
+      "result": "PASS",
+      "detail": "exit 0, no whitespace errors"
+    },
+    "npm pack --dry-run": {
+      "result": "PASS",
+      "detail": "113 files, 263317 B tarball, 966723 B unpacked, shasum 675a352b...; regenerated after the D-01 fix, so the earlier 8464c1b pack hash is superseded"
+    },
+    "verify.mjs": {
+      "result": "FAIL (30/31)",
+      "detail": "The only failing item is the internal node-test-suite aggregate, which re-runs the suite inside the sandbox; remaining verify checks all pass."
+    },
+    "node --test tests/*.test.mjs": {
+      "result": "FAIL (444 tests, 436 pass, 8 fail)",
+      "detail": "All 8 failures are sandbox-permission artifacts: 4x install-hooks (git hook writes), 2x readonly-guard, 1x CRLF marker, 1x dual npm pack tarball. Identical set before and after the D-01 fix. Not re-run on a real channel."
+    },
+    "four-environment exact-SHA CI": {
+      "result": "PENDING",
+      "detail": "Triggered on f50846b: 8 jobs (validate ubuntu-latest 20/22, macos-latest 20, validate-windows). Result captured separately when the run finishes."
+    },
+    "real host end-to-end": {
+      "result": "BLOCKED",
+      "detail": "See r2-03-host-acceptance.json: no operable install/MCP interface on either host."
+    },
+    "fault recovery and rollback": {
+      "result": "NOT_RUN",
+      "detail": "Existing rollback-check coverage unchanged; no new run in this round beyond the D-01 path."
+    },
+    "artifact identity": {
+      "result": "PASS",
+      "detail": "Tarball regenerated from this candidate: 113 files / 263317 B / shasum 675a352b..."
+    }
+  },
+  "independentReview": {
+    "reviewer": {
+      "sessionId": "mvs_b5c2c39586b449fda530dd2bd08189ce",
+      "distinct": "Separate MiniMax Code conversation (own context), not a subagent of this session.",
+      "codexUsed": false,
+      "mode": "read-only audit"
+    },
+    "scope": "331b0e6 (D-01 fix) + the new regression test + honesty audit of r2-02/r2-03/r2-04 evidence files + real test runs.",
+    "verdict": "APPROVE",
+    "findings": [
+      "Fix is correct for both host kinds (settle and never-settle); the identity guard is race-free because a superseded handler's finally runs as a microtask after the token already points at the new ui.",
+      "Edge cases (close throws, host re-callback after close, two concurrent /deepstack) cause neither panel loss nor token leak; the only theoretical edge (a host that defers the factory callback) does not occur on pi-web.",
+      "The regression test discriminates the fix: the reviewer independently exported 331b0e6^ via git archive and reproduced the failure at 'reopen must claim a fresh UI instead of refusing'.",
+      "The test cannot be a false green: the settled assertions and the 'already open' assertion each exclude a weaker implementation.",
+      "No unverified claim presented as PASS in the three evidence files.",
+      "Reviewer's own test runs: tests/d4-d5-kit.test.mjs 4/4 pass; tests/pi-extension.test.mjs 18/18 pass."
+    ],
+    "scopeGap": "§8 requires review of the complete 0.3.13 delivery, not only R1/G2 or D-01. This review covered the D-01 change and the evidence files; the full-version review is NOT yet performed, so this item stays incomplete."
+  },
+  "verdict": "NOT_READY",
+  "verdictReasons": [
+    "Real ZCode and MiniMax Code host acceptance is BLOCKED (no operable interface) — a required §8 item.",
+    "The full test suite is not green on a real channel (8 sandbox artifacts) and verify.mjs reports 30/31.",
+    "The independent review covered the D-01 change, not the whole 0.3.13 delivery as §8 requires.",
+    "Four-environment exact-SHA CI was still running when this record was written."
+  ],
+  "honestyNotes": [
+    "No gate above is reported as passing unless the command actually exited 0 in this session and the output is quoted.",
+    "The independent reviewer is a separate conversation, not a same-session subagent, per §8."
+  ]
+}
