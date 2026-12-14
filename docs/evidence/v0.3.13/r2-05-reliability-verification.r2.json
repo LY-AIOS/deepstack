@@ -26,7 +26,7 @@
     },
     {
       "item": "external side effects with an unknown outcome",
-      "evidence": "already covered by R2-01D: a crash that loses the receipt fails closed as unconfirmed and never re-dispatches (v0313-r2-01d-gateway-lifecycle.test.mjs); NOT repeated here. item2/item5 additionally exercise the handoff contract that a not-clean workspace REQUIRES an externalEffectsRef (reconciliation-incomplete otherwise)."
+      "evidence": "already covered by R2-01D test 'R2-01D a crash that loses the receipt fails closed as unconfirmed and never re-dispatches' (tests/v0313-r2-01d-gateway-lifecycle.test.mjs, verified present 2026-12-14); NOT repeated here. item2/item5 additionally exercise the handoff contract that a not-clean workspace REQUIRES an externalEffectsRef (reconciliation-incomplete otherwise)."
     },
     {
       "item": "legitimate release, handoff, redispatch, re-claim",

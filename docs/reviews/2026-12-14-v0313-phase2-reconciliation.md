@@ -18,7 +18,7 @@
 
 > 本节为当前真值索引；§3 矩阵保留撰写时点结论。矩阵中的 PASS（含 Isolated Lab）只证明隔离环境验证成立，不构成产品化或真实宿主验收结论。按 PR #34 审计与 R2 指令：真实 ZCode MCP client 与真实 MiniMax Code Plugin（§9 items 1–4、9–10）为 **NOT_RUN**；G1-B/C/D/E 产品化与 G3 搜索等价（§7/§8/§12）为 **NOT_STARTED**。
 
-- **当前候选**：分支 `feat/v0.3.13-g0-g4`；K01–K04 闭包证据绑定候选 `a6419b1`（tree `4a674fc…`、构建 manifest `6dc27c6…`、82 制品，含 `adapters/` 产品面）。最终候选在 R2-06 全量门禁完成后固定。
+- **当前候选**：分支 `feat/v0.3.13-g0-g4`；K01–K04 闭包证据绑定候选 `805cf3b`（tree `9da0299…`、构建 manifest `db2a997d…`、82 制品，含 `adapters/` 产品面；重绑提交 `2947271`）。最终候选在 R2-06 全量门禁完成后固定。
 - **R2-01 正确性整改**（均已提交并本地实测）：
   - R2-01A 脚本修正 `94b08ac`；**真实重跑待补**（沙盒阻断 unlink/rename：npm 缓存重定向到可写目录后 `_cacache/tmp` 仍 EPERM，2026-12-14 实测无效；须真实通道重跑）。
   - R2-01B reviewer 证据绑定候选 sha+tree：`ef61ae6`。

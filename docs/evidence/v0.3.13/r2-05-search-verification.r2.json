@@ -89,11 +89,11 @@
         10,
         8.44
       ],
-      "outputIdentical": true,
+      "outputSameSize": true,
       "bytesEach": 133130,
       "linesEach": 794,
       "exitStatusEach": 0,
-      "verdict": "rg ~3x faster on this corpus with byte-identical output (5/5 rounds)"
+      "verdict": "rg ~3x faster on this corpus; same byte/line totals in 5/5 rounds (size equality is not order equality — see taskQuality)"
     },
     "findVsFd": {
       "original": "find . -type f -name verify.mjs",
@@ -118,6 +118,20 @@
       "exitStatusEach": 0,
       "verdict": "small absolute gain (~4ms), startup-dominated; the rewritten shape is narrow (literal -name only, no glob/star forms)"
     }
+  },
+  "taskQuality": {
+    "method": "direct content comparison on the real corpus: grep -rn and the library-rewritten rg command, stdout captured separately, raw diff plus sorted diff",
+    "sortedMatchSetsIdentical": true,
+    "sortedDiffExit": 0,
+    "rawOrderDiffers": true,
+    "finding": "grep and rg return the identical match SET on the real corpus (sorted diff empty, identical byte totals), but the RAW line order differs (grep walks directories sequentially; rg uses its own traversal order). Order-dependent consumers (e.g. piping to head -1) could observe different results — an additional reason automatic rewriting stays off by default.",
+    "corpusTimingNote": "the benchmark rounds ran before the R2-05 evidence JSONs and the reconciliation-doc update were added under docs/ (133130 vs 138732 bytes); each comparison ran both tools against the same corpus at the same moment, so every verdict is valid within its run."
+  },
+  "extensionWiringTest": {
+    "file": "tests/pi-extension.test.mjs",
+    "test": "R2-05 search-rewrite wiring: enabled prefs drive the availability-probed signal and fail closed without rg on PATH",
+    "result": "pass (file 17/17, 2026-12-14)",
+    "coverage": "the persisted searchRewriteEnabled pref actually drives the tool_call wiring; the availability probe is per-state; with rg on PATH the rewritable command is counted, and a fresh session probed with a PATH narrowed to exclude rg/fd claims no rewrite (fail-closed)"
   },
   "decision": {
     "autoRewriteDefault": "off (unchanged; opt-in only)",
