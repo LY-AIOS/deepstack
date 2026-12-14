@@ -134,10 +134,13 @@ test('workbench projects real .deepstack state and rejects unauthorized UI messa
     claim.payload.onMessage({ type: 'exec-shell', cmd: 'rm -rf /' });
     assert.equal(claim.payload.props().rejectedUiMessages, 3);
 
-    // Allowed preference persists asynchronously
+    // Allowed preference persists asynchronously: wait for the write, do not guess a delay.
     claim.payload.onMessage({ type: 'set-advisor-mode', mode: 'bounded-auto' });
-    await new Promise((r) => setTimeout(r, 80));
     const prefsPath = path.join(repo, '.git', 'deepstack', 'workbench-prefs.json');
+    const deadline = Date.now() + 5000;
+    while (!fs.existsSync(prefsPath) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
     assert.ok(fs.existsSync(prefsPath));
     assert.equal(JSON.parse(fs.readFileSync(prefsPath, 'utf8')).advisorMode, 'bounded-auto');
 
