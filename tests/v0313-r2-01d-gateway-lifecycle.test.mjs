@@ -17,8 +17,9 @@ import { createOpsPiWebGateway } from '../adapters/mcp-bridge/ops-piweb-gateway.
 //   - a host session with no dispatched prompt is never 'running', before or after restart (6).
 // Invariant under test: the bridge snapshot is a receipt/recovery store, never a second task
 // authority. The Task Envelope on disk is the only authority; a crash-retry or a concurrent
-// replay can never create a second or conflicting envelope. Transport (pi-web session) dispatch
-// is at-least-once by design; the envelope is what makes that safe.
+// replay can never create a second or conflicting envelope. The envelope also gates host dispatch:
+// a replayed task_submit never mints a second pi-web session or re-dispatches the prompt — it
+// returns the existing state, or fails closed as unconfirmed when the gateway cannot confirm it.
 
 const WORKER = { hostId: 'zcode', clientId: 'worker-1', role: 'Worker' };
 
@@ -178,7 +179,7 @@ test('R2-01D a restart preserves the dispatch receipt and lifecycle; re-query re
   }
 });
 
-test('R2-01D concurrent identical write requests cannot mint a second authoritative envelope', async () => {
+test('R2-01D concurrent identical writes dispatch the prompt at most once', async () => {
   const h = await harness();
   try {
     const results = await Promise.allSettled([
@@ -192,19 +193,17 @@ test('R2-01D concurrent identical write requests cannot mint a second authoritat
     for (const r of fulfilled) {
       assert.ok(r.value.status === 200 || r.value.status === 409, `unexpected status ${r.value.status}`);
     }
-    // §2D FINDING (documents current behavior; NOT an endorsement): the idempotency receipt is
-    // recorded only AFTER executeTool returns, so two truly concurrent identical writes are both in
-    // flight when neither receipt exists yet — the host receives the prompt twice. The envelope
-    // (the authority) stays singular; the transport is at-least-once. §2D forbids blind re-execution;
-    // closing this needs in-flight dedup, a design change flagged for review, not done here.
-    assert.equal(h.stub.state.sent.length, 2, 'documents in-flight double-dispatch of concurrent identical writes');
-    assert.equal(h.stub.state.newCount, 2, 'documents in-flight double session-create of concurrent identical writes');
+    // §2D: the envelope lock makes exactly one caller the dispatcher; the concurrent duplicate sees
+    // replayed:true and is refused a second host dispatch. It fails closed (unconfirmed) instead of
+    // re-executing, so the host receives the prompt exactly once.
+    assert.equal(h.stub.state.sent.length, 1, 'a concurrent duplicate must not re-dispatch the prompt');
+    assert.equal(h.stub.state.newCount, 1, 'a concurrent duplicate must not create a second host session');
   } finally {
     await h.teardown();
   }
 });
 
-test('R2-01D a crash that loses the receipt re-dispatches the prompt but never duplicates the envelope', async () => {
+test('R2-01D a crash that loses the receipt fails closed as unconfirmed and never re-dispatches', async () => {
   const h = await harness();
   let restarted = null;
   try {
@@ -223,12 +222,12 @@ test('R2-01D a crash that loses the receipt re-dispatches the prompt but never d
     const replay = await callOn(restarted, 'task_submit', submitBody('req-crash'));
     // The authority invariant holds: the identical replay is an idempotent envelope replay, never a second envelope.
     assert.deepEqual(envelopeIds(h.repo), ['task-r1'], 'a crash-retry must not mint a second envelope');
-    assert.equal(replay.status, 200);
-    // §2D FINDING (documents current behavior; NOT an endorsement): with the receipt lost the bridge
-    // cannot confirm whether the prior attempt already dispatched, so it re-dispatches the prompt to a
-    // fresh session (sent 1->2) instead of entering UNKNOWN/BLOCKED. §2D forbids blind re-execution;
-    // closing this needs crash-replay reconciliation against the envelope, flagged for review, not done here.
-    assert.equal(h.stub.state.sent.length, 2, 'documents at-least-once re-dispatch after a lost receipt');
+    assert.equal(replay.status, 409, 'a crash-replay with a lost receipt must fail closed, not re-dispatch');
+    assert.equal(replay.body.reason, 'task-already-dispatched-unconfirmed');
+    assert.ok(replay.body.reconciliation, 'the unconfirmed response must carry a reconciliation hint');
+    // §2D: with the receipt lost the bridge cannot confirm whether the prior attempt already dispatched,
+    // so it must NOT re-dispatch. It fails closed as unconfirmed and points the caller at reconciliation.
+    assert.equal(h.stub.state.sent.length, 1, 'a crash-replay must not re-dispatch the prompt');
   } finally {
     await restarted?.stop().catch(() => {});
     await h.teardown();

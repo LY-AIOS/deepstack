@@ -380,6 +380,35 @@ export function createOpsPiWebGateway({
         return { status: 409, body: { ok: false, reason: envRes.reason || 'envelope-create-failed' } };
       }
 
+      // §2D: an existing envelope means this task was already accepted/dispatched. A replay must not
+      // mint a second host session or re-dispatch the prompt. When gateway state is still present we
+      // return it; when it is not (e.g. a crash dropped the snapshot) we fail closed as unconfirmed
+      // instead of blindly re-executing. The envelope lock guarantees exactly one caller sees
+      // replayed:false, so at most one pi-web dispatch can ever happen for a given task.
+      if (envRes.replayed === true) {
+        const existing = tasks.get(taskId);
+        if (existing) {
+          return {
+            status: existing.lifecyclePhase === 'blocked' ? 502 : 200,
+            body: {
+              ok: existing.lifecyclePhase !== 'blocked',
+              deduplicated: true,
+              requestId: req.requestId,
+              taskId,
+              attempt: existing.attempt,
+              sessionId: existing.sessionId,
+              lifecyclePhase: existing.lifecyclePhase,
+              promptDispatched: existing.promptDispatched,
+              environment,
+            },
+          };
+        }
+        return {
+          status: 409,
+          body: { ok: false, reason: 'task-already-dispatched-unconfirmed', reconciliation: reconciliationFor('task_status', taskId) },
+        };
+      }
+
       const pwNew = await piWebJson('/api/agent/new', {
         method: 'POST',
         body: JSON.stringify({ cwd: resolvedRepo, type: 'ensure_session' }),
