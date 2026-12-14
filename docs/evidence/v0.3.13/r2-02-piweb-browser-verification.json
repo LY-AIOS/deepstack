@@ -1,0 +1,80 @@
+{
+  "task": "R2-02 Pi-Web 插件产品化 + 真实浏览器验证",
+  "date": "2026-12-14",
+  "environment": {
+    "piWeb": "0.22.2 (@agegr/pi-web, Next.js 16.5.1)",
+    "pi": "1.10.0 (@earendil-works/pi-coding-agent)",
+    "deepstack": "0.3.13 (lab install: piweb-host/node_modules/deepstack, entry sha256 e35e6e00…8646 == repo source)",
+    "modelProvider": "lab mock SSE provider (127.0.0.1:39501, 10 words x 700ms)",
+    "browser": "real Chromium via chrome-devtools MCP (host-side process; sandbox Chromium launch is mach-port EPERM)",
+    "transport": "POST /api/agent/<sessionId> {type:'prompt'|'get_commands'|'reload'|'abort'|...} + SSE /api/agent/<id>/events; slash menu filters by typed term",
+    "labRoot": "$TMPDIR/ds-r202-lab (sandbox tmpdir; unlink/rename only work inside it)"
+  },
+  "items": {
+    "1_workbench_unblocked_during_model_run": {
+      "verdict": "PASS",
+      "evidence": [
+        "screenshots/r2-02-workbench-during-stream.png: agent running (停止 visible, status widget phase=running) while 任务/租约 tab click responded instantly",
+        "screenshots/r2-02-stream-complete.png: full mock stream rendered (10/10 words), workbench intact"
+      ]
+    },
+    "2_session_switch_no_crosstalk": {
+      "verdict": "PASS",
+      "evidence": [
+        "new session workbench showed its own UUID (01a27417-…) not session-B; switching back to session-B showed only B history (user msg + Lab mock reply) and no leaked panel (iframes=0 after switch)"
+      ]
+    },
+    "3_plugin_config_affects_allowed_policy": {
+      "verdict": "PASS",
+      "evidence": [
+        "screenshots/r2-02-settings-tab.png: settings tab; Managed honestly shown NOT_QUALIFIED/OFF with 'UI 不可自行授权' note",
+        "advisor mode off→manual and search-rewrite Enable→Disable rendered after onMessage redraw",
+        "persisted: target-repo/.git/deepstack/workbench-prefs.json {advisorMode:'manual', searchRewriteEnabled:true, updatedAt:2026-12-14T10:29:33Z}"
+      ]
+    },
+    "4_disable_reload_reconnect_rollback": {
+      "verdict": "PASS_WITH_OBSERVATIONS",
+      "evidence": [
+        "disable: settings.json packages=[] + RPC reload → get_commands lost all deepstack* (only builtin mcp)",
+        "rollback: restore settings.json + reload → all 4 deepstack commands back",
+        "reload: RPC reload 200; extension re-bound (commands live); old panel became zombie (uncloseable from inside) until next claim replaced it; status widget returns only on next agent event",
+        "reconnect: full page reload → /deepstack re-opened panel (iframes=1); widget restored after next prompt (setWidget event)",
+        "uninstall: NOT_RUN — destructive move of package dir; procedure documented in docs/PI-EXTENSION.md §2 (opt-in, --agent-dir, dry-run)"
+      ]
+    },
+    "5_workbench_failure_does_not_break_governance": {
+      "verdict": "PARTIAL",
+      "evidence": [
+        "isolation verified: panel iframe is about:srcdoc with CSP default-src 'none'; connect-src 'none'; host page cannot reach contentDocument (sandboxed)",
+        "governance surfaces independent of iframe verified throughout items 1-4 (widget, commands, prompt, lease state all live with panel open/closed/zombie)",
+        "runtime-throw injection INCONCLUSIVE: overwrote lab extensions/deepstack-pi/web/workbench.js with throwing stub; served entry still rendered old UI (server served cached/alternate content), so the throw never reached the iframe; file restored from repo (sha256 verified e35e6e00…)"
+      ]
+    }
+  },
+  "defectsAndObservations": {
+    "D-01": "stale workbenchRedraw blocks reopen: after first /deepstack in a session, switching sessions and back makes subsequent /deepstack hit the 'already open' branch (index.js:1265) forever because ctx.ui.custom() promise never settles on pi-web navigation teardown; finally at :1379 never runs. Repro: open /deepstack → 新建 → switch back → /deepstack → no panel.",
+    "D-02": "zombie panel after RPC reload: claimed iframe survives extension reload, its onMessage channel orphaned (内关 button dead) until next claim replaces it.",
+    "D-03": "after reload/reconnect the deepstack-status widget renders only on the next agent event (server state already carries extensionWidgets; client paints on new setWidget events).",
+    "D-04": "after RPC reload in same page, one /deepstack attempt produced no panel (zombie cleared, no new claim render); succeeded after full page reload.",
+    "D-05": "client paints extension widgets only from live setWidget events, not from state on attach.",
+    "D-06": "web asset serving did not reflect on-disk change of extensions/deepstack-pi/web/workbench.js during a running server (cache/alternate source); asset updates may need server restart — ops-relevant for npm package upgrades."
+  },
+  "npmProductizationBlockers": [
+    "npm name 'deepstack' is TAKEN (registry.npmjs.org/deepstack → HTTP 200); publish needs a scoped/new name — user decision",
+    "package.json private:true blocks publish; files[] present (adapters/, extensions/deepstack-pi/, lib/, scripts/, skills/, evals/, plugin.json, LICENSE, README.md) but no exports map",
+    "npm account/org + publish authorization required — NOT performed (per §3 不擅自发布)",
+    "install docs exist for Pi/Pi-Web opt-in path (docs/PI-EXTENSION.md) but no npm-package install instructions yet"
+  ],
+  "screenshots": [
+    "screenshots/r2-02-workbench-open.png",
+    "screenshots/r2-02-workbench-during-stream.png",
+    "screenshots/r2-02-stream-complete.png",
+    "screenshots/r2-02-settings-tab.png",
+    "screenshots/r2-02-workbench-fault-injected.png (shows served UI unchanged during injection — evidence for D-06)"
+  ],
+  "honestyNotes": [
+    "slash-menu 'empty list' blocker was lab input garbage (/deepstack/deepstack), NOT a product bug; menu works (5 matches incl. /deepstack)",
+    "first mock stream stalled because mock attached to req.on('close') which fires on request completion in Node 26 (killed own 700ms interval at 1ms); fixed to res.on('close'); lab mock restarted",
+    "all browser interactions driven through real Chromium (chrome-devtools MCP); no Playwright-in-sandbox (mach port EPERM)"
+  ]
+}
