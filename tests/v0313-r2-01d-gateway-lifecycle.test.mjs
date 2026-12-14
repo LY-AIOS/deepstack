@@ -34,7 +34,7 @@ function makeTempGitRepo(prefix = 'ds-r2-01d-') {
 }
 
 async function makeStub(opts = {}) {
-  const state = { sent: [], newBody: null, running: !!opts.stillRunning, aborted: 0 };
+  const state = { sent: [], newBody: null, running: !!opts.stillRunning, aborted: 0, newCount: 0 };
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
@@ -46,6 +46,7 @@ async function makeStub(opts = {}) {
         res.end(JSON.stringify(payload));
       };
       if (req.url === '/api/agent/new' && req.method === 'POST') {
+        state.newCount += 1;
         state.newBody = body;
         return json(200, { success: true, sessionId: 'pw-s1', model: { provider: 'mock', modelId: 'm1' } });
       }
@@ -191,7 +192,45 @@ test('R2-01D concurrent identical write requests cannot mint a second authoritat
     for (const r of fulfilled) {
       assert.ok(r.value.status === 200 || r.value.status === 409, `unexpected status ${r.value.status}`);
     }
+    // §2D FINDING (documents current behavior; NOT an endorsement): the idempotency receipt is
+    // recorded only AFTER executeTool returns, so two truly concurrent identical writes are both in
+    // flight when neither receipt exists yet — the host receives the prompt twice. The envelope
+    // (the authority) stays singular; the transport is at-least-once. §2D forbids blind re-execution;
+    // closing this needs in-flight dedup, a design change flagged for review, not done here.
+    assert.equal(h.stub.state.sent.length, 2, 'documents in-flight double-dispatch of concurrent identical writes');
+    assert.equal(h.stub.state.newCount, 2, 'documents in-flight double session-create of concurrent identical writes');
   } finally {
+    await h.teardown();
+  }
+});
+
+test('R2-01D a crash that loses the receipt re-dispatches the prompt but never duplicates the envelope', async () => {
+  const h = await harness();
+  let restarted = null;
+  try {
+    const first = await callOn(h.gateway, 'task_submit', submitBody('req-crash'));
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.equal(h.stub.state.sent.length, 1, 'the first submit dispatches the prompt once');
+
+    // Simulate the §2D crash window: the external operations (envelope, session, prompt) happened,
+    // but the receipt snapshot was never persisted. Removing bridge-state.json leaves the envelope +
+    // bridge-session.json on disk with no receipt — the recoverable-but-unconfirmed state.
+    fs.rmSync(path.join(h.repo, '.git', 'deepstack', 'bridge-state.json'), { force: true });
+    await h.gateway.stop();
+    restarted = makeGateway(h.repo, h.stub.port);
+    await restarted.start();
+
+    const replay = await callOn(restarted, 'task_submit', submitBody('req-crash'));
+    // The authority invariant holds: the identical replay is an idempotent envelope replay, never a second envelope.
+    assert.deepEqual(envelopeIds(h.repo), ['task-r1'], 'a crash-retry must not mint a second envelope');
+    assert.equal(replay.status, 200);
+    // §2D FINDING (documents current behavior; NOT an endorsement): with the receipt lost the bridge
+    // cannot confirm whether the prior attempt already dispatched, so it re-dispatches the prompt to a
+    // fresh session (sent 1->2) instead of entering UNKNOWN/BLOCKED. §2D forbids blind re-execution;
+    // closing this needs crash-replay reconciliation against the envelope, flagged for review, not done here.
+    assert.equal(h.stub.state.sent.length, 2, 'documents at-least-once re-dispatch after a lost receipt');
+  } finally {
+    await restarted?.stop().catch(() => {});
     await h.teardown();
   }
 });
