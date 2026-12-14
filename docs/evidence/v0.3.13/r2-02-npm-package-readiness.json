@@ -481,7 +481,9 @@
   },
   "supersededPacks": [
     "9ad319a 树：shasum 4124bada29a4dea4bb83083a74681159143fa9b9（首轮，README 编辑前）",
-    "db2961a 树：shasum 34aaef9dc356f4d113e2756632a2cb42d6a2e7d8（README 模式修正前）"
+    "db2961a 树：shasum 34aaef9dc356f4d113e2756632a2cb42d6a2e7d8（README 模式修正前）",
+    "8464c1b 树：shasum 3db92f4cbcd4b7ac0421baa5bb252b4fe64b6ffb（D-01 修复前；此值为本文件 result 段记录的当时结论）",
+    "f50846b 前的 D-01 修复树（331b0e6 起）：shasum 675a352b94b889c95fe3c8dac8a0771db311c1d8（113 文件 / 263317 B / 966723 B 解包），这是 D-01 修复后的当前打包哈希；本文件 result 段的 3db92f4 已被它取代"
   ],
   "resolutionSemanticsFinding": {
     "correctedClaim": "此前口头汇报曾提及 \"pi-web install --ext 按名解析导致 npm 安装路径断裂\" —— 该子命令不存在（pi-web 0.22.2 --help 仅有 version/status/stop/open/update），说法撤销；它未进入任何已提交证据文件。",
@@ -504,5 +506,14 @@
     "B3：发布需显式授权 —— 未执行任何 npm publish",
     "B4（可选加固，非阻塞）：根 package.json 无 exports map；bin 入口可用，但 ESM 深度导入无显式契约"
   ],
-  "installDocsGapClosed": "docs/PI-EXTENSION.md §2.1（npm 分发状态）与 README §3（Pi / Pi-Web 安装节，dev-link 默认模式 + 实测声明）已补充"
+  "installDocsGapClosed": "docs/PI-EXTENSION.md §2.1（npm 分发状态）与 README §3（Pi / Pi-Web 安装节，dev-link 默认模式 + 实测声明）已补充",
+  "currentPackAfterD01": {
+    "note": "D-01 修复改变了 extensions/deepstack-pi/index.js（属打包白名单），因此 tarball 哈希随之变化。",
+    "files": 113,
+    "tarballBytes": 263317,
+    "unpackedBytes": 966723,
+    "shasum": "675a352b94b889c95fe3c8dac8a0771db311c1d8",
+    "measuredAt": "2026-12-15",
+    "caveat": "同一内容在最终候选 SHA 上须复测一次再写入 PR。"
+  }
 }

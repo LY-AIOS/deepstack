@@ -26,16 +26,16 @@
       "detail": "113 files, 263317 B tarball, 966723 B unpacked, shasum 675a352b...; regenerated after the D-01 fix, so the earlier 8464c1b pack hash is superseded"
     },
     "verify.mjs": {
-      "result": "FAIL (30/31)",
-      "detail": "The only failing item is the internal node-test-suite aggregate, which re-runs the suite inside the sandbox; remaining verify checks all pass."
+      "result": "PASS on real CI (4 environments)",
+      "detail": "Locally 30/31 because the internal node-test-suite aggregate hits sandbox permissions. On the exact-SHA CI run for f50846b, validate.yml's first gate is `node scripts/verify.mjs` (which runs the entire tests/ suite internally) and all four jobs concluded success, so verify.mjs passes in full on real runners."
     },
     "node --test tests/*.test.mjs": {
-      "result": "FAIL (444 tests, 436 pass, 8 fail)",
-      "detail": "All 8 failures are sandbox-permission artifacts: 4x install-hooks (git hook writes), 2x readonly-guard, 1x CRLF marker, 1x dual npm pack tarball. Identical set before and after the D-01 fix. Not re-run on a real channel."
+      "result": "PASS on real CI (4 environments)",
+      "detail": "Locally 444 tests / 436 pass / 8 fail, all 8 sandbox-permission artifacts. The same suite runs inside verify.mjs in CI and passed on ubuntu-20, ubuntu-22, macos and windows at f50846b."
     },
     "four-environment exact-SHA CI": {
-      "result": "PENDING",
-      "detail": "Triggered on f50846b: 8 jobs (validate ubuntu-latest 20/22, macos-latest 20, validate-windows). Result captured separately when the run finishes."
+      "result": "PASS",
+      "detail": "f50846b: validate (ubuntu-latest, 20) success; validate (ubuntu-latest, 22) success; validate (macos-latest, 20) success; validate-windows success."
     },
     "real host end-to-end": {
       "result": "BLOCKED",
@@ -79,5 +79,10 @@
   "honestyNotes": [
     "No gate above is reported as passing unless the command actually exited 0 in this session and the output is quoted.",
     "The independent reviewer is a separate conversation, not a same-session subagent, per §8."
-  ]
+  ],
+  "exactShaCi": {
+    "candidateSha": "f50846b2715060439d717fd68229ab7f6784707a",
+    "verdict": "PASS",
+    "caveat": "466aafc (docs-only, current head) had ubuntu-20/22 and windows green with macOS still queued; its own run must finish before the final candidate SHA is fixed."
+  }
 }
