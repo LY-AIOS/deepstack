@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "task": "R2-03 — real ZCode and MiniMax Code host acceptance",
+  "date": "2026-12-15",
+  "verdict": "BLOCKED",
+  "summary": "Neither host exposes an operable interface for the required actions. Both halves are recorded BLOCKED with the exact manual steps and the evidence boundary of what was and was not verified.",
+  "instructionRule": "§4: 如果宿主不提供可操作接口或必要权限，明确记录 BLOCKED/NOT_RUN 和具体人工操作需求。",
+  "zcode": {
+    "status": "BLOCKED",
+    "required": [
+      "load DeepStack MCP",
+      "query real tasks",
+      "submit an approved task",
+      "send a follow-up message",
+      "read actual events and results"
+    ],
+    "checksPerformed": [
+      "ZCode.app installed: /Applications/ZCode.app (Electron launcher /Applications/ZCode.app/Contents/MacOS/ZCode)",
+      "no `zcode` binary on PATH",
+      "~/.zcode/v2/config.json keys = ['provider'] only; ~/.zcode/v2/setting.json keys carry recentProjects/locale/shortcutBindings/... and no mcpServers",
+      "grep -ril mcpservers ~/.zcode --include=*.json --depth 3 → no match",
+      "no ZCode adapter in the repo (adapters/ = mcp-bridge, minimax-code); the generic stdio server is adapters/mcp-bridge/mcp-stdio-server.mjs"
+    ],
+    "blocker": "No discoverable MCP registration surface: no config file holding mcpServers, no CLI entry point, GUI-only settings. Writing a config file that does not exist cannot be verified and would be a guess.",
+    "manualSteps": [
+      "Open ZCode → Settings → MCP servers (or the equivalent panel for the installed build).",
+      "Add a stdio server named deepstack with command `node` and argument `<repo>/adapters/mcp-bridge/mcp-stdio-server.mjs`, cwd = the target git repo.",
+      "Enable it, then ask ZCode to list DeepStack tasks and report the tool names it sees.",
+      "Submit one approved task and one follow-up message, and export the raw transcript for adjudication."
+    ],
+    "notRun": [
+      "query real tasks",
+      "submit an approved task",
+      "send a follow-up message",
+      "read actual events and results"
+    ]
+  },
+  "minimaxCode": {
+    "status": "BLOCKED",
+    "required": [
+      "install the DeepStack Plugin",
+      "load the unified Skills",
+      "open a real in-host Mini App",
+      "verify MCP calls",
+      "see tasks and sessions consistent with Pi-Web"
+    ],
+    "checksPerformed": [
+      "host plugin_list returned 60 installed plugins and none is deepstack/deepstack-console",
+      "the host app namespace exposes plugin_list / plugin_set_enabled / plugin_uninstall and no install-from-path operation",
+      "repository adapter present: adapters/minimax-code/deepstack-console (.minimax-plugin/plugin.json, miniapp/miniapp.json, deepstack-bridge.mcp.json)",
+      "existing evidence docs/evidence/v0.3.13/minimax-code-verification.json (2026-12-14): skillsStagedFromSingleAuthority 14, miniAppStartAndDisposeVerified true, mcpStdioToolsVerified 10, liveHomeDirMutated false — staged, not an in-host plugin install"
+    ],
+    "blocker": "The desktop host offers no operation to install a local plugin package, and enabling a plugin state requires the user's explicit approval naming that plugin. Placing files into the host data directory by hand is unverifiable (the running app would not pick it up without a restart) and mutates the user's app outside a sanctioned path.",
+    "manualSteps": [
+      "Install the local plugin package adapters/minimax-code/deepstack-console through the app's plugin install UI.",
+      "Enable it, then confirm its MCP server registers and its Mini App tab opens.",
+      "Ask the host to list DeepStack tasks and compare the result with the Pi-Web workbench on the same repo/session.",
+      "Export the host transcript for the consistency check."
+    ],
+    "notRun": [
+      "install the DeepStack Plugin in-host",
+      "load the unified Skills in-host",
+      "open a real in-host Mini App",
+      "verify MCP calls from the host",
+      "compare tasks and sessions with Pi-Web"
+    ]
+  },
+  "honestyNotes": [
+    "Nothing above is claimed as passed. The 2026-12-14 file describes a staged verification and is deliberately not upgraded to in-host evidence.",
+    "The two blocked halves cannot be converted to PASS without the user performing the manual host steps; no substitute (standalone Chromium, Node start(context), fixture harness) is offered as equivalent."
+  ]
+}
