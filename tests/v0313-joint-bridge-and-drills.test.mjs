@@ -37,12 +37,13 @@ test('dual npm pack tarballs load cleanly in isolation without ERR_MODULE_NOT_FO
     fs.mkdirSync(extPackDir, { recursive: true });
     fs.mkdirSync(extUnpackDir, { recursive: true });
 
-    const packRes = spawnSync('npm', ['pack', '--pack-destination', extPackDir], {
+    const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+    const packRes = spawnSync(npmBin, ['pack', '--pack-destination', extPackDir], {
       cwd: path.join(repoRoot, 'extensions/deepstack-pi'),
       encoding: 'utf8',
-      shell: false,
+      shell: process.platform === 'win32',
     });
-    assert.equal(packRes.status, 0, packRes.stderr);
+    assert.equal(packRes.status, 0, packRes.stderr || packRes.error?.message);
     const tgz = fs.readdirSync(extPackDir).find((f) => f.endsWith('.tgz'));
     assert.ok(tgz, 'expected standalone extension tgz');
 
