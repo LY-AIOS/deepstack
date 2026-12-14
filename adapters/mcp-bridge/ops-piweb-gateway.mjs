@@ -40,12 +40,16 @@ function writeJsonAtomic(filePath, data) {
   fs.renameSync(tmp, filePath);
 }
 
+const MAX_SSE_RETRIES = 3;
+
 export function createOpsPiWebGateway({
   repoRoot,
   piWebBaseUrl,
   clients = {},
   grants = {},
   environment = 'isolated-experimental-lab',
+  piwebTimeoutMs = 15_000,
+  sseRetryDelayMs = 1_000,
 } = {}) {
   if (!repoRoot) throw new Error('repoRoot is required');
   if (!piWebBaseUrl) throw new Error('piWebBaseUrl is required');
@@ -65,26 +69,41 @@ export function createOpsPiWebGateway({
   // dispatch receipts and lifecycle phases across a bridge restart; it is NOT a second task
   // authority (the Task Envelope on disk stays authoritative).
   function loadSnapshot() {
-    if (!stateFile) return;
-    const snap = readJsonSafe(stateFile);
+    if (!stateFile || !fs.existsSync(stateFile)) return;
+    let snap;
+    try {
+      snap = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    } catch {
+      // A corrupt snapshot is evidence, not garbage to swallow: preserve it and start clean (R1 §6 P1-10).
+      try { fs.renameSync(stateFile, `${stateFile}.corrupt-${Date.now()}`); } catch { /* best effort */ }
+      return;
+    }
     if (!snap || snap.schema !== 1) return;
     for (const rec of snap.tasks || []) {
       if (rec && typeof rec.taskId === 'string' && typeof rec.sessionId === 'string') {
-        tasks.set(rec.taskId, { ...rec, events: Array.isArray(rec.events) ? rec.events : [], sseAbort: null });
+        // No SSE watch survives a restart; say "idle" instead of inheriting a stale state.
+        tasks.set(rec.taskId, { ...rec, events: Array.isArray(rec.events) ? rec.events : [], sseAbort: null, sseState: 'idle' });
       }
     }
     for (const [requestId, receipt] of snap.requests || []) requestsById.set(requestId, receipt);
+    for (const entry of snap.advisorCalls || []) {
+      if (Array.isArray(entry) && typeof entry[0] === 'string' && Number.isInteger(entry[1])) {
+        advisorCallsByTask.set(entry[0], entry[1]);
+      }
+    }
   }
 
   function persistSnapshot() {
     if (!stateFile) return;
-    const kept = [...tasks.values()].slice(-MAX_TASKS).map(({ sseAbort, ...rest }) => rest);
+    const kept = [...tasks.values()].slice(-MAX_TASKS).map(({ sseAbort, sseTimer, ...rest }) => rest);
     writeJsonAtomic(stateFile, {
       schema: 1,
       environment,
       savedAt: new Date().toISOString(),
       tasks: kept,
       requests: [...requestsById.entries()].slice(-MAX_CACHED_REQUESTS),
+      // The advisor budget is part of the admission state: a restart must not reset it (R1 §6 P1-01).
+      advisorCalls: [...advisorCallsByTask.entries()].slice(-MAX_TASKS),
     });
   }
 
@@ -124,14 +143,19 @@ export function createOpsPiWebGateway({
     });
   }
 
-  function startPiWebSseWatch(taskRec) {
+  function startPiWebSseWatch(taskRec, attempt = 0) {
     if (!taskRec.sessionId || taskRec.sseAbort) return;
     const ac = new AbortController();
     taskRec.sseAbort = ac;
+    taskRec.sseState = 'connected';
     const url = `${piWebBaseUrl.replace(/\/$/, '')}/api/agent/${encodeURIComponent(taskRec.sessionId)}/events`;
     fetch(url, { signal: ac.signal, headers: { accept: 'text/event-stream' } })
       .then(async (res) => {
-        if (!res.ok || !res.body) return;
+        if (!res.ok || !res.body) {
+          onSseStreamEnd(taskRec, ac, attempt, `http-${res.status}`);
+          return;
+        }
+        if (attempt > 0) appendTaskEvent(taskRec, 'sse_reconnected', { attempt });
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buf = '';
@@ -150,10 +174,33 @@ export function createOpsPiWebGateway({
             }
           }
         }
+        onSseStreamEnd(taskRec, ac, attempt, 'stream-ended');
       })
       .catch(() => {
-        // Ignore abort / stream close on shutdown
+        if (ac.signal.aborted) return; // gateway shutdown, not a failure
+        onSseStreamEnd(taskRec, ac, attempt, 'stream-error');
       });
+  }
+
+  // A silent disconnect used to look identical to "no new events". Record it, retry with a
+  // bound, and when the retries are exhausted mark the task visibly degraded (R1 §6 P1-05).
+  function onSseStreamEnd(taskRec, ac, attempt, reason) {
+    if (ac.signal.aborted) return;
+    appendTaskEvent(taskRec, 'sse_disconnected', { reason, attempt });
+    taskRec.sseAbort = null;
+    if (attempt >= MAX_SSE_RETRIES) {
+      taskRec.sseState = 'degraded';
+      appendTaskEvent(taskRec, 'sse_gave_up', { attempts: attempt + 1, lastReason: reason });
+      return;
+    }
+    taskRec.sseState = 'retrying';
+    // shortcut: bounded retries only, no infinite backoff loop; upgrade when a real supervisor wants SSE durability.
+    const timer = setTimeout(() => {
+      timer.unref?.();
+      startPiWebSseWatch(taskRec, attempt + 1);
+    }, sseRetryDelayMs);
+    timer.unref?.();
+    taskRec.sseTimer = timer;
   }
 
   function validateGrant(req, client) {
@@ -178,14 +225,25 @@ export function createOpsPiWebGateway({
   }
 
   async function piWebJson(pathname, init = {}) {
-    const res = await fetch(`${piWebBaseUrl.replace(/\/$/, '')}${pathname}`, {
-      ...init,
-      headers: { 'content-type': 'application/json', ...(init.headers || {}) },
-    });
-    const text = await res.text();
-    let json = null;
-    try { json = JSON.parse(text); } catch { /* raw */ }
-    return { ok: res.ok, status: res.status, json, text };
+    // Every host call is bounded: a silent host must not be able to hang the bridge (R1 §6 P1-09).
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), piwebTimeoutMs);
+    timer.unref?.();
+    try {
+      const res = await fetch(`${piWebBaseUrl.replace(/\/$/, '')}${pathname}`, {
+        ...init,
+        headers: { 'content-type': 'application/json', ...(init.headers || {}) },
+        signal: ac.signal,
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch { /* raw */ }
+      return { ok: res.ok, status: res.status, json, text };
+    } catch (err) {
+      return { ok: false, status: 0, json: null, text: `host-unreachable:${String(err?.message || err)}` };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // Only the host's own confirmation counts: `success: true` from pi-web, never our intent.
@@ -218,6 +276,27 @@ export function createOpsPiWebGateway({
     return { tool, taskId, note: 'authoritative state lives in the Task Envelope and the host, not in this bridge' };
   }
 
+  // The idempotency key is bound to caller + tool + task + attempt + content: the same
+  // requestId replayed by another caller or with different content conflicts instead of
+  // silently returning somebody else's receipt (R1 §6 P1-02).
+  function canonicalize(value) {
+    if (Array.isArray(value)) return value.map(canonicalize);
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const key of Object.keys(value).sort()) out[key] = canonicalize(value[key]);
+      return out;
+    }
+    return value === undefined ? null : value;
+  }
+
+  const FINGERPRINT_FIELDS = ['taskId', 'attempt', 'action', 'prompt', 'message', 'scopeRef', 'workerClientId', 'bridgeRequestId', 'response', 'reviewStatus', 'reviewEvidence', 'candidateSha', 'summary'];
+
+  function idempotencyFingerprint(req, client) {
+    const bound = { caller: client.clientId, host: client.hostId, tool: req.tool, grantId: req.authorization?.grantId ?? null };
+    for (const field of FINGERPRINT_FIELDS) bound[field] = canonicalize(req[field]);
+    return JSON.stringify(canonicalize(bound));
+  }
+
   async function handleToolCall(req, client) {
     const v = validateBridgeRequest({ ...req, callerIdentity: client });
     if (!v.ok) {
@@ -228,14 +307,31 @@ export function createOpsPiWebGateway({
       if (!g.ok) {
         return { status: 403, body: { ok: false, reason: g.reason } };
       }
-    }
-
-    if (req.tool === 'task_submit' && requestsById.has(req.requestId)) {
       const cached = requestsById.get(req.requestId);
-      // A replay must not turn a refused dispatch into a success.
-      return { status: cached.httpStatus || 200, body: { ...cached.body, deduplicated: true } };
+      if (cached) {
+        // Legacy receipts without a fingerprint fail closed: a new requestId is required.
+        if (!cached.fingerprint || cached.fingerprint !== idempotencyFingerprint(req, client)) {
+          return { status: 409, body: { ok: false, reason: 'idempotency-key-conflict' } };
+        }
+        // A replay must not turn a refused dispatch into a success.
+        return { status: cached.httpStatus || 200, body: { ...cached.body, deduplicated: true } };
+      }
     }
 
+    const result = await executeTool(req, client);
+    // Only executed outcomes become receipts: 2xx success and 5xx host-side uncertainty.
+    // Boundary rejections (4xx) stay uncached so a corrected retry can still run.
+    if (v.writeAuthorized && (result.status === 200 || result.status >= 500)) {
+      requestsById.set(req.requestId, { httpStatus: result.status, body: result.body, fingerprint: idempotencyFingerprint(req, client) });
+      if (requestsById.size > MAX_CACHED_REQUESTS) {
+        requestsById.delete(requestsById.keys().next().value);
+      }
+      persistSnapshot();
+    }
+    return result;
+  }
+
+  async function executeTool(req, client) {
     if (req.tool === 'project_query') {
       const lease = inspectWriter(resolvedRepo);
       const head = spawnGit(['rev-parse', 'HEAD'], { cwd: resolvedRepo }).stdout?.trim() || null;
@@ -349,10 +445,6 @@ export function createOpsPiWebGateway({
         out.reason = 'host-refused-prompt-dispatch';
         out.reconciliation = reconciliationFor('task_status', taskId);
       }
-      requestsById.set(req.requestId, { httpStatus: out.ok ? 200 : 502, body: out });
-      if (requestsById.size > MAX_CACHED_REQUESTS) {
-        requestsById.delete(requestsById.keys().next().value);
-      }
       persistSnapshot();
       return { status: out.ok ? 200 : 502, body: out };
     }
@@ -378,9 +470,12 @@ export function createOpsPiWebGateway({
           lifecyclePhase: taskRec.lifecyclePhase,
           validLifecyclePhases: TASK_LIFECYCLE_PHASES,
           piWeb: {
-            running: agentState.json?.running ?? false,
-            lease: leaseState.json || null,
+            // An unreachable host is UNKNOWN, never "not running" (R1 §6 P1-09).
+            reachable: agentState.ok,
+            running: agentState.ok ? (agentState.json?.running ?? false) : null,
+            lease: leaseState.ok ? (leaseState.json || null) : null,
           },
+          sse: taskRec.sseState || 'idle',
           envelope: env?.view || null,
           cursor: taskRec.seq,
         },
@@ -546,23 +641,37 @@ export function createOpsPiWebGateway({
         evidence: req.evidence || {},
       });
       advisorCallsByTask.set(req.taskId || 'global', used + 1);
+      persistSnapshot(); // the budget is admission state: persist it on every consumption
       if (req.response) {
         const val = validateAdvisorResponse(req.response);
         if (!val.ok) return { status: 400, body: val };
-        if (dsDir) {
-          const reqFile = path.join(dsDir, 'bridge-requests.json');
-          const cur = readJsonSafe(reqFile) || { schema: 1, requests: [] };
-          for (const item of cur.requests) {
-            if (item.id === req.bridgeRequestId || (item.status === 'PENDING_ADVISOR' && item.taskId === req.taskId)) {
-              item.status = 'ANSWERED';
-              item.recommendation = val.recommendation;
-              item.answeredBy = client.hostId;
-            }
-          }
-          writeJsonAtomic(reqFile, cur);
+        // An answer is bound to exactly one pending request and to the identity that gave it.
+        // There is no task-wide fallback: answering "some pending request of the task" is not
+        // an answer, it is a guess (R1 §6 P1-07).
+        const bridgeRequestId = typeof req.bridgeRequestId === 'string' ? req.bridgeRequestId.trim() : '';
+        if (!bridgeRequestId) {
+          return { status: 400, body: { ok: false, reason: 'missing-bridge-request-id' } };
         }
-        if (taskRec) appendTaskEvent(taskRec, 'advisor_answered', { by: client.hostId, recommendation: val.recommendation });
-        return { status: 200, body: { ok: true, ...val, boundedBytes: bounded.bytes, authorityBoundary: adm.authorityBoundary } };
+        if (!dsDir) {
+          return { status: 409, body: { ok: false, reason: 'advisor-registry-unavailable' } };
+        }
+        const reqFile = path.join(dsDir, 'bridge-requests.json');
+        const cur = readJsonSafe(reqFile);
+        const item = (cur?.requests || []).find((r) => r && r.id === bridgeRequestId);
+        if (!item) return { status: 404, body: { ok: false, reason: 'unknown-advisor-request' } };
+        if (item.status !== 'PENDING_ADVISOR') {
+          return { status: 409, body: { ok: false, reason: `advisor-request-not-pending:${item.status}` } };
+        }
+        if (req.taskId && item.taskId && item.taskId !== req.taskId) {
+          return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
+        }
+        item.status = 'ANSWERED';
+        item.recommendation = val.recommendation;
+        item.answeredBy = { clientId: client.clientId, hostId: client.hostId, role: client.role || null };
+        item.answeredAt = new Date().toISOString();
+        writeJsonAtomic(reqFile, cur);
+        if (taskRec) appendTaskEvent(taskRec, 'advisor_answered', { by: client.clientId, bridgeRequestId, recommendation: val.recommendation });
+        return { status: 200, body: { ok: true, ...val, bridgeRequestId, boundedBytes: bounded.bytes, authorityBoundary: adm.authorityBoundary } };
       }
       return { status: 200, body: { ok: true, queued: true, boundedBytes: bounded.bytes, authorityBoundary: adm.authorityBoundary } };
     }
@@ -693,6 +802,7 @@ export function createOpsPiWebGateway({
     stop: async () => {
       for (const t of tasks.values()) {
         try { t.sseAbort?.abort(); } catch { /* ignore */ }
+        clearTimeout(t.sseTimer);
       }
       await new Promise((resolve) => {
         server.close(() => resolve());

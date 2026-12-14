@@ -198,6 +198,28 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     }
   }
 
+  // CI/Review evidence only counts as current when it is bound to the task (and candidate)
+  // shown on screen; stale or unbound evidence must not be displayed as the verdict (R1 §6 P1-08).
+  const currentTaskId = latestEnvelope?.taskId || bridgeSession?.taskId || null;
+  const currentCandidate = latestEnvelope?.candidateHead || null;
+  function evidenceBinding(evidence, kind) {
+    if (!evidence) return 'absent';
+    const hasTaskField = evidence.taskId !== undefined;
+    const candidate = evidence.candidateSha ?? evidence.commitSha ?? evidence.commit;
+    const hasCandidateField = candidate !== undefined;
+    if (!hasTaskField && !hasCandidateField) return kind === 'review' ? 'unbound' : 'unbound-external';
+    if (hasTaskField && currentTaskId && evidence.taskId !== currentTaskId) return 'stale-task';
+    if (hasCandidateField && currentCandidate && candidate !== currentCandidate) return 'stale-candidate';
+    if ((hasTaskField && !currentTaskId) || (hasCandidateField && !currentCandidate)) return 'unverified';
+    return 'bound';
+  }
+  const reviewBinding = evidenceBinding(reviewEvidence, 'review');
+  const ciBinding = evidenceBinding(ciEvidence, 'ci');
+  const reviewStale = reviewBinding === 'stale-task' || reviewBinding === 'stale-candidate' || reviewBinding === 'unbound';
+  const ciStale = ciBinding === 'stale-task' || ciBinding === 'stale-candidate';
+  const effectiveReviewStatus = reviewEvidence ? (reviewStale ? 'UNKNOWN' : (reviewEvidence.status || null)) : null;
+  if (latestEnvelope) latestEnvelope.reviewStatus = effectiveReviewStatus;
+
   const piWebHost = hostsRegistry?.hosts?.['pi-web'] || null;
   const hostEvidenceStatus = piWebHost?.evidenceStatus || 'UNKNOWN';
   const parallelAdmission = piWebHost?.parallelAdmission || 'SEQUENTIAL_FALLBACK';
@@ -209,6 +231,9 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
 
   const problemCodes = [];
   const next = [];
+  if (reviewStale) problemCodes.push(`review-evidence-${reviewBinding}`);
+  if (ciBinding === 'unbound-external') problemCodes.push('ci-evidence-unbound');
+  else if (ciStale) problemCodes.push(`ci-evidence-${ciBinding}`);
   let stateReadable = Boolean(repoRoot && !guardConfig?.configError && gitStatus !== 'UNKNOWN');
   let executionReconciled = leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN');
   let storageSettled = stagedOut?.status !== 'DRIFT' && !guardConfig?.configError;
@@ -258,8 +283,10 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     qualityGateStatus: repoCfg?.verification
       ? `configured (${(repoCfg.verification.requiredWorkflows || []).join(',') || 'local'})`
       : 'NOT_CONFIGURED',
-    ciStatus: ciEvidence?.status || 'UNKNOWN',
-    reviewStatus: reviewEvidence?.status || latestEnvelope?.reviewStatus || 'UNKNOWN',
+    ciStatus: ciStale ? 'UNKNOWN' : (ciEvidence?.status || 'UNKNOWN'),
+    reviewStatus: effectiveReviewStatus || 'UNKNOWN',
+    reviewEvidenceBinding: reviewBinding,
+    ciEvidenceBinding: ciBinding,
     hostEvidenceStatus,
     parallelAdmission,
     recovery: {
