@@ -344,8 +344,30 @@ export function createDeepStackExtension(options = {}) {
   let bridgePromise = null;
   let activeBridge = null;
   let unverifiedDrainCount = 0;
+  let cachedExtVersion = options.version || null;
+  let cachedWebBase = null;
   const managedWatermarksByTrust = new Map();
   const store = createSessionStore();
+
+  async function resolveExtMetaAsync() {
+    if (cachedExtVersion && cachedWebBase) {
+      return { version: cachedExtVersion, webBase: cachedWebBase };
+    }
+    const [extPkg, parentPkg] = await Promise.all([
+      readJsonSafeAsync(path.join(EXT_DIR, 'package.json')),
+      readJsonSafeAsync(path.resolve(EXT_DIR, '../..', 'package.json')),
+    ]);
+    if (!cachedExtVersion) {
+      cachedExtVersion = typeof extPkg?.version === 'string' && extPkg.version.trim()
+        ? extPkg.version.trim()
+        : '0.3.13';
+    }
+    const isRootPackage = parentPkg?.name === 'deepstack'
+      && Array.isArray(parentPkg?.pi?.extensions)
+      && parentPkg.pi.extensions.includes('./extensions/deepstack-pi/index.js');
+    cachedWebBase = isRootPackage ? './extensions/deepstack-pi/web' : './web';
+    return { version: cachedExtVersion, webBase: cachedWebBase };
+  }
 
   function getWatermarksForTrust(trustConfigPath) {
     const key = trustConfigPath ? path.resolve(trustConfigPath) : '__default__';
@@ -1129,6 +1151,198 @@ export function createDeepStackExtension(options = {}) {
         );
       },
     });
+
+    if (typeof pi.registerTool === 'function') {
+      pi.registerTool({
+        name: 'deepstack_status',
+        description: 'Read-only DeepStack governance, lease, recovery, and performance status snapshot.',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+        async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
+          const sessionId = resolveSessionId(ctx);
+          const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'tool:deepstack_status');
+          const { version: resolvedVersion } = await resolveExtMetaAsync();
+          const snap = buildWorkbenchProps(state, { ...options, version: resolvedVersion });
+          return {
+            content: [{ type: 'text', text: JSON.stringify(snap, null, 2) }],
+            details: snap,
+          };
+        },
+      });
+      const syncWebBase = !EXT_DIR.includes(`${path.sep}.pi${path.sep}`)
+        && !EXT_DIR.includes(`${path.sep}agent${path.sep}extensions${path.sep}`)
+        && EXT_DIR.endsWith(`${path.sep}extensions${path.sep}deepstack-pi`)
+        ? './extensions/deepstack-pi/web'
+        : './web';
+      pi.events?.emit?.('pi-web/v1/tool-card', {
+        tool: 'deepstack_status',
+        entry: `${syncWebBase}/tool-card.js`,
+      });
+    }
+
+    const VALID_WORKBENCH_TABS = new Set([
+      'overview', 'tasks', 'verification', 'recovery',
+      'performance', 'advisor', 'remote', 'settings',
+    ]);
+
+    pi.registerCommand('deepstack', {
+      description: 'Open DeepStack engineering workbench (Pi-Web right panel or TUI fallback)',
+      handler: async (args, ctx) => {
+        const sessionId = resolveSessionId(ctx);
+        const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'command:deepstack');
+        if (!state) {
+          safeNotify(ctx, '[DeepStack] Session is closed.', 'warning');
+          return;
+        }
+        const bridge = await getBridge();
+        if (!bridge.isDraining()) {
+          await refreshSessionContextAsync(ctx, state, bridge);
+        }
+        const { version: resolvedVersion, webBase } = await resolveExtMetaAsync();
+        const argTab = typeof args === 'string' ? args.trim().toLowerCase() : '';
+        if (VALID_WORKBENCH_TABS.has(argTab)) {
+          state.workbenchPrefs = state.workbenchPrefs || {};
+          state.workbenchPrefs.initialTab = argTab;
+        }
+        if (ctx?.mode !== 'tui' || typeof ctx?.ui?.custom !== 'function') {
+          safeNotify(ctx, `[DeepStack] ${JSON.stringify(buildWorkbenchProps(state, { ...options, version: resolvedVersion }))}`, 'info');
+          return;
+        }
+        if (state.workbenchRedraw) {
+          safeNotify(ctx, '[DeepStack] Workbench is already open.', 'info');
+          state.workbenchRedraw();
+          return;
+        }
+        try {
+          await ctx.ui.custom((tui, _theme, _kb, done) => {
+            const redraw = () => tui?.requestRender?.();
+            state.workbenchRedraw = redraw;
+            pi.events?.emit?.('pi-web/v1/claim-ui', {
+              entry: `${webBase}/workbench.js`,
+              placement: 'panel',
+              props: () => buildWorkbenchProps(state, { ...options, version: resolvedVersion }),
+              onMessage: (message) => {
+                if (!message || typeof message !== 'object') return;
+                if (message.type === 'refresh') {
+                  getBridge().then(async (bridge) => {
+                    await refreshSessionContextAsync(ctx, state, bridge);
+                    redraw();
+                  }).catch(() => {});
+                } else if (message.type === 'set-advisor-mode') {
+                  if (['off', 'manual', 'bounded-auto'].includes(message.mode)) {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.advisorMode = message.mode;
+                    redraw();
+                  }
+                } else if (message.type === 'toggle-search-rewrite') {
+                  state.workbenchPrefs = state.workbenchPrefs || {};
+                  state.workbenchPrefs.searchRewriteEnabled = !state.workbenchPrefs.searchRewriteEnabled;
+                  redraw();
+                } else if (message.type === 'advisor-consult' && typeof message.question === 'string') {
+                  state.workbenchPrefs = state.workbenchPrefs || {};
+                  const history = state.workbenchPrefs.advisorHistory || [];
+                  const used = history.length;
+                  const mode = state.workbenchPrefs.advisorMode || 'manual';
+                  if (mode === 'off' || used >= 3) {
+                    history.push({
+                      question: message.question.slice(0, 200),
+                      recommendation: mode === 'off' ? 'Advisor is OFF.' : 'Advisor call budget (3) exhausted.',
+                    });
+                  } else {
+                    history.push({
+                      question: message.question.slice(0, 200),
+                      recommendation: `Read-only consult queued for task=${state.repoRoot || 'unknown'} (no write/lease authority).`,
+                    });
+                  }
+                  state.workbenchPrefs.advisorHistory = history;
+                  redraw();
+                }
+              },
+            });
+            return {
+              render: () => {
+                const p = buildWorkbenchProps(state, { ...options, version: resolvedVersion });
+                return [
+                  'DeepStack',
+                  `Version: ${p.version} · mode=${p.mode}`,
+                  `Repo: ${p.repoRoot || 'unknown'} | Session: ${p.sessionId || 'unknown'}`,
+                  `Lease: ${p.lease.status} | Risk: ${p.riskLevel} | Advisor: ${p.advisor.mode} (${p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
+                  'Open in Pi-Web right panel for full tabs · Esc or q to close',
+                ];
+              },
+              handleInput: (key) => {
+                if (key === '\x1b' || key === 'q') done();
+              },
+              invalidate() {},
+            };
+          });
+        } finally {
+          state.workbenchRedraw = null;
+        }
+      },
+    });
+  }
+
+  function buildWorkbenchProps(state, opts = {}) {
+    const snap = state?.readonlySnapshot || {};
+    const prefs = state?.workbenchPrefs || {};
+    const guardConfig = state?.guardConfig || {};
+    const guardStats = state?.guardStats || null;
+    const leaseStatus = snap.writerStatus || snap.leaseStatus || 'UNKNOWN';
+    const mode = state?.mode
+      || (state?.managedAdmitted ? 'managed-experimental' : (guardConfig.explicitConfigured ? 'observe-guarded' : 'observe'));
+    const riskLevel = state?.preflight?.level || state?.preflight?.tier || snap.riskLevel || 'UNKNOWN';
+    return {
+      version: opts.version || cachedExtVersion || '0.3.13',
+      initialTab: prefs.initialTab || 'overview',
+      mode,
+      host: 'pi',
+      repoRoot: state?.repoRoot || null,
+      sessionId: state?.sessionId || null,
+      riskLevel,
+      lease: {
+        status: leaseStatus,
+        held: leaseStatus === 'LOCKED',
+        owner: snap.leaseOwner || null,
+      },
+      envelope: {
+        taskId: snap.taskId || null,
+        attempt: snap.attempt ?? null,
+        candidateHead: snap.candidateHead || null,
+      },
+      verification: {
+        qualityGate: snap.qualityGateStatus || 'NOT_CONFIGURED',
+        ci: snap.ciStatus || 'UNKNOWN',
+        review: snap.reviewStatus || 'UNKNOWN',
+        formalAcceptance: 'NOT_QUALIFIED',
+      },
+      recovery: {
+        stateReadable: Boolean(state && !guardConfig.configError && state.gitStatus !== 'UNKNOWN'),
+        executionReconciled: leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN'),
+        storageSettled: snap.stagedStatus !== 'DRIFT' && !guardConfig.configError,
+        next: [],
+      },
+      performance: {
+        toolCalls: guardStats ? (guardStats.allowed + guardStats.blocked + guardStats.unknownCoverage) : (state?.toolCalls || 0),
+        blockedWrites: guardStats?.blocked ?? state?.blockedWrites ?? 0,
+        batchP50Ms: snap.batchP50Ms ?? null,
+        batchP95Ms: snap.batchP95Ms ?? null,
+      },
+      searchRewrite: {
+        enabled: prefs.searchRewriteEnabled === true,
+        rewrites: prefs.searchRewrites || 0,
+      },
+      advisor: {
+        mode: prefs.advisorMode || 'manual',
+        callsUsed: (prefs.advisorHistory || []).length,
+        maxCallsPerTask: 3,
+        history: prefs.advisorHistory || [],
+      },
+      remote: {
+        status: 'DISCONNECTED',
+        sessionRef: null,
+        cursor: 0,
+      },
+    };
   }
 
   return {

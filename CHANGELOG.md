@@ -2,6 +2,22 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.13] — 2026-12-14
+
+### Added
+
+- **G1-B Pi-Web 独立 NPM 插件与 `/deepstack` 右侧工作台**：完善根包 `pi-package` 清单与 `files` 闭包（`npm pack` 99 文件自包含），在 `extensions/deepstack-pi/` 新增 `/deepstack` 命令（通过 ADR 0008 `pi-web/v1/claim-ui` `placement: "panel"` 打开右侧独立工作台，兼容 Pi CLI TUI 回退）与只读 `deepstack_status` 工具（`pi-web/v1/tool-card`），提供 `web/workbench.js`（概览、任务/租约、质量/验收、恢复诊断、性能/搜索、顾问/Hive、远程连接、设置；中英双语与主题变量跟随）。在隔离 `@agegr/pi-web@0.22.2` 中完成干净安装与 Playwright 无头 Chromium 端到端交互验证。
+- **G1-C / G1-D / G1-E 契约与适配**：新增 `lib/advisor-contract.mjs`（只读、凭据脱敏、预算与递归限制，默认关闭 `proactive`）、`lib/agent-bridge.mjs`（跨宿主 MCP 最小工具集与乱序/过期事件对账）及 `adapters/minimax-code/`（复用单一 `skills/` 与只读控制台模型）。
+- **G2 三态恢复诊断与 G3/G3-B 性能及搜索优化**：新增 `lib/recovery-diagnostics.mjs`（`stateReadable` / `executionReconciled` / `storageSettled` 分离与基于证据的 `next` 恢复建议，不自动删锁）、`lib/perf-metrics.mjs`（p50/p95/p99 分位数与有界采集，接入 `scripts/bench-chain.mjs`）及默认关闭的保守搜索改写 `lib/search-rewrite.mjs`（`grep`/`find` → `rg`/`fd`）。
+
+### Changed
+
+- **G0 发布后真值收口（Issue #33）**：对齐 `docs/reviews/2026-12-11-v0312-release-qualification.md`、`docs/V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md`、`AGENTS.md`（补全 `scripts/` 与 `caller-declared` / `authority-authorized` 语义）并归档 `docs/V0.3.13-CHARTER.md`；全部版本清单、`evals/hosts.json` 与 K01–K04 运行时闭包证据同步更新至 `0.3.13`。
+
+### 资格边界
+
+- 四级资格边界不变：OPS 生产消费与正式 Managed 生产运行仍为 `NOT_QUALIFIED` 且默认关闭；UI 不得绕过 `deepstack.config.json`、Writer Lease 或 OPS 权威。
+
 ## [0.3.12] — 2026-12-12
 
 ### Added

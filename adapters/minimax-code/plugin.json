@@ -1,0 +1,12 @@
+{
+  "name": "deepstack",
+  "version": "0.3.13",
+  "description": "DeepStack engineering workflow, governance, and read-only remote workbench adapter for MiniMax Code.",
+  "skills": "../../skills",
+  "miniapp": "./miniapp.json",
+  "capabilities": {
+    "skills": true,
+    "advisor": "read-only-bounded",
+    "mcpBridge": "contract-only"
+  }
+}

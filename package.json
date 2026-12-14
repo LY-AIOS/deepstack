@@ -1,9 +1,30 @@
 {
   "name": "deepstack",
-  "version": "0.3.12",
+  "version": "0.3.13",
   "private": true,
   "type": "module",
   "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/deepstack-pi/index.js"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "files": [
+    "extensions/deepstack-pi/",
+    "lib/",
+    "scripts/",
+    "skills/",
+    "evals/",
+    "plugin.json",
+    "LICENSE",
+    "README.md"
+  ],
   "bin": {
     "deepstack-hook": "./scripts/hook-runner.mjs",
     "deepstack-install-hooks": "./scripts/install-hooks.mjs",

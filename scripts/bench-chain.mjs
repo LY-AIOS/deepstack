@@ -18,6 +18,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanGitEnv, createGitContext, gitResolutionCount, resetGitResolutionCount } from '../lib/git-env.mjs';
 import { runGovernanceChain } from '../lib/governance-batch.mjs';
+import { summarizeDurations } from '../lib/perf-metrics.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -139,22 +140,21 @@ for (let index = 0; index < n; index += 1) {
   relaxedRuns.push({ ms: performance.now() - started, status: relaxed.status });
 }
 
-const median = (values) => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-};
-const cliMs = median(cliRuns.map((run) => run.ms));
-const batchMs = median(batchRuns.map((run) => run.ms));
+const cliStats = summarizeDurations(cliRuns.map((run) => run.ms));
+const batchStats = summarizeDurations(batchRuns.map((run) => run.ms));
+const relaxedStats = summarizeDurations(relaxedRuns.map((run) => run.ms));
+const cliMs = cliStats.p50Ms ?? 0;
+const batchMs = batchStats.p50Ms ?? 0;
 const report = {
   schema: 1,
   command: 'bench-chain',
   ok: batchRuns.every((run) => run.status === 'PASS') && cliRuns.every((run) => run.ok),
   repo,
   n,
-  cliChain: { medianMs: +cliMs.toFixed(1), processes: cliRuns[0]?.processes ?? 0 },
-  batchChain: { medianMs: +batchMs.toFixed(1), processes: 1, gitResolutions: batchResolutions },
-  localSpeedup: +(cliMs / batchMs).toFixed(1),
-  relaxedBatchChain: { medianMs: +median(relaxedRuns.map((run) => run.ms)).toFixed(1), processes: 1,
+  cliChain: { medianMs: +cliMs.toFixed(1), ...cliStats, processes: cliRuns[0]?.processes ?? 0 },
+  batchChain: { medianMs: +batchMs.toFixed(1), ...batchStats, processes: 1, gitResolutions: batchResolutions },
+  localSpeedup: batchMs > 0 ? +(cliMs / batchMs).toFixed(1) : null,
+  relaxedBatchChain: { medianMs: +(relaxedStats.p50Ms ?? 0).toFixed(1), ...relaxedStats, processes: 1,
     ok: relaxedRuns.every((run) => run.status === 'PASS') },
   hostRoundTrips: { cli: cliRuns[0]?.processes ?? 0, batch: 1 },
   failures: cliRuns.flatMap((run) => run.failures ?? []).slice(0, 4),
