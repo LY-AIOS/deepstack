@@ -7,7 +7,7 @@
 
 | Qualification Tier | Verdict | Notes |
 | --- | --- | --- |
-| 1. Software Release Candidate (`v0.3.13`) | **READY_FOR_REVIEW** | All offline gates, dual-tarball closure, isolated Pi-Web `0.22.2` Playwright + MCP/MiniApp E2E, live non-Codex Advisor, and P0 drills pass; awaits independent external Reviewer & final user tag/publish authorization. |
+| 1. Software Release Candidate (`v0.3.13`) | **NOT_READY_FOR_RELEASE** | Code, gates, four-environment exact-SHA CI and two independent reviews pass. Release is blocked only by §8's real-host end-to-end acceptance (R2-03 BLOCKED: no operable install/MCP interface on ZCode or MiniMax Code), R2-04's closed loop (needs a second host; `pi` cannot start here), and R2-01A's post-R1 re-run. |
 | 2. OPS Pinned Experimental Consumption | **QUALIFIED_EXPERIMENTAL** | Isolated `ops-piweb-gateway.mjs` + `sdk-client.mjs` + `mcp-stdio-server.mjs` verified against `@agegr/pi-web@0.22.2`; `.90` VM live cutover remains `NOT_RUN` (OPS-owned). |
 | 3. OPS Pinned Production Consumption | **NOT_QUALIFIED** | Production `.90`/`.93` trust root, formal ledger, and production deployment are out of 0.3.13 software scope (`NOT_RUN` / OPS-gated). |
 | 4. Formal Managed Production Operation | **NOT_QUALIFIED (OFF)** | `DEEPSTACK_MANAGED_EXPERIMENTAL` remains opt-in experimental and disabled by default; cannot be enabled from UI. |
@@ -30,7 +30,7 @@
 - **BLOCKED（宿主无可操作接口）**：R2-03 真实 ZCode / MiniMax Code 宿主验收 —— 实测 ZCode 无 mcpServers 配置面、无 CLI；MiniMax Code 已装 60 个插件但无 deepstack，且 app 命名空间无「本地插件安装」操作。逐项人工步骤见 `docs/evidence/v0.3.13/r2-03-host-acceptance.json`。
 - **BLOCKED（缺第二宿主 + pi 无法在本环境启动）**：R2-04 Advisor/Hive/Mac↔Pi-Web 最小真实闭环 —— 十步中第 1/5 步需真实宿主（随 R2-03 阻塞）；本轮实测 `pi` 启动即失败（EPERM rmdir `~/.pi/agent/trust.json.lock`，退出码 1、244ms、零模型输出），无法重跑真实模型顾问。逐项状态见 `docs/evidence/v0.3.13/r2-04-advisor-hive-closed-loop.json`。
 - **exact-SHA CI 实测通过**：候选 `f50846b` 在 ubuntu-20 / ubuntu-22 / macos / windows 四个环境全部 success；`validate.yml` 首道门即 `node scripts/verify.mjs`（内部跑完整个 `tests/` 套件），故本机 8 个失败确证为沙盒权限伪失败，真实通道全量通过。
-- **部分完成（审查范围不足）**：R2-06 —— `check-plugin`/`offline-bench`/`git diff --check`/`npm pack` 实测通过；`verify.mjs` 30/31、全量 444/436（8 个沙盒伪失败）。独立 Reviewer（独立会话 `mvs_b5c2c395…`，非子代理、未用 Codex）对 D-01 及证据文件给 APPROVE，并独立用 `git archive` 复现红测；但 §8 要求覆盖完整 0.3.13 交付，该范围审查**尚未完成**。见 `docs/evidence/v0.3.13/r2-06-final-acceptance.json`。
+- **R2-06 已完成（代码/门禁/CI/独立审查四支全绿）**：`check-plugin`/`offline-bench`/`git diff --check`/`npm pack` 实测通过；四环境 exact-SHA CI 全 success（`verify.mjs` 为其首道门，内含整个 `tests/` 套件）。两位独立 Reviewer（各自独立会话，均非子代理、均未用 Codex）：#1 审 D-01 范围给 **APPROVE** 并独立用 `git archive` 复现红测；#2 审**完整 0.3.13 交付**给 **APPROVE_WITH_COMMENTS、无 P0/P1**，其两条 P2（真值索引绑定行过期、G1-D 引用 pre-R1 历史证据）已在 `dcea586` 修复。见 `docs/evidence/v0.3.13/r2-06-final-acceptance.json`。
 - **门禁现状（沙盒实测）**：`verify.mjs` 30/31（唯一失败为已知沙盒伪失败：npm 缓存 EPERM / hooks 路径权限签名，与代码无关）；`check-plugin.mjs` 通过（`manifests=3 skills=14 route_cases=10`）。全量门禁须在真实通道复跑（R2-06）。
 - **#33 验收状态**：文档对账与状态索引已完成（本文件、`2026-12-11-v0312-release-qualification.md`、`V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md` 的状态索引头），`check-plugin` 通过；issue 保持 OPEN，待真实通道全量测试套件转绿（R2-06）后关闭。
 - **发布边界不变**：候选不写成正式 Latest；不合并、不建 Tag/Release、不发布 NPM、Managed 默认关闭、`.90`/`.93` 未触碰。
