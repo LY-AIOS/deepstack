@@ -361,8 +361,9 @@ test('P1-08 the workbench never shows stale or unbound review/CI evidence as cur
     assert.equal(snap.ciStatus, 'PASS', 'external CI evidence keeps its recorded status');
     assert.ok(snap.recovery.problemCodes.includes('ci-evidence-unbound'), 'unbound CI evidence must be flagged, not trusted');
 
-    // Evidence bound to the current task stays visible.
-    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({ taskId: 'task-cur', status: 'PASS' }), 'utf8');
+    // Evidence bound to the current task stays visible. R2-01C: a displayable review record
+    // must carry the R2-01B gateway contract fields (current attempt + pinned candidate tree).
+    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({ taskId: 'task-cur', attempt: 1, status: 'PASS', candidateTree: 'e'.repeat(40) }), 'utf8');
     const snap2 = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: repo, deepstackRoot: null });
     assert.equal(snap2.reviewStatus, 'PASS');
     assert.equal(snap2.reviewEvidenceBinding, 'bound');

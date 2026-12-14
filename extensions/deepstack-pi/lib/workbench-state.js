@@ -130,6 +130,10 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   let bridgeRequests = [];
   let reviewEvidence = null;
   let ciEvidence = null;
+  // R2-01C §2C: session-binding state of the displayed task.
+  let boundTaskId = null;
+  let bridgeTaskEnvelopeMissing = false;
+  let sessionTaskUnbound = false;
 
   if (dsDir) {
     const envelopesDir = path.join(dsDir, 'envelopes');
@@ -169,8 +173,23 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
       }
     }
     envCandidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
-    if (envCandidates.length > 0) {
-      const top = envCandidates[0];
+    // R2-01C §2C: the current task is the one the real bridge session is bound to.
+    // Taking the newest-modified envelope lets an unrelated task impersonate the live
+    // session; the session taskId is the only honest anchor. When the session's task has
+    // no envelope here, show no envelope for it instead of silently showing another one.
+    boundTaskId = typeof bridgeSession?.taskId === 'string' && bridgeSession.taskId.trim()
+      ? bridgeSession.taskId.trim()
+      : null;
+    let selected = null;
+    if (boundTaskId) {
+      selected = envCandidates.find((candidate) => candidate.taskId === boundTaskId) || null;
+      if (!selected) bridgeTaskEnvelopeMissing = true;
+    } else {
+      selected = envCandidates[0] || null;
+      if (selected) sessionTaskUnbound = true;
+    }
+    if (selected) {
+      const top = selected;
       const parsed = await readJsonOrNullAsync(top.taskJsonPath);
       const evEntries = await listDirSafeAsync(path.join(top.taskDir, 'events'));
       let maxAttempt = 1;
@@ -202,6 +221,9 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   // shown on screen; stale or unbound evidence must not be displayed as the verdict (R1 §6 P1-08).
   const currentTaskId = latestEnvelope?.taskId || bridgeSession?.taskId || null;
   const currentCandidate = latestEnvelope?.candidateHead || null;
+  const currentAttempt = latestEnvelope
+    ? (Number.isInteger(latestEnvelope.attempt) ? latestEnvelope.attempt : null)
+    : (Number.isInteger(bridgeSession?.attempt) ? bridgeSession.attempt : null);
   function evidenceBinding(evidence, kind) {
     if (!evidence) return 'absent';
     const hasTaskField = evidence.taskId !== undefined;
@@ -211,11 +233,24 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     if (hasTaskField && currentTaskId && evidence.taskId !== currentTaskId) return 'stale-task';
     if (hasCandidateField && currentCandidate && candidate !== currentCandidate) return 'stale-candidate';
     if ((hasTaskField && !currentTaskId) || (hasCandidateField && !currentCandidate)) return 'unverified';
+    // CI evidence is bound at the sha level of its external contract (scripts/ci-evidence.mjs):
+    // the recorded status stays visible and unbound evidence keeps its flag (R1 P1-08).
+    // Review evidence must satisfy the full R2-01B gateway contract to display as the current
+    // verdict: a pinned candidate, the current attempt and the candidate tree. Identity stays
+    // caller-declared and is never upgraded to a formal review here.
+    if (kind !== 'review') return 'bound';
+    if (currentCandidate && !hasCandidateField) return 'unverified-candidate';
+    if (currentAttempt !== null) {
+      if (evidence.attempt === undefined) return 'unverified-attempt';
+      if (evidence.attempt !== currentAttempt) return 'stale-attempt';
+    }
+    const tree = typeof evidence.candidateTree === 'string' ? evidence.candidateTree : '';
+    if (!/^[0-9a-f]{40}$/.test(tree)) return 'unverified-tree';
     return 'bound';
   }
   const reviewBinding = evidenceBinding(reviewEvidence, 'review');
   const ciBinding = evidenceBinding(ciEvidence, 'ci');
-  const reviewStale = reviewBinding === 'stale-task' || reviewBinding === 'stale-candidate' || reviewBinding === 'unbound';
+  const reviewStale = reviewBinding !== 'bound' && reviewBinding !== 'absent';
   const ciStale = ciBinding === 'stale-task' || ciBinding === 'stale-candidate';
   const effectiveReviewStatus = reviewEvidence ? (reviewStale ? 'UNKNOWN' : (reviewEvidence.status || null)) : null;
   if (latestEnvelope) latestEnvelope.reviewStatus = effectiveReviewStatus;
@@ -231,7 +266,12 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
 
   const problemCodes = [];
   const next = [];
+  if (bridgeTaskEnvelopeMissing) problemCodes.push('bridge-task-envelope-missing');
+  else if (sessionTaskUnbound) problemCodes.push('task-selection-not-session-bound');
   if (reviewStale) problemCodes.push(`review-evidence-${reviewBinding}`);
+  if (reviewBinding === 'bound' && reviewEvidence?.identityTrust === 'caller-declared') {
+    problemCodes.push('review-identity-caller-declared');
+  }
   if (ciBinding === 'unbound-external') problemCodes.push('ci-evidence-unbound');
   else if (ciStale) problemCodes.push(`ci-evidence-${ciBinding}`);
   let stateReadable = Boolean(repoRoot && !guardConfig?.configError && gitStatus !== 'UNKNOWN');
@@ -287,6 +327,8 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     reviewStatus: effectiveReviewStatus || 'UNKNOWN',
     reviewEvidenceBinding: reviewBinding,
     ciEvidenceBinding: ciBinding,
+    reviewIdentityTrust: reviewEvidence?.identityTrust || null,
+    taskSessionBound: Boolean(latestEnvelope && boundTaskId && latestEnvelope.taskId === boundTaskId),
     hostEvidenceStatus,
     parallelAdmission,
     recovery: {
