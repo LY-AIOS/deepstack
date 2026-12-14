@@ -705,9 +705,21 @@ export function createOpsPiWebGateway({
       if (reviewerSessionId === taskRec.sessionId || client.clientId === taskRec.workerClientId) {
         return { status: 403, body: { ok: false, reason: 'self-review-forbidden' } };
       }
+      // R2-01B: the reviewed candidate identity must be declared explicitly and bound to the
+      // real repository state. There is NO fallback to the current HEAD for a missing candidate.
+      const candidateSha = typeof req.candidateSha === 'string' ? req.candidateSha.trim() : '';
+      if (!candidateSha) {
+        return { status: 400, body: { ok: false, reason: 'missing-candidate-sha' } };
+      }
       const head = spawnGit(['rev-parse', 'HEAD'], { cwd: resolvedRepo }).stdout?.trim();
-      if (req.candidateSha && head && req.candidateSha !== head) {
+      if (head && candidateSha !== head) {
         return { status: 409, body: { ok: false, reason: 'candidate-sha-mismatch' } };
+      }
+      // Bind the review to the candidate's tree as well: a commit id alone does not pin content.
+      const treeRes = spawnGit(['rev-parse', candidateSha + '^{tree}'], { cwd: resolvedRepo });
+      const candidateTree = treeRes.stdout?.trim() || '';
+      if (treeRes.status !== 0 || !/^[0-9a-f]{40}$/.test(candidateTree)) {
+        return { status: 409, body: { ok: false, reason: 'invalid-candidate-sha' } };
       }
       const reviewTarget = path.join(dsDir || path.join(resolvedRepo, '.git', 'deepstack'), 'review-evidence.json');
       const reviewObj = {
@@ -717,11 +729,20 @@ export function createOpsPiWebGateway({
         reviewerClientId: client.clientId,
         reviewerHostId: client.hostId,
         reviewerSessionId,
-        candidateSha: req.candidateSha || head || null,
+        candidateSha,
+        candidateTree,
         status: verdict,
         adjudication: verdict === 'PASS' ? 'no-blockers' : 'rework-required',
-        independence: 'verified-separate-session',
+        // R2-01B: reuse the Task Envelope independence vocabulary. The gateway checks that the
+        // reviewer session/client differ from the executor's, but the session ids themselves are
+        // caller-declared: there is no host attestation channel, so this is never an upgraded
+        // trust label (same contract as the envelope review view).
+        independence: 'separate-session',
+        identityTrust: 'caller-declared',
+        identityNote: 'reviewer session ids are supplied by the caller; the gateway cannot attest that the reviewer session is truly independent of the executor session',
         evidenceRefs,
+        evidenceRefsTrust: 'caller-declared-strings',
+        evidenceRefsNote: 'evidence refs are caller-declared strings; a consumer must resolve existence and outcome before treating them as acceptance evidence',
         summary: typeof req.summary === 'string' && req.summary.trim()
           ? req.summary.trim().slice(0, 2000)
           : null,

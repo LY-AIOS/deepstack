@@ -271,6 +271,7 @@ test('MiniMax Code 3.1.26 MiniApp start(context) lifecycle, staging, and MCP std
       clientId: 'reviewer-1',
       grantId: 'grant-r1',
     });
+    const drillHead = spawnGit(['rev-parse', 'HEAD'], { cwd: repo, env: cleanGitEnv() }).stdout.trim();
     const revOk = await mcpRev({
       jsonrpc: '2.0',
       id: 4,
@@ -281,6 +282,7 @@ test('MiniMax Code 3.1.26 MiniApp start(context) lifecycle, staging, and MCP std
           requestId: 'req-rev-1',
           taskId: 'task-m1',
           attempt: 1,
+          candidateSha: drillHead,
           reviewStatus: 'PASS',
           reviewEvidence: { reviewerSessionId: 'reviewer-sess-1', evidenceRefs: ['node --test tests/v0313-joint-bridge-and-drills.test.mjs'] },
         },
@@ -289,7 +291,17 @@ test('MiniMax Code 3.1.26 MiniApp start(context) lifecycle, staging, and MCP std
     const revBody = JSON.parse(revOk.result.content[0].text);
     assert.equal(revBody.ok, true, JSON.stringify(revBody));
     assert.equal(revBody.formalAcceptanceGranted, false);
-    assert.equal(revBody.review.independence, 'verified-separate-session');
+    // R2-01B: envelope vocabulary + caller-declared trust labels; missing candidate must 400.
+    assert.equal(revBody.review.independence, 'separate-session');
+    assert.equal(revBody.review.identityTrust, 'caller-declared');
+    assert.match(revBody.review.candidateTree, /^[0-9a-f]{40}$/);
+    const revNoCandidate = await mcpRev({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'review_submit', arguments: { requestId: 'req-rev-3', taskId: 'task-m1', attempt: 1, reviewStatus: 'PASS', reviewEvidence: { reviewerSessionId: 'reviewer-sess-2', evidenceRefs: ['x'] } } },
+    });
+    assert.equal(JSON.parse(revNoCandidate.result.content[0].text).ok, false, 'R2-01B: missing candidate identity must be rejected');
 
     // A verdict without evidence is not a review, and must never be recorded as PASS.
     const revNoEvidence = await mcpRev({

@@ -288,6 +288,12 @@ test('P0-04 review_submit fails closed without verdict, evidence and a real sepa
     );
     assert.equal(noEvidence.status, 400, 'PASS without evidence must be rejected');
 
+    const noCandidate = await h.gateway.handleToolCall(
+      { tool: 'review_submit', requestId: 'rv-2b', taskId: 'task-r1', attempt: 1, authorization: { grantId: 'gReviewer' }, reviewStatus: 'PASS', reviewEvidence: { reviewerSessionId: 'sess-peer', evidenceRefs: ['x'] } },
+      reviewer,
+    );
+    assert.equal(noCandidate.status, 400, 'R2-01B: a missing candidate identity must be rejected, never defaulted to HEAD');
+
     const staleAttempt = await h.gateway.handleToolCall(
       { tool: 'review_submit', requestId: 'rv-3', ...base, attempt: 9, reviewStatus: 'PASS', reviewEvidence: { reviewerSessionId: 'sess-peer', evidenceRefs: ['x'] } },
       reviewer,
@@ -317,7 +323,11 @@ test('P0-04 review_submit fails closed without verdict, evidence and a real sepa
       reviewer,
     );
     assert.equal(good.status, 200, JSON.stringify(good.body));
-    assert.equal(good.body.review.independence, 'verified-separate-session');
+    // R2-01B: envelope vocabulary + caller-declared trust labels, candidate tree bound.
+    assert.equal(good.body.review.independence, 'separate-session');
+    assert.equal(good.body.review.identityTrust, 'caller-declared', 'identity stays caller-declared, never an upgraded trust label');
+    assert.match(good.body.review.candidateTree, /^[0-9a-f]{40}$/, 'the review record binds the candidate tree');
+    assert.equal(good.body.review.candidateSha, head);
     assert.equal(good.body.formalAcceptanceGranted, false);
   } finally {
     await h.teardown();
