@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "task": "R2-01A — post-R1 real prompt dispatch verification",
+  "date": "2026-12-15",
+  "why": "Reviewer #2 flagged that G1-D still rested on the 04:55Z joint evidence, which predates bf984f0's real prompt-dispatch fix. The original run-joint-e2e.mjs cannot be re-run here because Playwright cannot start in this sandbox (mach port EPERM), so the dispatch path was exercised through an equivalent real channel instead.",
+  "method": {
+    "host": "real @agegr/pi-web 0.22.2 (node_modules/.bin/pi-web), PI_WEB_ALLOW_NO_AUTH=1, isolated agent dir",
+    "model": "lab mock provider at 127.0.0.1:39507 (openai-completions, streaming, 10 words x 300 ms)",
+    "extension": "deepstack dev-link loader stub pointing at the repository working tree",
+    "transport": "POST /api/agent/dispatch {type:'prompt', message:'Reply with the single word: DISPATCHED'} + SSE /api/agent/dispatch/events",
+    "browser": "real Chromium via chrome-devtools MCP at http://127.0.0.1:39047/?session=dispatch"
+  },
+  "observed": {
+    "promptDispatchedToModel": true,
+    "modelRequest": {
+      "method": "POST",
+      "url": "/v1/chat/completions",
+      "bodyBytes": 6136,
+      "stream": true,
+      "words": 10,
+      "delayMs": 300
+    },
+    "eventOrder": [
+      "connected",
+      "agent_start",
+      "message_start",
+      "message_update x12",
+      "text_start",
+      "text_delta x10",
+      "text_end",
+      "message_end",
+      "agent_end",
+      "agent_settled",
+      "prompt_done"
+    ],
+    "assistantTextRendered": "DISPATCHED",
+    "governanceResponsiveDuringRun": "POST /api/agent/dispatch {type:'get_commands'} answered with the four extension commands while the session existed",
+    "extensionWidgetInBrowser": "DeepStack observe (Managed:NO | trust=caller-declared) | git:target-repo | risk=L0 | lease=UNLOCKED | phase=settled",
+    "screenshot": "docs/evidence/v0.3.13/screenshots/r2-01a-real-dispatch.r2.png"
+  },
+  "verdict": "PASS (scoped)",
+  "scopedTo": "The real prompt dispatch path through real pi-web to a real model endpoint, post-bf984f0, with the extension loaded and governance responsive.",
+  "notCovered": [
+    "The full 10-tool joint closed loop (Mac zcode / minimax-code / reviewer MCP stdio clients, requestId dedup, SSE cursor continuity, kill/reconnect, stale-attempt 409) — that script still needs Playwright and was not re-run.",
+    "Real ZCode and MiniMax Code hosts — see r2-03-host-acceptance.json (BLOCKED).",
+    "A real (non-mock) model provider for this specific path."
+  ],
+  "effectOnG1D": "G1-D's evidence is no longer limited to the pre-bf984f0 run: the post-fix real dispatch is now proven on the real host transport. The 10-tool joint loop remains on the older evidence and stays marked as isolated-lab.",
+  "honestyNotes": [
+    "Every figure above came from the captured SSE stream, the mock provider log, and the live DOM of this lab in this session.",
+    "The mock provider is a stand-in for the model, not for the transport: the request that reached it carried the real prompt (6136 bytes) and streamed back."
+  ]
+}
