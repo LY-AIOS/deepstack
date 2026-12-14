@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "task": "R2-04 — Advisor / Hive / Mac ↔ Pi-Web minimal real closed loop",
+  "date": "2026-12-15",
+  "verdict": "BLOCKED",
+  "loopSteps": {
+    "1_mac_host_submits_task": "BLOCKED — needs a real ZCode or MiniMax Code host; both are blocked in R2-03 (no operable install/MCP interface).",
+    "2_piweb_binds_real_session": "NOT_RUN — depends on step 1",
+    "3_model_completes_small_task": "NOT_RUN — depends on step 2",
+    "4_mac_queries_same_task_session": "NOT_RUN — depends on step 1",
+    "5_second_host_sends_followup": "NOT_RUN — depends on step 1",
+    "6_piweb_readonly_advisor_request": "PARTIAL — request construction and queueing are covered by earlier evidence; no run in this session because pi cannot start in this environment (see blocker).",
+    "7_independent_model_returns_advice": "PASS (2026-12-14) — live run via runner=pi, provider=magpie, model=minimax-code/MiniMax-M3.1-Flash, 27238 ms, 200 bounded bytes, authority boundary all false; recorded in docs/evidence/v0.3.13/advisor-hive-verification.json. Not re-run today.",
+    "8_worker_completes_candidate": "NOT_RUN — depends on step 1",
+    "9_independent_reviewer_reviews": "NOT_RUN — depends on step 8",
+    "10_both_workbenches_show_same_state": "NOT_RUN — depends on step 1"
+  },
+  "blocker": {
+    "summary": "Two independent blockers. (a) The loop's first and fifth steps need a real second host, which R2-03 records as blocked. (b) A fresh live Advisor run is not possible in this environment: pi aborts before the model call.",
+    "piFailure": {
+      "command": "pi --version && pi -p \"say ok\" --no-session (cwd=/Users/pwl/code/deepstack)",
+      "version": "1.9.1",
+      "error": "EPERM: operation not permitted, rmdir '/Users/pwl/.pi/agent/trust.json.lock'",
+      "stack": "acquireLock -> removeLock in @earendil-works/pi-coding-agent dist/bundle/chunks/chunk-5I3ZKBC3.js",
+      "interpretation": "pi removes a stale agent lock on startup; the sandbox refuses rmdir outside its own tmpdir, so the advisor runner's child process exits 1 after ~244 ms with zero model output.",
+      "advisorAttempt": {
+        "invoked": "runLiveAdvisorConsult({taskId:'R2-04-advisor-proof', question:'...', trigger:'manual', callsUsed:0, depth:0})",
+        "result": {
+          "ok": false,
+          "executionKind": "live-independent-model",
+          "durationMs": 244,
+          "reason": "advisor-exec-failed:1"
+        },
+        "repoUnchanged": true,
+        "watchedFiles": 4
+      }
+    }
+  },
+  "advisorItems": {
+    "readOnlyConstraint": "PASS — runner spawns pi/claude with shell:false, --no-session, --no-skills and refuses any codex provider/model; authorityBoundary in the 12-14 live run is canWriteProductCode/canAcquireWriterLease/canRecordFormalReview/canAuthorizeIntegration = false.",
+    "beforeAfterReconciliation": "PASS (this session, structural) — four watched files hashed before and after the attempt: unchanged. The run failed before any model output, so this proves the watch does not drift, not that a completed consult is read-only.",
+    "freeTextSensitiveData": "PASS — covered by the earlier run (secretsRedacted true) and lib/advisor-contract.mjs redaction.",
+    "utf8ByteLimit": "PASS — buildBoundedAdvisorInput bounds the payload (200 bytes in the 12-14 run, 153 in the UI-queued case).",
+    "strictSchema": "PASS — validateAdvisorResponse rejects non-conforming output; stdout is parsed as JSON, never accepted as free text.",
+    "budgetTimeoutProcessStop": "PARTIAL — the runner implements a bounded timeout with SIGKILL and marks advisor-timeout, but no live proof was produced in this session because the child dies before the model call.",
+    "requestBinding": "PARTIAL — the extension queues requests with sessionId/taskId and the runner accepts taskId; the bindings were not re-verified against a live run today."
+  },
+  "hive": {
+    "status": "PASS (unchanged)",
+    "note": "Sequential collaboration and role permissions already verified; no automatic Hive scheduler added; unverified parallelism still degrades to sequential."
+  },
+  "honestyNotes": [
+    "No PASS text was fabricated: every line above either points at an existing recorded run or states NOT_RUN/PARTIAL with the reason.",
+    "Production .90 was not touched; no claim about production deployment is made."
+  ]
+}
