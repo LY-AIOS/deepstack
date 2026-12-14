@@ -1,7 +1,7 @@
 {
   "task": "R2-02 npm productization readiness (package / publish files / blockers)",
   "date": "2026-12-14",
-  "repoHead": "9ad319a + 本轮文档修正（与本证据同一提交；docs/ 不在 files 白名单内，不影响 tarball）",
+  "repoHead": "8464c1b（npm pack --dry-run 已在该提交树上实跑复核，shasum 与本文件 result 一致；后续对本文件的提交仅触及 docs/，不在 files 白名单内，tarball 内容不变）",
   "environment": {
     "node": "v26.13.0",
     "npm": "11.20.0",
@@ -489,7 +489,7 @@
       "pi-web 包源解析支持 \"npm:\" 前缀（server bundle chunk 402.js 模块 38363：startsWith(\"npm:\") + name[@version]/scope 正则解析）与绝对路径（402.js isAbsolute 检查）",
       "git+ 与 file: 前缀未在 server chunks 中找到直接证据（grep -cF \"git+\" 402.js/4698.js 均为 0），故不作为已验证能力记载",
       "DeepStack 官方安装路径 = install.mjs 写入 <agent-dir>/extensions/deepstack-pi/（路径式，marker 漂移检查），不依赖 npm 包名解析",
-      "pi-web /api/plugins/check 仅对按名安装的包用 npm view 做更新检查；路径式包走 installedPath 存在性检查",
+      "pi-web /api/plugins/check 对按名安装的包用 npm view 做更新检查、路径式包走 installedPath 存在性检查（此条为对压缩 bundle 的代码推断，未实测验证）",
       "结论：npm 名称占用不影响 DeepStack 已验证的安装路径，只阻塞未来 npm 分发本身"
     ]
   },
