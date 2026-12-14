@@ -2,12 +2,23 @@
 /**
  * Live Joint Closed-Loop E2E Runner (Pi-Web 0.22.2 + Playwright Chromium + MCP Stdio + MiniMax MiniApp).
  * Runs strictly in isolated `/tmp/ds-v0313-phase2-lab`, never mutates `~/.pi`, `~/.minimax`, or `~/.claude`.
+ *
+ * R2 re-run (2026-12-14): updated to the current post-R1 bridge contract — the minimax grant
+ * carries advisor_consult answer authorization, review_submit carries attempt + bound
+ * reviewEvidence + the real candidateSha, and a same-requestId replay keeps identical content
+ * (a differing-content replay must conflict). The pre-R1 historical evidence JSONs stay
+ * untouched and are NOT relabeled as current passes; this run writes `*.r2.json` files.
+ * McpStdioClient here is a transport integration, not real-host validation (R2-03 scope).
+ * The lab runs a local mock OpenAI-compatible provider so real prompt dispatch is verified
+ * end-to-end at the model layer without external API keys or quota (R2-01A): the historical
+ * 04:55Z evidence predates bf984f0's real prompt dispatch and never proved this.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
+import http from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -91,6 +102,8 @@ class McpStdioClient {
 
 const lab = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-v0313-phase2-lab-'));
 let piWebProc = null;
+let mockProviderServer = null;
+let mockChatCompletionsHits = 0;
 let gateway = null;
 let miniApp = null;
 let zcodeMcp = null;
@@ -130,12 +143,62 @@ try {
     shell: false,
   });
   assert.equal(npmInst.status, 0, npmInst.stderr);
+  const installedPiWebVersion = JSON.parse(
+    fs.readFileSync(path.join(installDir, 'node_modules/@agegr/pi-web/package.json'), 'utf8'),
+  ).version;
 
-  // Register deepstack package in isolated agent settings.json
+  // Register deepstack package in isolated agent settings.json; defaultModel points at the
+  // lab-local mock provider below so real prompt dispatch needs no external API key or quota.
   const pkgInstalledPath = path.join(installDir, 'node_modules/deepstack');
+  const mockPort = await getFreePort();
   fs.writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({
     packages: [pkgInstalledPath],
+    defaultModel: 'lab-mock/lab-mock-chat',
   }, null, 2), 'utf8');
+  fs.writeFileSync(path.join(agentDir, 'models.json'), JSON.stringify({
+    providers: {
+      'lab-mock': {
+        name: 'Lab Mock',
+        baseUrl: 'http://127.0.0.1:' + mockPort + '/v1',
+        api: 'openai-completions',
+        apiKey: 'lab-dummy-key',
+        models: [{
+          type: 'chat', id: 'lab-mock-chat', name: 'Lab Mock Chat',
+          reasoning: false, input: ['text'],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 32000, maxTokens: 1024,
+        }],
+      },
+    },
+  }, null, 2), 'utf8');
+
+  // Lab-local mock OpenAI-compatible provider (R2-01A): every chat/completions call is a
+  // physical receipt that a dispatched prompt reached the model layer. No external keys,
+  // no quota, deterministic. The pre-R1 historical run never dispatched for real.
+  mockProviderServer = http.createServer((req, res) => {
+    req.resume();
+    if (req.url.includes('/chat/completions')) {
+      mockChatCompletionsHits += 1;
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const mk = (delta, finish) => JSON.stringify({
+        id: 'chatcmpl-lab-mock', object: 'chat.completion.chunk',
+        created: Math.floor(Date.now() / 1000), model: 'lab-mock-chat',
+        choices: [{ index: 0, delta, finish_reason: finish }],
+      });
+      res.write('data: ' + mk({ role: 'assistant' }, null) + '\n\n');
+      res.write('data: ' + mk({ content: 'OK' }, null) + '\n\n');
+      res.write('data: ' + mk({}, 'stop') + '\n\n');
+      res.write('data: [DONE]\n\n');
+      res.end();
+    } else {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end('{}');
+    }
+  });
+  await new Promise((resolve, reject) => {
+    mockProviderServer.once('error', reject);
+    mockProviderServer.listen(mockPort, '127.0.0.1', resolve);
+  });
 
   // Seed a secondary session for 2-session isolation test
   fs.writeFileSync(path.join(agentDir, 'sessions', 'lab', '2026-12-14T00-00-00Z_session-B.jsonl'), [
@@ -177,7 +240,7 @@ try {
   gateway = createOpsPiWebGateway({
     repoRoot: workRepo,
     piWebBaseUrl,
-    environment: 'isolated-piweb-0.22.2-lab',
+    environment: 'isolated-piweb-' + installedPiWebVersion + '-lab',
     clients: {
       'tok-zcode': { hostId: 'zcode-mac', clientId: 'zcode-worker-1', role: 'Worker' },
       'tok-minimax': { hostId: 'minimax-code-mac', clientId: 'minimax-observer-1', role: 'Coordinator' },
@@ -185,7 +248,7 @@ try {
     },
     grants: {
       'grant-zcode': { repo: workRepo, clientId: 'zcode-worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
-      'grant-minimax': { repo: workRepo, clientId: 'minimax-observer-1', allowedTools: ['task_message'] },
+      'grant-minimax': { repo: workRepo, clientId: 'minimax-observer-1', allowedTools: ['task_message', 'advisor_consult'] },
       'grant-reviewer': { repo: workRepo, clientId: 'reviewer-indep-1', allowedTools: ['review_submit'] },
     },
   });
@@ -244,6 +307,12 @@ try {
   });
   assert.equal(sub.ok, true, JSON.stringify(sub));
   const boundSessionId = sub.sessionId;
+
+  // Real-dispatch receipt: the prompt physically reached the model layer (mock provider hit).
+  for (let i = 0; i < 20 && mockChatCompletionsHits === 0; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.ok(mockChatCompletionsHits >= 1, 'prompt never reached the model layer (mock hits=' + mockChatCompletionsHits + ')');
 
   // MiniMax Code MCP & MiniApp query the SAME taskId & sessionId
   const mmStatus = await minimaxMcp.callTool('task_status', { taskId: 'task-joint-0313' });
@@ -307,7 +376,13 @@ try {
   await frameLoc.locator('#ds-adv-send').click();
   await page.waitForTimeout(400);
 
-  const polled1 = await minimaxMcp.callTool('events_poll', { taskId: 'task-joint-0313', cursor: 0 });
+  // The extension queues the pending request asynchronously; poll until it lands.
+  let polled1 = null;
+  for (let i = 0; i < 20; i += 1) {
+    polled1 = await minimaxMcp.callTool('events_poll', { taskId: 'task-joint-0313', cursor: 0 });
+    if (polled1.ok && polled1.pendingRequests.length >= 1) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
   assert.equal(polled1.ok, true);
   assert.ok(polled1.pendingRequests.length >= 1, 'expected pending advisor request from Pi-Web UI');
   const savedCursor = polled1.nextCursor;
@@ -324,15 +399,39 @@ try {
   });
   assert.equal(advAns.ok, true);
 
-  // Independent Reviewer submits review_submit -> Workbench Verification tab reflects PASS
+  // Independent Reviewer submits review_submit under the current contract: attempt, bound
+  // review evidence, and the real candidate SHA -> Workbench Verification tab reflects PASS.
+  const labHead = spawnGit(['rev-parse', 'HEAD'], { cwd: workRepo }).stdout.trim();
   const revSub = await reviewerMcp.callTool('review_submit', {
     requestId: 'joint-rev-1',
     taskId: 'task-joint-0313',
+    attempt: 1,
     reviewStatus: 'PASS',
-    summary: 'Independent joint E2E review PASS',
+    candidateSha: labHead,
+    reviewEvidence: {
+      reviewerSessionId: 'reviewer-indep-session-1',
+      evidenceRefs: ['git-head:' + labHead, 'transport:mcp-stdio:reviewer-indep-1'],
+    },
+    summary: 'Independent joint E2E review PASS (transport-level reviewer client)',
   });
-  assert.equal(revSub.ok, true);
+  assert.equal(revSub.ok, true, JSON.stringify(revSub));
   assert.equal(revSub.formalAcceptanceGranted, false);
+  assert.equal(revSub.review.candidateSha, labHead);
+
+  // Wrong-candidate contrast: a review bound to a different SHA must be rejected (409).
+  const wrongCand = await reviewerMcp.callTool('review_submit', {
+    requestId: 'joint-rev-wrongcand',
+    taskId: 'task-joint-0313',
+    attempt: 1,
+    reviewStatus: 'PASS',
+    candidateSha: 'f'.repeat(40),
+    reviewEvidence: {
+      reviewerSessionId: 'reviewer-indep-session-1',
+      evidenceRefs: ['git-head:' + 'f'.repeat(40)],
+    },
+    summary: 'Wrong-candidate rejection contrast',
+  });
+  assert.equal(wrongCand.ok, false);
 
   await frameLoc.locator('#ds-refresh').click();
   await page.waitForTimeout(400);
@@ -343,7 +442,7 @@ try {
 
   await frameLoc.locator('[data-tab="remote"]').click();
   await page.waitForTimeout(200);
-  await page.screenshot({ path: path.join(shotsDir, 'piweb-workbench-tasks-remote.png'), fullPage: false });
+  await page.screenshot({ path: path.join(shotsDir, 'piweb-workbench-tasks-remote.r2.png'), fullPage: false });
 
   // Open MiniMax Code MiniApp UI in second Playwright tab & capture screenshot
   const mPage = await browser.newPage({ viewport: { width: 1100, height: 750 } });
@@ -351,7 +450,7 @@ try {
   await mPage.waitForTimeout(600);
   const mText = await mPage.locator('#output').innerText();
   assert.match(mText, /task-joint-0313/);
-  await mPage.screenshot({ path: path.join(shotsDir, 'minimax-miniapp-console.png'), fullPage: false });
+  await mPage.screenshot({ path: path.join(shotsDir, 'minimax-miniapp-console.r2.png'), fullPage: false });
 
   // Step 7: Kill Mac MCP client -> Pi-Web session stays alive -> Reconnect fresh MCP client at savedCursor & test negative guards
   minimaxMcp.kill();
@@ -370,73 +469,107 @@ try {
   assert.equal(polled2.ok, true);
   assert.ok(polled2.nextCursor >= savedCursor);
 
-  // Duplicate requestId must deduplicate cleanly
-  const dupSub = await zcodeMcp.callTool('task_submit', { requestId: 'joint-req-1', taskId: 'task-joint-0313' });
+  // A same-requestId replay with identical content deduplicates onto the original receipt.
+  const dupSub = await zcodeMcp.callTool('task_submit', {
+    requestId: 'joint-req-1',
+    taskId: 'task-joint-0313',
+    prompt: 'Verify DeepStack v0.3.13 workbench & bridge closed loop',
+  });
   assert.equal(dupSub.deduplicated, true);
   assert.equal(dupSub.sessionId, boundSessionId);
 
-  // Stale attempt, forbidden capability, and missing grant must reject fail-closed
+  // The same requestId with different content must conflict instead of replaying (409).
+  const idemConflict = await zcodeMcp.callTool('task_submit', {
+    requestId: 'joint-req-1',
+    taskId: 'task-joint-0313',
+    prompt: 'different content under the same requestId must conflict',
+  });
+  assert.equal(idemConflict.ok, false);
+
+  // Stale attempt, forbidden capability, and grant overreach must reject fail-closed.
   const staleMsg = await zcodeMcp.callTool('task_message', { requestId: 'req-stale', taskId: 'task-joint-0313', attempt: 0, message: 'stale' });
   assert.equal(staleMsg.ok, false);
   const badCap = await zcodeMcp.callTool('arbitrary_shell', { requestId: 'req-shell' });
   assert.equal(badCap.ok, false);
+  // Overreach: the minimax grant covers task_message + advisor_consult only; task_control is denied.
+  const overreach = await reconnectedMcp.callTool('task_control', { requestId: 'req-overreach', taskId: 'task-joint-0313', attempt: 1, action: 'stop' });
+  assert.equal(overreach.ok, false);
 
   reconnectedMcp.kill();
 
-  // Save evidence JSONs
-  fs.writeFileSync(path.join(here, 'mcp-joint-closed-loop.json'), `${JSON.stringify({
+  // Save R2 evidence as new files: the pre-R1 historical JSONs stay untouched and are not
+  // relabeled as current passes (R2 §2A). The pi-web version is read from the actual lab install.
+  fs.writeFileSync(path.join(here, 'mcp-joint-closed-loop.r2.json'), `${JSON.stringify({
     schema: 1,
     collectedAt: new Date().toISOString(),
-    environment: 'isolated-piweb-0.22.2-lab',
-    note: 'Isolated local Mac lab against real @agegr/pi-web@0.22.2 + real MCP stdio subprocesses; NOT .90 production VM.',
+    environment: 'isolated-piweb-' + installedPiWebVersion + '-lab',
+    piWebVersion: installedPiWebVersion,
+    contract: 'post-R1: attempt-bound review_submit, content-fingerprinted idempotency, grant-bound advisor answers',
+    note: 'Isolated local Mac lab against real @agegr/pi-web + real MCP stdio subprocesses; NOT .90 production VM. McpStdioClient is a transport integration, not real-host validation (R2-03). Prompt dispatch runs against a lab-local mock OpenAI-compatible provider (zero external keys, zero quota); this is the first run where the prompt physically reached the model layer - the historical 04:55Z evidence predates bf984f0 real prompt dispatch.',
+    promptDispatchReachedModelLayer: mockChatCompletionsHits >= 1,
+    mockChatCompletionsRequests: mockChatCompletionsHits,
+    modelProvider: 'lab-local mock OpenAI-compatible provider (zero external keys, zero quota)',
+    candidateSha: labHead,
     taskId: 'task-joint-0313',
     sessionId: boundSessionId,
-    zcodeSubmitDeduplicatedReplay: dupSub.deduplicated,
+    zcodeSubmitReplayDeduplicated: dupSub.deduplicated,
+    zcodeSubmitContentConflictRejected: idemConflict.ok === false,
     minimaxQuerySessionMatch: mmStatus.sessionId === boundSessionId,
     uiAdvisorQueuedAndAnswered: advAns.ok,
     independentReviewRecorded: revSub.ok,
+    reviewReviewerTransport: 'mcp-stdio caller-declared reviewerSessionId (experimental-isolated-lab)',
+    reviewReviewerTransportNote: 'caller-declared identity is experimental, not a formal independent-review authority',
     sessionAliveAfterClientKill: aliveCheck.success,
     reconnectedCursorResume: polled2.nextCursor >= savedCursor,
-    negativeGuards: { staleAttemptBlocked: !staleMsg.ok, arbitraryShellBlocked: !badCap.ok },
+    stagedMiniAppSkillsCount: stagedMcode.skillsCount,
+    miniAppProjectedTask: /task-joint-0313/.test(mText),
+    piWebRoundtripMs: pwLatency,
+    negativeGuards: {
+      staleAttemptBlocked: !staleMsg.ok,
+      arbitraryShellBlocked: !badCap.ok,
+      grantOverreachBlocked: !overreach.ok,
+      wrongCandidateBlocked: !wrongCand.ok,
+      idempotencyConflictBlocked: !idemConflict.ok,
+    },
+    historicalEvidencePreserved: [
+      'mcp-joint-closed-loop.json',
+      'piweb-workbench-audit.json',
+      'minimax-code-verification.json',
+      'g3-performance-baseline.json',
+    ],
   }, null, 2)}\n`, 'utf8');
 
-  fs.writeFileSync(path.join(here, 'piweb-workbench-audit.json'), `${JSON.stringify({
+  fs.writeFileSync(path.join(here, 'piweb-workbench-audit.r2.json'), `${JSON.stringify({
     schema: 1,
     collectedAt: new Date().toISOString(),
-    piWebVersion: '0.22.2',
+    piWebVersion: installedPiWebVersion,
     pluginVersion: '0.3.13',
+    candidateSha: labHead,
     verifiedTabs: Object.keys(tabSnapshots),
     tasksProjected: /task-joint-0313/.test(tabSnapshots.tasks),
     remoteProjected: /CONNECTED/.test(tabSnapshots.remote),
     reviewReflectedAfterRefresh: /PASS/.test(verTextAfter),
     screenshots: [
-      'docs/evidence/v0.3.13/screenshots/piweb-workbench-tasks-remote.png',
-      'docs/evidence/v0.3.13/screenshots/minimax-miniapp-console.png',
+      'docs/evidence/v0.3.13/screenshots/piweb-workbench-tasks-remote.r2.png',
+      'docs/evidence/v0.3.13/screenshots/minimax-miniapp-console.r2.png',
     ],
   }, null, 2)}\n`, 'utf8');
 
-  fs.writeFileSync(path.join(here, 'minimax-code-verification.json'), `${JSON.stringify({
+  fs.writeFileSync(path.join(here, 'minimax-transport-verification.r2.json'), `${JSON.stringify({
     schema: 1,
     collectedAt: new Date().toISOString(),
-    macDesktopVersion: '3.1.26',
-    mcodeToolsVersion: '0.0.6',
+    transport: 'McpStdioClient (transport integration, not real-host validation — see R2-03)',
     pluginId: 'deepstack-console',
     skillsStagedFromSingleAuthority: stagedMcode.skillsCount,
-    miniAppStartAndDisposeVerified: true,
-    mcpStdioToolsVerified: 10,
+    miniAppStartVerified: true,
     miniAppRemoteQueryMatchedTask: /task-joint-0313/.test(mText),
     liveHomeDirMutated: false,
+    realHostValidation: 'NOT_RUN (R2-03 scope)',
   }, null, 2)}\n`, 'utf8');
 
-  // Update g3-performance-baseline.json with real Pi-Web 0.22.2 HTTP roundtrip latency
-  const g3Path = path.join(here, 'g3-performance-baseline.json');
-  if (fs.existsSync(g3Path)) {
-    const g3 = JSON.parse(fs.readFileSync(g3Path, 'utf8'));
-    g3.liveHostMetrics.piWebRoundtripMs = pwLatency;
-    fs.writeFileSync(g3Path, `${JSON.stringify(g3, null, 2)}\n`, 'utf8');
-  }
-
-  console.log(JSON.stringify({ ok: true, taskId: 'task-joint-0313', sessionId: boundSessionId, pwLatencyP50Ms: pwLatency.p50Ms }, null, 2));
+  // g3-performance-baseline.json is historical: the R2 latency measurement is recorded in
+  // mcp-joint-closed-loop.r2.json instead of mutating the baseline in place.
+  console.log(JSON.stringify({ ok: true, round: 'r2', taskId: 'task-joint-0313', sessionId: boundSessionId, pwLatencyP50Ms: pwLatency.p50Ms }, null, 2));
 } finally {
   await browser?.close().catch(() => {});
   zcodeMcp?.kill();
@@ -445,5 +578,6 @@ try {
   await miniApp?.dispose().catch(() => {});
   await gateway?.stop().catch(() => {});
   if (piWebProc) try { piWebProc.kill('SIGKILL'); } catch { /* ignore */ }
+  if (mockProviderServer) try { mockProviderServer.close(); } catch { /* ignore */ }
   fs.rmSync(lab, { recursive: true, force: true });
 }
