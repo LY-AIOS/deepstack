@@ -52,7 +52,12 @@
     }
   },
   "defectsAndObservations": {
-    "D-01": "stale workbenchRedraw blocks reopen: after first /deepstack in a session, switching sessions and back makes subsequent /deepstack hit the 'already open' branch (index.js:1265) forever because ctx.ui.custom() promise never settles on pi-web navigation teardown; finally at :1379 never runs. Repro: open /deepstack → 新建 → switch back → /deepstack → no panel.",
+    "D-01": {
+      "status": "FIXED",
+      "commit": "331b0e6",
+      "detail": "docs/evidence/v0.3.13/r2-02-d01-remediation.json",
+      "observation": "stale workbenchRedraw blocks reopen: after first /deepstack in a session, switching sessions and back makes subsequent /deepstack hit the 'already open' branch (index.js:1265) forever because ctx.ui.custom() promise never settles on pi-web navigation teardown; finally at :1379 never runs. Repro: open /deepstack → 新建 → switch back → /deepstack → no panel."
+    },
     "D-02": "zombie panel after RPC reload: claimed iframe survives extension reload, its onMessage channel orphaned (内关 button dead) until next claim replaces it.",
     "D-03": "after reload/reconnect the deepstack-status widget renders only on the next agent event (server state already carries extensionWidgets; client paints on new setWidget events).",
     "D-04": "after RPC reload in same page, one /deepstack attempt produced no panel (zombie cleared, no new claim render); succeeded after full page reload.",

@@ -1,0 +1,50 @@
+{
+  "task": "R2-02 D-01 remediation",
+  "date": "2026-12-15",
+  "defect": "D-01 — stale workbenchRedraw blocks reopen",
+  "rootCause": "state.workbenchRedraw was cleared only when the ctx.ui.custom() promise settled. For a panel claim Pi Web converts the claim into a webCard panel and detaches its own abort listener (6429.js requestExtensionCustomUi: f&&(k=!0,c.removeEventListener('abort',p))), so navigating away tears the panel down while the promise stays pending. The token survived, every later /deepstack hit the 'already open' branch, and the panel never came back.",
+  "fix": {
+    "commit": "331b0e6",
+    "files": [
+      "extensions/deepstack-pi/index.js",
+      "tests/pi-extension.test.mjs"
+    ],
+    "behavior": "The session tracks the live UI as { close }. On re-invocation the previous UI is closed explicitly (done() -> closeCustomUi -> promise settles on every host) before a fresh UI is claimed. The finally clears the token only when it still belongs to that invocation, so a superseded handler cannot clear the live one.",
+    "claimConstraint": "Re-claiming must go through ctx.ui.custom(): Pi Web's claimCustomUiForWebCard starts with `let b=this.claimingCustomUiId; if(!b) return;`, so a claim emitted outside the factory is ignored."
+  },
+  "unitRegression": {
+    "test": "tests/pi-extension.test.mjs :: D-01 workbench reopens after Pi-Web style panel teardown (custom() promise never settles)",
+    "green": "PASS — second /deepstack claims a fresh UI, the previous UI is settled, no 'already open' notice, and the live token survives the superseded handler settling",
+    "red": "FAIL at 'reopen must claim a fresh UI instead of refusing' after restoring extensions/deepstack-pi/index.js to its pre-fix content (git checkout) and re-running the same test"
+  },
+  "realHostVerification": {
+    "environment": {
+      "piWeb": "0.22.2 (@agegr/pi-web)",
+      "pi": "1.10.0",
+      "installMode": "dev-link (install.mjs loader stub, agent-dir lab)",
+      "transport": "POST /api/agent/<id> {type:'prompt',message:'/deepstack'} + SSE /api/agent/<id>/events",
+      "browser": "real Chromium via chrome-devtools MCP at http://127.0.0.1:39043/?session=d01a"
+    },
+    "method": "Fresh session d01b, SSE captured, /deepstack sent twice with no reload between them.",
+    "observed": {
+      "panelWebCardRequests": 2,
+      "explicitClosedEvents": 1,
+      "alreadyOpenNotifies": 0,
+      "order": [
+        "custom + webCard{placement:panel}",
+        "custom {lines:[], closed:true}",
+        "custom + webCard{placement:panel}"
+      ],
+      "rightPanel": "document.querySelector('.right-panel-container') is right-panel-open and contains the DeepStack workbench content"
+    },
+    "verdict": "PASS"
+  },
+  "observations": [
+    "In this dev-link lab the right panel renders the custom UI's TUI lines; the client never requested the tabbed card module (no module fetch in the page's resource log). R2-02's copy-install lab did render the tabbed UI. The difference was not isolated here, so it is recorded as an open observation rather than a claim.",
+    "Pi Web rejects a card whose realpath escapes the command's sourceInfo root, so a symlinked web/ directory is refused; only a real copy inside the install directory is served."
+  ],
+  "honestyNotes": [
+    "Every number above comes from the captured SSE stream and the live DOM of this lab; the unit red/green was executed twice on the same test file.",
+    "No screenshot was captured for this run; the browser evidence is DOM and event-stream text."
+  ]
+}
