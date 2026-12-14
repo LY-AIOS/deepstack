@@ -1282,15 +1282,19 @@ export function createDeepStackExtension(options = {}) {
           safeNotify(ctx, `[DeepStack] ${JSON.stringify(buildWorkbenchProps(state, { ...options, version: resolvedVersion }))}`, 'info');
           return;
         }
-        if (state.workbenchRedraw) {
-          safeNotify(ctx, '[DeepStack] Workbench is already open.', 'info');
-          state.workbenchRedraw();
-          return;
+        // One UI per session. The custom() promise is what clears this token, and Pi Web
+        // never settles it when the panel is torn down by navigation, so close explicitly.
+        const previousUi = state.workbenchUi;
+        if (previousUi) {
+          state.workbenchUi = null;
+          try { previousUi.close?.(); } catch { /* ignore */ }
         }
+        const ui = { close: null };
+        state.workbenchUi = ui;
         try {
           await ctx.ui.custom((tui, _theme, _kb, done) => {
             const redraw = () => tui?.requestRender?.();
-            state.workbenchRedraw = redraw;
+            ui.close = () => done();
             pi.events?.emit?.('pi-web/v1/claim-ui', {
               entry: `${webBase}/workbench.js`,
               placement: 'panel',
@@ -1396,7 +1400,7 @@ export function createDeepStackExtension(options = {}) {
             };
           });
         } finally {
-          state.workbenchRedraw = null;
+          if (state.workbenchUi === ui) state.workbenchUi = null;
         }
       },
     });

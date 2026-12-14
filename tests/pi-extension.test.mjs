@@ -1359,3 +1359,76 @@ test('R2-05 search-rewrite wiring: enabled prefs drive the availability-probed s
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('D-01 workbench reopens after Pi-Web style panel teardown (custom() promise never settles)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-ext-workbench-reopen-'));
+  const until = async (predicate, message) => {
+    for (let i = 0; i < 200 && !predicate(); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(predicate(), message);
+  };
+  try {
+    initGitRepo(dir, { 'README.md': 'hello\n' });
+    const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+    const handlers = new Map();
+    const cmds = new Map();
+    const notices = [];
+    ext.register({
+      on: (event, fn) => { handlers.set(event, fn); return () => {}; },
+      registerCommand: (name, opts) => cmds.set(name, opts),
+      registerTool: () => {},
+      events: { emit: () => {} },
+    });
+
+    // Pi Web panel semantics: custom() settles only when the extension calls done();
+    // navigating away tears the panel down and leaves the promise pending forever.
+    const customs = [];
+    const ctx = {
+      mode: 'tui',
+      hasUI: true,
+      cwd: dir,
+      sessionManager: {
+        getSessionId: () => 'sess-piweb',
+        getSessionFile: () => path.join(dir, 'sess-piweb.jsonl'),
+      },
+      ui: {
+        setStatus: () => {},
+        setWidget: () => {},
+        notify: (message, level) => notices.push({ message, level }),
+        custom: (factory) => new Promise((resolve) => {
+          const entry = { settled: false };
+          entry.done = (value) => { entry.settled = true; resolve(value); };
+          customs.push(entry);
+          factory({ requestRender: () => {} }, {}, {}, entry.done);
+        }),
+      },
+    };
+
+    await handlers.get('session_start')({ reason: 'startup' }, ctx);
+    const openWorkbench = () => cmds.get('deepstack').handler('', ctx);
+
+    const first = openWorkbench();
+    await until(() => customs.length === 1, 'first /deepstack must claim one UI');
+
+    // Switch away and back: Pi Web never settles the first promise.
+    const second = openWorkbench();
+    await until(() => customs.length === 2, 'reopen must claim a fresh UI instead of refusing');
+    assert.equal(customs[0].settled, true, 'the stale UI must be closed explicitly');
+    assert.equal(notices.some((n) => /already open/i.test(n.message)), false);
+    await first;
+
+    // The first handler settling must not clear the token of the live second UI.
+    const third = openWorkbench();
+    await until(() => customs.length === 3, 'live token must survive the previous handler settling');
+    assert.equal(customs[1].settled, true);
+
+    // A host-side close (Esc / panel close) still releases the token for the next open.
+    customs[2].done();
+    await Promise.all([second, third]);
+    const fourth = openWorkbench();
+    await until(() => customs.length === 4, 'host-side close must clear the token');
+    customs[3].done();
+    await fourth;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
