@@ -46,6 +46,14 @@ https://github.com/LY-AIOS/deepstack.git
 
 在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址，安装后在管理页启用插件。
 
+### Pi / Pi-Web
+
+```text
+node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent 目录> --install --mode pinned --source-root <DeepStack 源码根目录>
+```
+
+可先用 `--dry-run` 预览不写盘；完整安装/卸载/回滚语义见 [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md)。DeepStack 当前未发布到 npm，本脚本即已验证的安装路径。
+
 ### 其他支持 Agent Skills 的宿主
 
 把 `skills/` 安装到宿主技能目录，用 `/deepstack` 或 `$deepstack` 调用；不支持技能命令的宿主可把 `skills/deepstack/SKILL.md` 作为项目规则入口（自动路由与质量门能力取决于宿主）。

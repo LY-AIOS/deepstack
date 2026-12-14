@@ -56,6 +56,16 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 
 安装器若发现未托管同名目录会拒绝覆盖或移除（除非显式 `--force`）。
 
+### 2.1 npm 分发状态（截至 2026-12-14）
+
+DeepStack 当前**未发布到 npm**，`npm install deepstack` 不可用。已验证的安装路径即上文所述：取得源码（git clone 或官方 tarball）后运行 `install.mjs`。
+
+npm 产品化就绪但发布阻塞（证据：`docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`）：
+
+- `npm pack --dry-run` 通过：113 个文件、解压 965,860 字节，不含 tests/docs/凭据。
+- 阻塞项（需用户决策，不擅自发布）：① npm 包名 `deepstack` 已被占用；② 根 `package.json` `private: true` 需移除；③ 发布需显式授权。
+- pi-web 的 `packages` 支持多来源（`npm:`/`file:`/`git+`/绝对路径）；官方安装为路径式，不依赖 npm 名称解析，名称占用不影响上述安装路径。
+
 ---
 
 ## 3. 配置与工具守卫策略

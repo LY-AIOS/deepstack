@@ -1,0 +1,493 @@
+{
+  "task": "R2-02 npm productization readiness (package / publish files / blockers)",
+  "date": "2026-12-14",
+  "repoHead": "9ad319a",
+  "environment": {
+    "node": "v26.13.0",
+    "npm": "11.20.0",
+    "platform": "darwin arm64 (agent sandbox)"
+  },
+  "method": "npm pack --dry-run --json (npm cache overridden to sandbox tmpdir; no network publish, no npm registry mutation)",
+  "result": {
+    "id": "deepstack@0.3.13",
+    "name": "deepstack",
+    "version": "0.3.13",
+    "entryCount": 113,
+    "unpackedSize": 965860,
+    "tarballSize": 262929,
+    "shasum": "4124bada29a4dea4bb83083a74681159143fa9b9",
+    "integrity": "sha512-GXEARLz+Meamg7O7lwelpYst/tIVEjRd3YCIADTvcgGQucumzutWD7MFSp4cCnVohU5czV0fd9HOEx9opmbuYQ==",
+    "filename": "deepstack-0.3.13.tgz",
+    "sensitiveContentScan": "PASS - regex scan over all 113 paths for .env/keys/tokens/credentials/pem/id_rsa: 0 hits; tests/, docs/ and evidence files are not included (package.json \"files\" whitelist governs)",
+    "files": [
+      {
+        "path": "LICENSE",
+        "size": 1064
+      },
+      {
+        "path": "README.en.md",
+        "size": 6916
+      },
+      {
+        "path": "README.md",
+        "size": 9238
+      },
+      {
+        "path": "adapters/mcp-bridge/advisor-runner.mjs",
+        "size": 5860
+      },
+      {
+        "path": "adapters/mcp-bridge/mcp-stdio-server.mjs",
+        "size": 5846
+      },
+      {
+        "path": "adapters/mcp-bridge/ops-piweb-gateway.mjs",
+        "size": 36388
+      },
+      {
+        "path": "adapters/mcp-bridge/sdk-client.mjs",
+        "size": 1933
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/.minimax-plugin/plugin.json",
+        "size": 497
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/deepstack-bridge.mcp.json",
+        "size": 130
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/icon.png",
+        "size": 180
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/miniapp/client/index.html",
+        "size": 3216
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/miniapp/miniapp.json",
+        "size": 286
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/miniapp/node/server.mjs",
+        "size": 4915
+      },
+      {
+        "path": "adapters/minimax-code/deepstack-console/package.json",
+        "size": 178
+      },
+      {
+        "path": "adapters/minimax-code/stage-package.mjs",
+        "size": 4575
+      },
+      {
+        "path": "evals/goal-adapters.json",
+        "size": 1446
+      },
+      {
+        "path": "evals/goal-state.json",
+        "size": 874
+      },
+      {
+        "path": "evals/hosts.json",
+        "size": 32175
+      },
+      {
+        "path": "evals/model-policy.json",
+        "size": 18567
+      },
+      {
+        "path": "evals/quality-gate.json",
+        "size": 282
+      },
+      {
+        "path": "evals/route-acceptance.json",
+        "size": 1761
+      },
+      {
+        "path": "evals/router-cases.json",
+        "size": 2290
+      },
+      {
+        "path": "evals/verification-suite.json",
+        "size": 3008
+      },
+      {
+        "path": "extensions/deepstack-pi/index.js",
+        "size": 63319
+      },
+      {
+        "path": "extensions/deepstack-pi/install.mjs",
+        "size": 15430
+      },
+      {
+        "path": "extensions/deepstack-pi/lib/async-bridge.js",
+        "size": 35972
+      },
+      {
+        "path": "extensions/deepstack-pi/lib/core-loader.js",
+        "size": 1914
+      },
+      {
+        "path": "extensions/deepstack-pi/lib/path-guard.js",
+        "size": 24832
+      },
+      {
+        "path": "extensions/deepstack-pi/lib/session-state.js",
+        "size": 6784
+      },
+      {
+        "path": "extensions/deepstack-pi/lib/workbench-state.js",
+        "size": 14750
+      },
+      {
+        "path": "extensions/deepstack-pi/package.json",
+        "size": 496
+      },
+      {
+        "path": "extensions/deepstack-pi/web/tool-card.js",
+        "size": 1222
+      },
+      {
+        "path": "extensions/deepstack-pi/web/workbench.js",
+        "size": 16779
+      },
+      {
+        "path": "lib/advisor-contract.mjs",
+        "size": 4683
+      },
+      {
+        "path": "lib/agent-bridge.mjs",
+        "size": 5647
+      },
+      {
+        "path": "lib/build-manifest.mjs",
+        "size": 20206
+      },
+      {
+        "path": "lib/ci-evidence.mjs",
+        "size": 10810
+      },
+      {
+        "path": "lib/compact-output.mjs",
+        "size": 14202
+      },
+      {
+        "path": "lib/flag-schema.mjs",
+        "size": 9380
+      },
+      {
+        "path": "lib/git-env.mjs",
+        "size": 4684
+      },
+      {
+        "path": "lib/git-filters.mjs",
+        "size": 1819
+      },
+      {
+        "path": "lib/git-probe.mjs",
+        "size": 3128
+      },
+      {
+        "path": "lib/governance-batch.mjs",
+        "size": 18896
+      },
+      {
+        "path": "lib/hook-runner.mjs",
+        "size": 15692
+      },
+      {
+        "path": "lib/host-gates.mjs",
+        "size": 12844
+      },
+      {
+        "path": "lib/install-hooks.mjs",
+        "size": 12588
+      },
+      {
+        "path": "lib/issue-governance.mjs",
+        "size": 4127
+      },
+      {
+        "path": "lib/managed-auth.mjs",
+        "size": 31228
+      },
+      {
+        "path": "lib/model-policy.mjs",
+        "size": 12427
+      },
+      {
+        "path": "lib/path-utils.mjs",
+        "size": 442
+      },
+      {
+        "path": "lib/perf-metrics.mjs",
+        "size": 2513
+      },
+      {
+        "path": "lib/project-doctor.mjs",
+        "size": 7736
+      },
+      {
+        "path": "lib/recovery-diagnostics.mjs",
+        "size": 4533
+      },
+      {
+        "path": "lib/review-evidence.mjs",
+        "size": 9898
+      },
+      {
+        "path": "lib/route-contract.mjs",
+        "size": 8546
+      },
+      {
+        "path": "lib/runtime.mjs",
+        "size": 2095
+      },
+      {
+        "path": "lib/scm-workflow.mjs",
+        "size": 21733
+      },
+      {
+        "path": "lib/search-rewrite.mjs",
+        "size": 9056
+      },
+      {
+        "path": "lib/staged-check.mjs",
+        "size": 6527
+      },
+      {
+        "path": "lib/task-envelope.mjs",
+        "size": 109301
+      },
+      {
+        "path": "lib/writer-lease.mjs",
+        "size": 22916
+      },
+      {
+        "path": "package.json",
+        "size": 996
+      },
+      {
+        "path": "plugin.json",
+        "size": 311
+      },
+      {
+        "path": "scripts/agent-preflight.mjs",
+        "size": 2322
+      },
+      {
+        "path": "scripts/bench-chain.mjs",
+        "size": 8147
+      },
+      {
+        "path": "scripts/check-plugin.mjs",
+        "size": 40136
+      },
+      {
+        "path": "scripts/ci-evidence.mjs",
+        "size": 5465
+      },
+      {
+        "path": "scripts/goal-state.mjs",
+        "size": 22721
+      },
+      {
+        "path": "scripts/governance-batch.mjs",
+        "size": 3624
+      },
+      {
+        "path": "scripts/hook-runner.mjs",
+        "size": 13135
+      },
+      {
+        "path": "scripts/host-acceptance.mjs",
+        "size": 16875
+      },
+      {
+        "path": "scripts/install-hooks.mjs",
+        "size": 1632
+      },
+      {
+        "path": "scripts/issue-governance.mjs",
+        "size": 5443
+      },
+      {
+        "path": "scripts/model-policy.mjs",
+        "size": 719
+      },
+      {
+        "path": "scripts/offline-bench.mjs",
+        "size": 9484
+      },
+      {
+        "path": "scripts/project-doctor.mjs",
+        "size": 821
+      },
+      {
+        "path": "scripts/quality-gate.mjs",
+        "size": 20940
+      },
+      {
+        "path": "scripts/readonly-guard.mjs",
+        "size": 6198
+      },
+      {
+        "path": "scripts/review-evidence.mjs",
+        "size": 14704
+      },
+      {
+        "path": "scripts/route-adjudicate.mjs",
+        "size": 2803
+      },
+      {
+        "path": "scripts/scm-workflow.mjs",
+        "size": 2446
+      },
+      {
+        "path": "scripts/staged-check.mjs",
+        "size": 2748
+      },
+      {
+        "path": "scripts/task-envelope.mjs",
+        "size": 11918
+      },
+      {
+        "path": "scripts/verify.mjs",
+        "size": 13599
+      },
+      {
+        "path": "scripts/writer-lease.mjs",
+        "size": 3064
+      },
+      {
+        "path": "skills/architect/SKILL.md",
+        "size": 1373
+      },
+      {
+        "path": "skills/arena/SKILL.md",
+        "size": 1679
+      },
+      {
+        "path": "skills/deep-fix/SKILL.md",
+        "size": 1595
+      },
+      {
+        "path": "skills/deepstack/playbooks/bug-fix.md",
+        "size": 1723
+      },
+      {
+        "path": "skills/deepstack/playbooks/delivery.md",
+        "size": 1293
+      },
+      {
+        "path": "skills/deepstack/playbooks/feature.md",
+        "size": 1113
+      },
+      {
+        "path": "skills/deepstack/playbooks/goal.md",
+        "size": 1628
+      },
+      {
+        "path": "skills/deepstack/playbooks/investigation.md",
+        "size": 935
+      },
+      {
+        "path": "skills/deepstack/playbooks/pickup.md",
+        "size": 933
+      },
+      {
+        "path": "skills/deepstack/playbooks/refactor.md",
+        "size": 1000
+      },
+      {
+        "path": "skills/deepstack/references/governance.md",
+        "size": 4391
+      },
+      {
+        "path": "skills/deepstack/SKILL.md",
+        "size": 5627
+      },
+      {
+        "path": "skills/goal/references/protocol.md",
+        "size": 3101
+      },
+      {
+        "path": "skills/goal/SKILL.md",
+        "size": 2025
+      },
+      {
+        "path": "skills/interrogate/SKILL.md",
+        "size": 1564
+      },
+      {
+        "path": "skills/pickup/SKILL.md",
+        "size": 1396
+      },
+      {
+        "path": "skills/principles/references/architecture.md",
+        "size": 848
+      },
+      {
+        "path": "skills/principles/references/core.md",
+        "size": 674
+      },
+      {
+        "path": "skills/principles/references/delegation.md",
+        "size": 517
+      },
+      {
+        "path": "skills/principles/references/meta.md",
+        "size": 165
+      },
+      {
+        "path": "skills/principles/references/verification.md",
+        "size": 526
+      },
+      {
+        "path": "skills/principles/SKILL.md",
+        "size": 1711
+      },
+      {
+        "path": "skills/quality-gate/SKILL.md",
+        "size": 2083
+      },
+      {
+        "path": "skills/refactor/SKILL.md",
+        "size": 1350
+      },
+      {
+        "path": "skills/reflect/SKILL.md",
+        "size": 1475
+      },
+      {
+        "path": "skills/ship/SKILL.md",
+        "size": 1396
+      },
+      {
+        "path": "skills/swarm/SKILL.md",
+        "size": 1508
+      },
+      {
+        "path": "skills/tdd/SKILL.md",
+        "size": 1200
+      }
+    ]
+  },
+  "resolutionSemanticsFinding": {
+    "correctedClaim": "此前口头汇报曾提及 \"pi-web install --ext 按名解析\" —— 该子命令不存在（pi-web 0.22.2 --help 仅有 version/status/stop/open/update），现予更正；该说法未进入任何已提交证据文件。",
+    "verified": [
+      "pi-web 包源支持类型化前缀：npm:、file:、git+、绝对路径（server bundle chunk 402.js 的 source 分类与 isAbsolute 检查）",
+      "DeepStack 官方安装路径 = install.mjs 写入 <agent-dir>/extensions/deepstack-pi/（路径式，含 marker 漂移检查），不依赖 npm 包名解析",
+      "pi-web /api/plugins/check 仅对按名安装的包用 npm view 做更新检查；路径式包走 installedPath 存在性检查",
+      "结论：npm 名称占用不影响 DeepStack 已验证的安装路径，只阻塞未来 npm 分发本身"
+    ]
+  },
+  "blockers": [
+    "B1（用户决策）：npm 包名 \"deepstack\" 已被占用（registry.npmjs.org/deepstack HTTP 200，2026-12-14 复核）；发布需新名称或组织 scope",
+    "B2：根 package.json private:true —— 发布前必须移除（npm pack 本身不受影响）",
+    "B3：发布需显式授权 —— 本轮未执行任何 npm publish",
+    "B4（可选加固，非阻塞）：根 package.json 无 exports map；bin 入口可用，但 ESM 深度导入无显式契约"
+  ],
+  "installDocsGapClosed": "本提交补充 docs/PI-EXTENSION.md §2.1（npm 分发状态）与 README §3（Pi / Pi-Web 安装节）"
+}
