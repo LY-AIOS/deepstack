@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "deepstack-bridge": {
+      "command": "node",
+      "args": ["./miniapp/node/mcp-entry.mjs"]
+    }
+  }
+}

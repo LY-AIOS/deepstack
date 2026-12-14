@@ -13,12 +13,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
+import { loadCoreModulesAsync } from './lib/core-loader.js';
 import {
-  authorizeBatchPlanForGrant,
-  verifyManagedAuthorizationAsync,
-} from '../../lib/managed-auth.mjs';
-import { evaluateModelPolicy } from '../../lib/model-policy.mjs';
+  appendBridgeRequestAsync,
+  collectWorkbenchRuntimeSnapshotAsync,
+  loadWorkbenchPrefsAsync,
+  saveWorkbenchPrefsAsync,
+} from './lib/workbench-state.js';
 import {
   createAsyncBridge,
   inspectBatchPlanClaims,
@@ -154,7 +155,11 @@ async function verifyBuildIdentityAsync(deepstackRoot, options = {}, envFallback
     if (!expectedManifest) {
       return { ok: false, reason: 'build-manifest-unreadable', extVersion, coreVersion, immutable: false, manifestSha256: null };
     }
-    const fullCheck = await verifyBuildManifestAsync(deepstackRoot, expectedManifest, {
+    const core = await loadCoreModulesAsync(deepstackRoot);
+    if (!core.buildManifest) {
+      return { ok: false, reason: 'core-lib-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
+    }
+    const fullCheck = await core.buildManifest.verifyBuildManifestAsync(deepstackRoot, expectedManifest, {
       expectedManifestSha256: expectedManifestSha || undefined,
       loaderDir: options.loaderDir || envFallback.DEEPSTACK_LOADER_DIR || undefined,
       loaderEntryPath: options.loaderEntryPath || envFallback.DEEPSTACK_LOADER_ENTRY || undefined,
@@ -446,13 +451,14 @@ export function createDeepStackExtension(options = {}) {
     };
 
     const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
+    const core = await loadCoreModulesAsync(bridge.deepstackRoot);
     if (wantsManaged) {
       const trustConfigPath = options.trustConfigPath || envOpts.trustConfigPath;
       const grantPath = options.grantPath || envOpts.grantPath;
       const revocationPath = options.revocationPath || envOpts.revocationPath;
       const nowMs = typeof options.now === 'function' ? options.now() : Date.now();
-      const auth = buildIdentity.ok
-        ? await verifyManagedAuthorizationAsync({
+      const auth = (buildIdentity.ok && core.managedAuth)
+        ? await core.managedAuth.verifyManagedAuthorizationAsync({
             trustConfigPath,
             grantPath,
             revocationPath,
@@ -506,6 +512,42 @@ export function createDeepStackExtension(options = {}) {
           : gitInfo.gitStatus === 'UNKNOWN'
             ? (gitInfo.gitErrorKind || 'git-status-unknown')
             : null;
+
+    if (!bridge.isDraining() && gitInfo.repoRoot) {
+      const callOpts = { sessionId: state.sessionId, signal: state.abortController.signal, timeoutMs: 3000 };
+      const [writerRes, stagedRes] = gitInfo.isGitRepo
+        ? await Promise.all([
+            bridge.queryWriterStatus(gitInfo.repoRoot, callOpts).catch(() => null),
+            bridge.queryStagedInspect(gitInfo.repoRoot, callOpts).catch(() => null),
+          ])
+        : [null, null];
+      if (!store.isCurrent(state)) return state;
+      const writerOut = writerRes ? projectCommandResult(writerRes) : null;
+      const stagedOut = stagedRes ? projectCommandResult(stagedRes) : null;
+      const wbSnap = await collectWorkbenchRuntimeSnapshotAsync({
+        repoRoot: gitInfo.repoRoot,
+        deepstackRoot: bridge.deepstackRoot,
+        writerOut,
+        stagedOut,
+        guardConfig: state.guardConfig,
+        gitStatus: gitInfo.gitStatus,
+      });
+      if (!store.isCurrent(state)) return state;
+      state.readonlySnapshot = {
+        ...state.readonlySnapshot,
+        ...wbSnap,
+        lastBatchStatus: state.readonlySnapshot?.lastBatchStatus ?? null,
+      };
+      const savedPrefs = await loadWorkbenchPrefsAsync(wbSnap.dsDir);
+      if (savedPrefs && store.isCurrent(state)) {
+        state.workbenchPrefs = {
+          ...(state.workbenchPrefs || {}),
+          advisorMode: state.workbenchPrefs?.advisorMode || savedPrefs.advisorMode,
+          searchRewriteEnabled: state.workbenchPrefs?.searchRewriteEnabled ?? savedPrefs.searchRewriteEnabled,
+          ...(savedPrefs.locale ? { locale: savedPrefs.locale } : {}),
+        };
+      }
+    }
     return state;
   }
 
@@ -647,9 +689,10 @@ export function createDeepStackExtension(options = {}) {
           ? (typeof event.message?.content === 'string' ? event.message.content : '')
           : '';
       // Pure CPU in-process preflight: 0 extra LLM calls, 0 writes, 0 prompt bloat.
-      state.preflight = evaluateModelPolicy(prompt || 'read-only check', {
-        independentReview: 'unknown',
-      });
+      const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+      state.preflight = core.modelPolicy
+        ? core.modelPolicy.evaluateModelPolicy(prompt || 'read-only check', { independentReview: 'unknown' })
+        : { riskTier: 'UNKNOWN', route: 'unknown' };
       state.lastAborted = false;
       state.lifecycle = 'running';
       syncUi(ctx, state, store);
@@ -768,6 +811,15 @@ export function createDeepStackExtension(options = {}) {
           state.guardStats.unknownCoverage += 1;
         } else {
           state.guardStats.allowed += 1;
+        }
+        if (toolLower === 'bash' && state.workbenchPrefs?.searchRewriteEnabled === true && typeof event?.input?.command === 'string') {
+          const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+          if (core.searchRewrite?.rewriteSearchCommand) {
+            const rw = core.searchRewrite.rewriteSearchCommand(event.input.command, { enabled: true });
+            state.searchStats = state.searchStats || { inspected: 0, rewrites: 0 };
+            state.searchStats.inspected += 1;
+            if (rw.rewritten) state.searchStats.rewrites += 1;
+          }
         }
         syncUi(ctx, state, store);
         return undefined;
@@ -1063,7 +1115,10 @@ export function createDeepStackExtension(options = {}) {
             safeNotify(ctx, `[DeepStack] BLOCKED batch plan: managed authorization failed (${state.managedAuthReason || 'denied'}).`, 'error');
             return;
           }
-          const batchAuthz = authorizeBatchPlanForGrant(plan, state.managedGrant);
+          const coreBatch = await loadCoreModulesAsync(bridge.deepstackRoot);
+          const batchAuthz = coreBatch.managedAuth
+            ? coreBatch.managedAuth.authorizeBatchPlanForGrant(plan, state.managedGrant)
+            : { ok: false, reason: 'core-managed-auth-missing' };
           if (!batchAuthz.ok) {
             state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
             syncUi(ctx, state, store);
@@ -1221,39 +1276,84 @@ export function createDeepStackExtension(options = {}) {
               placement: 'panel',
               props: () => buildWorkbenchProps(state, { ...options, version: resolvedVersion }),
               onMessage: (message) => {
-                if (!message || typeof message !== 'object') return;
+                if (!message || typeof message !== 'object' || typeof message.type !== 'string') {
+                  state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                  redraw();
+                  return;
+                }
+                const dsDir = state.readonlySnapshot?.dsDir || null;
                 if (message.type === 'refresh') {
-                  getBridge().then(async (bridge) => {
-                    await refreshSessionContextAsync(ctx, state, bridge);
+                  getBridge().then(async (b) => {
+                    await refreshSessionContextAsync(ctx, state, b);
                     redraw();
                   }).catch(() => {});
                 } else if (message.type === 'set-advisor-mode') {
                   if (['off', 'manual', 'bounded-auto'].includes(message.mode)) {
                     state.workbenchPrefs = state.workbenchPrefs || {};
                     state.workbenchPrefs.advisorMode = message.mode;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
                     redraw();
                   }
                 } else if (message.type === 'toggle-search-rewrite') {
                   state.workbenchPrefs = state.workbenchPrefs || {};
                   state.workbenchPrefs.searchRewriteEnabled = !state.workbenchPrefs.searchRewriteEnabled;
+                  void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
                   redraw();
-                } else if (message.type === 'advisor-consult' && typeof message.question === 'string') {
+                } else if (message.type === 'advisor-consult' && typeof message.question === 'string' && message.question.trim()) {
                   state.workbenchPrefs = state.workbenchPrefs || {};
                   const history = state.workbenchPrefs.advisorHistory || [];
                   const used = history.length;
                   const mode = state.workbenchPrefs.advisorMode || 'manual';
+                  const q = message.question.trim().slice(0, 500);
                   if (mode === 'off' || used >= 3) {
                     history.push({
-                      question: message.question.slice(0, 200),
+                      id: `adv-${Date.now()}`,
+                      question: q,
+                      executionKind: 'ui-queued-request',
+                      status: 'REJECTED',
+                      readOnly: true,
                       recommendation: mode === 'off' ? 'Advisor is OFF.' : 'Advisor call budget (3) exhausted.',
                     });
+                    state.workbenchPrefs.advisorHistory = history;
+                    redraw();
                   } else {
-                    history.push({
-                      question: message.question.slice(0, 200),
-                      recommendation: `Read-only consult queued for task=${state.repoRoot || 'unknown'} (no write/lease authority).`,
-                    });
+                    getBridge().then(async (b) => {
+                      const core = await loadCoreModulesAsync(b.deepstackRoot);
+                      const bounded = core.advisorContract
+                        ? core.advisorContract.buildBoundedAdvisorInput({
+                            taskId: state.readonlySnapshot?.taskId || null,
+                            trigger: 'manual',
+                            question: q,
+                            repoRoot: state.repoRoot || null,
+                          })
+                        : { truncated: false, bytes: Buffer.byteLength(q, 'utf8'), payload: { question: q } };
+                      const reqEntry = {
+                        id: `adv-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+                        kind: 'advisor_consult',
+                        executionKind: 'ui-queued-request',
+                        status: 'PENDING_ADVISOR',
+                        readOnly: true,
+                        sessionId: state.sessionId,
+                        taskId: state.readonlySnapshot?.taskId || null,
+                        question: bounded.payload?.question || q,
+                        boundedBytes: bounded.bytes,
+                        createdAt: new Date().toISOString(),
+                      };
+                      history.push({
+                        ...reqEntry,
+                        recommendation: `Read-only consult queued for task=${reqEntry.taskId || state.repoRoot || 'unknown'} (${bounded.bytes} B bounded; awaiting independent Advisor).`,
+                      });
+                      state.workbenchPrefs.advisorHistory = history;
+                      await appendBridgeRequestAsync(dsDir, reqEntry);
+                      redraw();
+                    }).catch(() => {});
                   }
-                  state.workbenchPrefs.advisorHistory = history;
+                } else {
+                  state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                  safeNotify(ctx, `[DeepStack] Rejected unauthorized UI message type '${message.type}'.`, 'warning');
                   redraw();
                 }
               },
@@ -1290,37 +1390,47 @@ export function createDeepStackExtension(options = {}) {
     const leaseStatus = snap.writerStatus || snap.leaseStatus || 'UNKNOWN';
     const mode = state?.mode
       || (state?.managedAdmitted ? 'managed-experimental' : (guardConfig.explicitConfigured ? 'observe-guarded' : 'observe'));
-    const riskLevel = state?.preflight?.level || state?.preflight?.tier || snap.riskLevel || 'UNKNOWN';
+    const riskLevel = state?.preflight?.riskTier || state?.preflight?.level || state?.preflight?.tier || snap.riskLevel || 'UNKNOWN';
+    const bridgeSess = snap.bridgeSession || null;
+    const rec = snap.recovery || {
+      stateReadable: Boolean(state && !guardConfig.configError && state.gitStatus !== 'UNKNOWN'),
+      executionReconciled: leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN'),
+      storageSettled: snap.stagedStatus !== 'DRIFT' && !guardConfig.configError,
+      problemCodes: [],
+      next: [],
+    };
     return {
       version: opts.version || cachedExtVersion || '0.3.13',
       initialTab: prefs.initialTab || 'overview',
       mode,
       host: 'pi',
+      hostEvidenceStatus: snap.hostEvidenceStatus || 'UNKNOWN',
+      parallelAdmission: snap.parallelAdmission || 'SEQUENTIAL_FALLBACK',
       repoRoot: state?.repoRoot || null,
       sessionId: state?.sessionId || null,
       riskLevel,
+      rejectedUiMessages: state?.rejectedUiMessages || 0,
       lease: {
         status: leaseStatus,
-        held: leaseStatus === 'LOCKED',
+        held: Boolean(snap.leaseHeld || leaseStatus === 'LOCKED'),
         owner: snap.leaseOwner || null,
+        id: snap.leaseId || null,
       },
       envelope: {
         taskId: snap.taskId || null,
+        status: snap.envelopeStatus || null,
         attempt: snap.attempt ?? null,
         candidateHead: snap.candidateHead || null,
+        executionPackageId: snap.executionPackageId || null,
       },
       verification: {
         qualityGate: snap.qualityGateStatus || 'NOT_CONFIGURED',
         ci: snap.ciStatus || 'UNKNOWN',
         review: snap.reviewStatus || 'UNKNOWN',
+        hostEvidence: snap.hostEvidenceStatus || 'UNKNOWN',
         formalAcceptance: 'NOT_QUALIFIED',
       },
-      recovery: {
-        stateReadable: Boolean(state && !guardConfig.configError && state.gitStatus !== 'UNKNOWN'),
-        executionReconciled: leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN'),
-        storageSettled: snap.stagedStatus !== 'DRIFT' && !guardConfig.configError,
-        next: [],
-      },
+      recovery: rec,
       performance: {
         toolCalls: guardStats ? (guardStats.allowed + guardStats.blocked + guardStats.unknownCoverage) : (state?.toolCalls || 0),
         blockedWrites: guardStats?.blocked ?? state?.blockedWrites ?? 0,
@@ -1329,7 +1439,8 @@ export function createDeepStackExtension(options = {}) {
       },
       searchRewrite: {
         enabled: prefs.searchRewriteEnabled === true,
-        rewrites: prefs.searchRewrites || 0,
+        inspected: state?.searchStats?.inspected || 0,
+        rewrites: state?.searchStats?.rewrites ?? prefs.searchRewrites ?? 0,
       },
       advisor: {
         mode: prefs.advisorMode || 'manual',
@@ -1338,9 +1449,12 @@ export function createDeepStackExtension(options = {}) {
         history: prefs.advisorHistory || [],
       },
       remote: {
-        status: 'DISCONNECTED',
-        sessionRef: null,
-        cursor: 0,
+        status: bridgeSess?.status || 'DISCONNECTED',
+        sessionRef: bridgeSess?.sessionRef || null,
+        taskId: bridgeSess?.taskId || snap.taskId || null,
+        cursor: bridgeSess?.cursor ?? 0,
+        environment: bridgeSess?.environment || null,
+        pendingRequests: Array.isArray(snap.bridgeRequests) ? snap.bridgeRequests.length : 0,
       },
     };
   }

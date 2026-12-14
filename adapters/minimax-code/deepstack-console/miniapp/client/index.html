@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>DeepStack Console — MiniMax Code MiniApp</title>
+  <style>
+    :root { --bg:#ffffff; --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --surface:#f4f4f5; --accent:#2563eb; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#09090b; --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --surface:#18181b; --accent:#60a5fa; }
+    }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:16px; font-size:13px; }
+    .hdr { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:12px; }
+    .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+    .tab { border:1px solid var(--border); background:var(--surface); color:var(--fg); padding:5px 10px; border-radius:6px; cursor:pointer; }
+    .tab.active { border-color:var(--accent); font-weight:600; }
+    .card { border:1px solid var(--border); background:var(--surface); border-radius:8px; padding:12px; margin-bottom:10px; }
+    pre { white-space:pre-wrap; font-family:ui-monospace,monospace; font-size:12px; margin:0; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <strong>DeepStack Console (v0.3.13)</strong>
+    <span id="bridge-state">CHECKING...</span>
+  </div>
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-view="overview">Overview</button>
+    <button class="tab" data-view="tasks">Tasks</button>
+    <button class="tab" data-view="verification">Verification</button>
+    <button class="tab" data-view="recovery">Recovery</button>
+    <button class="tab" data-view="performance">Performance</button>
+    <button class="tab" data-view="advisor">Advisor/Hive</button>
+    <button class="tab" data-view="remote">Remote</button>
+    <button class="tab" data-view="settings">Settings</button>
+  </div>
+  <div class="card"><pre id="output">Loading DeepStack Console state...</pre></div>
+  <script>
+    let currentView = 'overview';
+    let lastProject = null;
+    async function refresh() {
+      const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({ ok: false }));
+      document.getElementById('bridge-state').textContent = cfg.bridgeConfigured ? 'BRIDGE_CONFIGURED' : 'LOCAL_READONLY';
+      if (cfg.bridgeConfigured) {
+        lastProject = await fetch('/api/bridge', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ tool: 'project_query', params: {} })
+        }).then(r => r.json()).catch(() => null);
+      }
+      document.getElementById('output').textContent = JSON.stringify({ view: currentView, config: cfg, project: lastProject }, null, 2);
+    }
+    document.querySelectorAll('[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentView = btn.getAttribute('data-view');
+        refresh();
+      });
+    });
+    refresh();
+  </script>
+</body>
+</html>

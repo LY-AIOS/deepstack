@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T04:55:06.572Z",
+  "macDesktopVersion": "3.1.26",
+  "mcodeToolsVersion": "0.0.6",
+  "pluginId": "deepstack-console",
+  "skillsStagedFromSingleAuthority": 14,
+  "miniAppStartAndDisposeVerified": true,
+  "mcpStdioToolsVerified": 10,
+  "miniAppRemoteQueryMatchedTask": true,
+  "liveHomeDirMutated": false
+}

@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T04:55:06.572Z",
+  "environment": "isolated-piweb-0.22.2-lab",
+  "note": "Isolated local Mac lab against real @agegr/pi-web@0.22.2 + real MCP stdio subprocesses; NOT .90 production VM.",
+  "taskId": "task-joint-0313",
+  "sessionId": "01a272e7-697f-74ea-bf00-206b0f6e97bf",
+  "zcodeSubmitDeduplicatedReplay": true,
+  "minimaxQuerySessionMatch": true,
+  "uiAdvisorQueuedAndAnswered": true,
+  "independentReviewRecorded": true,
+  "sessionAliveAfterClientKill": true,
+  "reconnectedCursorResume": true,
+  "negativeGuards": {
+    "staleAttemptBlocked": true,
+    "arbitraryShellBlocked": true
+  }
+}

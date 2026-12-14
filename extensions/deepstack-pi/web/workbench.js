@@ -168,7 +168,7 @@ export default function workbenchCard(card) {
         <div class="ds-card"><div class="ds-kv">
           <div class="ds-k">${esc(t.labels.version)}</div><div class="ds-v">${esc(p.version || t.unknown)}</div>
           <div class="ds-k">${esc(t.labels.mode)}</div><div class="ds-v">${badge(p.mode || 'observe', p.mode === 'managed-experimental' ? 'warn' : 'ok')}</div>
-          <div class="ds-k">${esc(t.labels.host)}</div><div class="ds-v">${esc(p.host || 'pi')}</div>
+          <div class="ds-k">${esc(t.labels.host)}</div><div class="ds-v">${esc(p.host || 'pi')} (${badge(p.hostEvidenceStatus || t.unknown, p.hostEvidenceStatus === 'CURRENT_PASS' ? 'ok' : 'warn')} · ${esc(p.parallelAdmission || 'SEQUENTIAL_FALLBACK')})</div>
           <div class="ds-k">${esc(t.labels.project)}</div><div class="ds-v">${esc(p.repoRoot || t.unknown)}</div>
           <div class="ds-k">${esc(t.labels.session)}</div><div class="ds-v">${esc(p.sessionId || t.unknown)}</div>
           <div class="ds-k">Risk / Policy</div><div class="ds-v">${esc(p.riskLevel || t.unknown)}</div>
@@ -190,6 +190,7 @@ export default function workbenchCard(card) {
           <div class="ds-k">Quality Gate</div><div class="ds-v">${badge(v.qualityGate || t.notConfigured)}</div>
           <div class="ds-k">CI</div><div class="ds-v">${badge(v.ci || t.unknown)}</div>
           <div class="ds-k">Independent Review</div><div class="ds-v">${badge(v.review || t.unknown)}</div>
+          <div class="ds-k">Host Evidence</div><div class="ds-v">${badge(v.hostEvidence || p.hostEvidenceStatus || t.unknown, 'warn')}</div>
           <div class="ds-k">Formal Acceptance</div><div class="ds-v">${badge(v.formalAcceptance || 'NOT_QUALIFIED', 'neutral')}</div>
         </div></div>`;
     } else if (activeTab === 'recovery') {
@@ -200,6 +201,7 @@ export default function workbenchCard(card) {
           <div class="ds-k">${esc(t.labels.stateReadable)}</div><div class="ds-v">${badge(String(r.stateReadable ?? t.unknown), r.stateReadable ? 'ok' : 'err')}</div>
           <div class="ds-k">${esc(t.labels.executionReconciled)}</div><div class="ds-v">${badge(r.executionReconciled || t.unknown, r.executionReconciled === 'RECONCILED' ? 'ok' : 'warn')}</div>
           <div class="ds-k">${esc(t.labels.storageSettled)}</div><div class="ds-v">${badge(String(r.storageSettled ?? t.unknown), r.storageSettled ? 'ok' : 'warn')}</div>
+          <div class="ds-k">Problem Codes</div><div class="ds-v">${Array.isArray(r.problemCodes) && r.problemCodes.length ? esc(r.problemCodes.join(', ')) : 'none'}</div>
         </div></div>
         <div class="ds-card">
           <div class="ds-k">${esc(t.labels.nextActions)}</div>
@@ -229,14 +231,15 @@ export default function workbenchCard(card) {
           <input class="ds-input" id="ds-adv-q" type="text" value="${esc(advisorQuestion)}" placeholder="Ask read-only advisor..." />
           <div style="margin-top:6px"><button type="button" class="ds-btn" id="ds-adv-send">${esc(t.labels.advisorSend)}</button></div>
         </div>
-        ${history.slice(-3).map((h) => `<div class="ds-card"><div class="ds-v">${esc(h.recommendation || h.summary || '')}</div></div>`).join('')}`;
+        ${history.slice(-3).map((h) => `<div class="ds-card"><div class="ds-k">${badge(h.executionKind || 'ui-queued-request')} ${badge(h.status || 'PENDING')}</div><div class="ds-v">${esc(h.recommendation || h.summary || '')}</div></div>`).join('')}`;
     } else if (activeTab === 'remote') {
       const rem = p.remote || {};
       bodyHtml = `
         <div class="ds-card"><div class="ds-kv">
-          <div class="ds-k">Bridge Status</div><div class="ds-v">${badge(rem.status || t.disconnected)}</div>
+          <div class="ds-k">Bridge Status</div><div class="ds-v">${badge(rem.status || t.disconnected, rem.status === 'CONNECTED' ? 'ok' : 'neutral')} ${rem.environment ? esc(rem.environment) : ''}</div>
           <div class="ds-k">Remote Session</div><div class="ds-v">${esc(rem.sessionRef || t.notConfigured)}</div>
-          <div class="ds-k">Event Cursor</div><div class="ds-v">${esc(rem.cursor ?? 0)}</div>
+          <div class="ds-k">Task ID</div><div class="ds-v">${esc(rem.taskId || t.notConfigured)}</div>
+          <div class="ds-k">Event Cursor</div><div class="ds-v">${esc(rem.cursor ?? 0)} (pending=${esc(rem.pendingRequests ?? 0)})</div>
         </div></div>`;
     } else if (activeTab === 'settings') {
       const search = p.searchRewrite || {};
@@ -252,6 +255,7 @@ export default function workbenchCard(card) {
           </div>
           <div class="ds-k">${esc(t.labels.searchRewrite)}</div>
           <div class="ds-v"><button type="button" class="ds-btn" id="ds-toggle-search">${search.enabled ? 'Disable' : 'Enable (Opt-in)'}</button></div>
+          <div class="ds-k">UI Authz Guard</div><div class="ds-v">rejected=${esc(p.rejectedUiMessages ?? 0)}</div>
         </div></div>`;
     }
 

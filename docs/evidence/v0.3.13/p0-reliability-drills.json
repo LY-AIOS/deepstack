@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T04:50:49.693Z",
+  "drills": {
+    "sigkillSubprocess": {
+      "ok": true,
+      "code": null,
+      "sig": "SIGKILL"
+    },
+    "residualLockDiagnosis": {
+      "ok": true,
+      "executionReconciled": "UNKNOWN",
+      "storageSettled": false,
+      "problemCodes": [
+        "envelope-unreadable",
+        "task-tx-lock-present"
+      ],
+      "locksPreserved": true
+    },
+    "t3LegalRecovery": {
+      "ok": true,
+      "attemptRecovered": 2
+    },
+    "staleAndOutOfOrderEvents": {
+      "ok": true,
+      "acceptedSeqs": [
+        6,
+        7
+      ],
+      "ignoredCount": 2
+    },
+    "upgradeRollbackUninstall": {
+      "ok": true,
+      "sequence": [
+        "0.3.13",
+        "0.3.12",
+        "0.3.13",
+        "uninstalled"
+      ]
+    }
+  }
+}

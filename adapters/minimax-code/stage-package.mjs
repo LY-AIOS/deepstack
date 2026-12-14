@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+/**
+ * Stages a self-contained, installable MiniMax Code 3.1.26 plugin + MiniApp package
+ * into an isolated target directory (e.g. `/tmp/...`), preserving `skills/` as the
+ * single canonical authority in git (zero duplicated SKILL.md files committed).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '../..');
+const templateRoot = path.join(here, 'deepstack-console');
+
+export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
+  const out = path.resolve(targetDir);
+  fs.rmSync(out, { recursive: true, force: true });
+  fs.cpSync(templateRoot, out, { recursive: true });
+
+  // Stage canonical skills into skills/<name>/SKILL.md (MiniMax Code portable subset)
+  const skillsOut = path.join(out, 'skills');
+  fs.mkdirSync(skillsOut, { recursive: true });
+  const skillRefs = [];
+  const srcSkills = path.join(repoRoot, 'skills');
+  for (const entry of fs.readdirSync(srcSkills, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const skillMd = path.join(srcSkills, entry.name, 'SKILL.md');
+    if (fs.existsSync(skillMd)) {
+      const destDir = path.join(skillsOut, entry.name);
+      fs.mkdirSync(destDir, { recursive: true });
+      fs.copyFileSync(skillMd, path.join(destDir, 'SKILL.md'));
+      skillRefs.push(`skills/${entry.name}/SKILL.md`);
+    }
+  }
+
+  // Stage self-contained MCP bridge entry under miniapp/node/
+  const nodeOut = path.join(out, 'miniapp', 'node');
+  fs.mkdirSync(path.join(nodeOut, 'lib'), { recursive: true });
+  fs.copyFileSync(path.join(repoRoot, 'lib', 'agent-bridge.mjs'), path.join(nodeOut, 'lib', 'agent-bridge.mjs'));
+  fs.copyFileSync(path.join(repoRoot, 'adapters', 'mcp-bridge', 'sdk-client.mjs'), path.join(nodeOut, 'sdk-client.mjs'));
+  const mcpServerSrc = fs.readFileSync(path.join(repoRoot, 'adapters', 'mcp-bridge', 'mcp-stdio-server.mjs'), 'utf8')
+    .replace("'../../lib/agent-bridge.mjs'", "'./lib/agent-bridge.mjs'");
+  fs.writeFileSync(path.join(nodeOut, 'mcp-entry.mjs'), mcpServerSrc, 'utf8');
+
+  // Update plugin manifest skills list and optional version (for rollback/upgrade drills)
+  const pluginJsonPath = path.join(out, '.minimax-plugin', 'plugin.json');
+  const pluginJson = JSON.parse(fs.readFileSync(pluginJsonPath, 'utf8'));
+  pluginJson.skills = skillRefs.sort();
+  if (version) pluginJson.version = version;
+  fs.writeFileSync(pluginJsonPath, `${JSON.stringify(pluginJson, null, 2)}\n`, 'utf8');
+
+  if (version) {
+    const pkgPath = path.join(out, 'package.json');
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    pkg.version = version;
+    fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
+  }
+
+  return {
+    outDir: out,
+    version: pluginJson.version,
+    skillsCount: skillRefs.length,
+    mcpEntry: path.join(nodeOut, 'mcp-entry.mjs'),
+    miniappEntry: path.join(nodeOut, 'server.mjs'),
+  };
+}
+
+if (process.argv[1] && process.argv[1].endsWith('stage-package.mjs')) {
+  const target = process.argv[2];
+  if (!target) {
+    console.error('Usage: node adapters/minimax-code/stage-package.mjs <targetDir>');
+    process.exit(2);
+  }
+  console.log(JSON.stringify(stageMiniMaxPackage(target), null, 2));
+}

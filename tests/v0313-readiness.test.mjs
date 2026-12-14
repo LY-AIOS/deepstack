@@ -62,7 +62,7 @@ test('G3-B search-rewrite: default-off, conservative whitelist, rejects metachar
   const okGrep = rewriteSearchCommand('grep -rn foo src/', { enabled: true, hasRg: true });
   assert.equal(okGrep.rewritten, true);
   assert.equal(okGrep.tool, 'rg');
-  assert.match(okGrep.command, /^rg --no-heading --color=never -n foo src\/$/);
+  assert.match(okGrep.command, /^rg --no-config --no-heading --color=never --hidden --no-ignore -n -- foo src\/$/);
 
   const okFind = rewriteSearchCommand('find src -type f -name foo.js -maxdepth 2', { enabled: true, hasFd: true });
   assert.equal(okFind.rewritten, true);
@@ -180,41 +180,47 @@ test('G1-B Pi-Web /deepstack workbench command emits ADR 0008 panel claim and su
   assert.ok(tools.has('deepstack_status'));
   assert.ok(emitted.some((e) => e.ch === 'pi-web/v1/tool-card' && e.data.tool === 'deepstack_status'));
 
-  let customProps = null;
-  let customLines = null;
-  await cmds.get('deepstack').handler('', {
-    mode: 'tui',
-    cwd: root,
-    sessionId: 'sess-wb-1',
-    ui: {
-      custom: async (factory) => {
-        const comp = factory(
-          { requestRender: () => {} },
-          {},
-          {},
-          () => {},
-        );
-        customLines = comp.render();
-        const claim = emitted.find((e) => e.ch === 'pi-web/v1/claim-ui');
-        assert.ok(claim);
-        assert.equal(claim.data.placement, 'panel');
-        assert.equal(claim.data.entry, './extensions/deepstack-pi/web/workbench.js');
-        customProps = claim.data.props();
-        claim.data.onMessage({ type: 'set-advisor-mode', mode: 'bounded-auto' });
-        claim.data.onMessage({ type: 'toggle-search-rewrite' });
-        claim.data.onMessage({ type: 'advisor-consult', question: 'Check lease safety' });
-        const updatedProps = claim.data.props();
-        assert.equal(updatedProps.advisor.mode, 'bounded-auto');
-        assert.equal(updatedProps.searchRewrite.enabled, true);
-        assert.equal(updatedProps.advisor.callsUsed, 1);
-        comp.handleInput('q');
+  const tempRepo = makeTempRepo();
+  try {
+    let customProps = null;
+    let customLines = null;
+    await cmds.get('deepstack').handler('', {
+      mode: 'tui',
+      cwd: tempRepo,
+      sessionId: 'sess-wb-1',
+      ui: {
+        custom: async (factory) => {
+          const comp = factory(
+            { requestRender: () => {} },
+            {},
+            {},
+            () => {},
+          );
+          customLines = comp.render();
+          const claim = emitted.find((e) => e.ch === 'pi-web/v1/claim-ui');
+          assert.ok(claim);
+          assert.equal(claim.data.placement, 'panel');
+          assert.equal(claim.data.entry, './extensions/deepstack-pi/web/workbench.js');
+          customProps = claim.data.props();
+          claim.data.onMessage({ type: 'set-advisor-mode', mode: 'bounded-auto' });
+          claim.data.onMessage({ type: 'toggle-search-rewrite' });
+          claim.data.onMessage({ type: 'advisor-consult', question: 'Check lease safety' });
+          await new Promise((r) => setTimeout(r, 80));
+          const updatedProps = claim.data.props();
+          assert.equal(updatedProps.advisor.mode, 'bounded-auto');
+          assert.equal(updatedProps.searchRewrite.enabled, true);
+          assert.equal(updatedProps.advisor.callsUsed, 1);
+          comp.handleInput('q');
+        },
       },
-    },
-  });
+    });
 
-  assert.ok(customProps);
-  assert.equal(customProps.verification.formalAcceptance, 'NOT_QUALIFIED');
-  assert.ok(Array.isArray(customLines) && customLines.length >= 3);
+    assert.ok(customProps);
+    assert.equal(customProps.verification.formalAcceptance, 'NOT_QUALIFIED');
+    assert.ok(Array.isArray(customLines) && customLines.length >= 3);
+  } finally {
+    fs.rmSync(tempRepo, { recursive: true, force: true });
+  }
 
   // Verify web modules are self-contained (zero external imports)
   for (const rel of ['extensions/deepstack-pi/web/workbench.js', 'extensions/deepstack-pi/web/tool-card.js']) {
@@ -224,7 +230,10 @@ test('G1-B Pi-Web /deepstack workbench command emits ADR 0008 panel claim and su
 
   // Verify MiniMax Code adapter manifests stay aligned with canonical plugin.json version
   const canonicalVersion = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8')).version;
-  for (const rel of ['adapters/minimax-code/plugin.json', 'adapters/minimax-code/miniapp.json']) {
+  for (const rel of [
+    'adapters/minimax-code/deepstack-console/.minimax-plugin/plugin.json',
+    'adapters/minimax-code/deepstack-console/package.json',
+  ]) {
     const manifest = JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
     assert.equal(manifest.version, canonicalVersion, `${rel} version must match plugin.json`);
   }

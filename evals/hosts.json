@@ -610,7 +610,7 @@
           "scope": "current",
           "outcome": "PASS",
           "ciAsserts": false,
-          "summary": "Clean-room npm pack deepstack-0.3.13.tgz installed into isolated PI_CODING_AGENT_DIR and verified in headless Chromium against @agegr/pi-web 0.22.2: /deepstack opened non-blocking ADR 0008 right-panel tab (DeepStack, Stop agent hidden), rendered observe-guarded mode across all 8 tabs, switched zh-CN/EN, completed Settings + read-only Advisor round-trip (1/3 budget), closed cleanly, /deepstack-status persisted across page reload, and external CLIs (readonly-guard.mjs, writer-lease.mjs) verified clean/UNLOCKED. parallel-agents/isolated-workspace remain unknown; older pi-web 0.15.0 pre-dates ADR 0008 and falls back to TUI.",
+          "summary": "Clean-room npm pack deepstack-0.3.13.tgz installed into isolated PI_CODING_AGENT_DIR and verified in headless Chromium against @agegr/pi-web 0.22.2: /deepstack opened non-blocking ADR 0008 right-panel tab (DeepStack, Stop agent hidden), rendered real .deepstack/ task/lease/remote/verification state across all 8 tabs, switched zh-CN/EN, rejected forged privileged UI messages, completed UI advisor-consult -> Mac MCP answer -> independent Reviewer review_submit -> Refresh PASS, survived client disconnect/reconnect without duplicate dispatch, and verified external CLIs clean/UNLOCKED. parallel-agents/isolated-workspace remain unknown (SEQUENTIAL_FALLBACK); older pi-web 0.15.0 pre-dates ADR 0008 and falls back to TUI; .90 production VM remains NOT_RUN.",
           "capabilities": [
             "readonly-execution",
             "external-cli",
@@ -712,6 +712,21 @@
             "readonly-execution",
             "native-goal",
             "model-policy"
+          ]
+        },
+        {
+          "id": "minimax-ds0313-miniapp-20261214",
+          "recordedAt": "2026-12-14",
+          "pluginVersion": "0.3.13",
+          "hostVersion": "MiniMax Code 3.1.26 (isolated staging & MiniApp Node runtime + MCP stdio)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Verified MiniMax Code 3.1.26 adapter (deepstack-console): staged 14 canonical skills without git duplication, validated start(context) loopback HTTP server + <2s dispose() + Playwright MiniApp console UI + 10-tool MCP stdio client connected to isolated Pi-Web 0.22.2 gateway (task_status/task_message/events_poll/advisor_consult), plus 0.3.13->0.3.12->0.3.13->uninstall in /tmp without mutating live ~/.minimax. Live Desktop GUI click-install and parallel-agents/isolated-workspace remain unverified (SEQUENTIAL_FALLBACK).",
+          "capabilities": [
+            "skill-loading",
+            "readonly-execution"
           ]
         }
       ]
