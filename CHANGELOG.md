@@ -9,11 +9,14 @@
 - **G1-B Pi-Web 独立 NPM 插件与 `/deepstack` 右侧工作台**：完善根包 `pi-package` 清单与 `files` 闭包（`npm pack` 99 文件自包含），在 `extensions/deepstack-pi/` 新增 `/deepstack` 命令（通过 ADR 0008 `pi-web/v1/claim-ui` `placement: "panel"` 打开右侧独立工作台，兼容 Pi CLI TUI 回退）与只读 `deepstack_status` 工具（`pi-web/v1/tool-card`），提供 `web/workbench.js`（概览、任务/租约、质量/验收、恢复诊断、性能/搜索、顾问/Hive、远程连接、设置；中英双语与主题变量跟随）。在隔离 `@agegr/pi-web@0.22.2` 中完成干净安装与 Playwright 无头 Chromium 端到端交互验证。
 - **G1-C / G1-D / G1-E 契约与适配**：新增 `lib/advisor-contract.mjs`（只读、凭据脱敏、预算与递归限制，默认关闭 `proactive`）、`lib/agent-bridge.mjs`（跨宿主 MCP 最小工具集与乱序/过期事件对账）及 `adapters/minimax-code/`（复用单一 `skills/` 与只读控制台模型）。
 - **G2 三态恢复诊断与 G3/G3-B 性能及搜索优化**：新增 `lib/recovery-diagnostics.mjs`（`stateReadable` / `executionReconciled` / `storageSettled` 分离与基于证据的 `next` 恢复建议，不自动删锁）、`lib/perf-metrics.mjs`（p50/p95/p99 分位数与有界采集，接入 `scripts/bench-chain.mjs`）及默认关闭的保守搜索改写 `lib/search-rewrite.mjs`（`grep`/`find` → `rg`/`fd`）。
+- **R2-05 可靠性补验与搜索八项核验**：新增 `tests/v0313-r2-05-reliability-verification.test.mjs`（5/5）——真实持租执行者中断、真实写入中断、真实 Bridge 进程崩溃重启重放（回执去重）、零删锁的合法释放/handoff/redispatch/重新领取链、真实 v0.3.12 制品跨版本读写与外来 schema 明确拒绝；新增 `tests/v0313-r2-05-search-verification.test.mjs`（8/8）——非递归、stdin、输出格式、隐藏文件、符号链接、find 根目录、退出码、工具可用性。搜索耗时/输出量一次性实测记录于 `docs/evidence/v0.3.13/r2-05-search-verification.r2.json`；自动转换保持默认关闭。
 
 ### Fixed
 
 - **R2-01D §2D 双派发缺陷**：`task_submit` 曾在信封重放（`envRes.replayed`）时无条件重派发 pi-web，可能让主机在未确认状态下重复执行；现按信封重放门控——重放且任务快照存在时返回既有状态（`deduplicated:true`），快照丢失时 fail-closed 409 `task-already-dispatched-unconfirmed` 并给出对账提示（`1ce3479`；反例 `3988855`/`df894c6`）。
 - **R2-01B/C 证据与会话绑定**：reviewer 证据绑定候选 sha+tree（`ef61ae6`）；workbench 任务绑定真实 bridge 会话并强制 review 证据合同（`6c056e1`）。
+- **R2-05 搜索改写保守修正**：`lib/search-rewrite.mjs` —— `grep -h` 映射 `rg --no-filename`（rg 的 `-h` 是 --help）；无路径参数（stdin）与无 `-r`（非递归）的 grep 一律 DECLINE；find 改写收窄至字面 `-name` + `-type f`（glob/`*` 形态按 shell 元字符拒绝）；rg 补 `-H` 保持 `grep -r` 文件名输出语义（两工具实测验证）。`extensions/deepstack-pi` 接入 rg/fd 可用性探测，无工具宿主 fail-closed。
+- **R2-05 恢复诊断误报修复**：`lib/recovery-diagnostics.mjs` 的 `diagnoseRecoveryState` 曾以不存在的 `ok` 字段判读 `showEnvelope` 结果，健康信封被误报 `stateReadable=false` + `envelope-unreadable`；改为以 `status === 'PASS'` 判读可读性。
 
 ### Changed
 

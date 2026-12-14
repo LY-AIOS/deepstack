@@ -162,7 +162,9 @@ test('search-rewrite defaults to exact semantics (--hidden --no-ignore) with 0 o
   assert.equal(filtered.semanticMode, 'gitignore-filtered');
   assert.doesNotMatch(filtered.command, /--no-ignore/);
 
-  const fdExact = rewriteSearchCommand('find . -name app.mjs', { enabled: true });
+  // R2-05: the find rewrite now requires a literal -name plus -type f (verified
+  // equivalent output form); the glob-less/no-type forms DECLINE by design.
+  const fdExact = rewriteSearchCommand('find . -type f -name app.mjs', { enabled: true });
   assert.equal(fdExact.rewritten, true);
   assert.match(fdExact.command, /--hidden --no-ignore/);
 });

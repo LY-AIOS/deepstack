@@ -62,7 +62,9 @@ test('G3-B search-rewrite: default-off, conservative whitelist, rejects metachar
   const okGrep = rewriteSearchCommand('grep -rn foo src/', { enabled: true, hasRg: true });
   assert.equal(okGrep.rewritten, true);
   assert.equal(okGrep.tool, 'rg');
-  assert.match(okGrep.command, /^rg --no-config --no-heading --color=never --hidden --no-ignore -n -- foo src\/$/);
+  // R2-05: -H keeps rg filenames on for single-file recursive greps (grep -r always
+  // prints them; rg drops them for one explicit file without -H — verified).
+  assert.match(okGrep.command, /^rg --no-config --no-heading --color=never --hidden --no-ignore -n -H -- foo src\/$/);
 
   const okFind = rewriteSearchCommand('find src -type f -name foo.js -maxdepth 2', { enabled: true, hasFd: true });
   assert.equal(okFind.rewritten, true);

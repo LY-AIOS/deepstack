@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "task": "R2-05 search verification (instruction section 6)",
+  "date": "2026-12-14",
+  "host": {
+    "platform": "darwin arm64",
+    "node": "v26.13.0",
+    "ripgrep": "15.2.0 (rev e89fff89ac)",
+    "fd": "10.5.0",
+    "grep": "BSD grep 2.6.0-FreeBSD (GNU compatible)",
+    "find": "BSD find (macOS, no --version flag)",
+    "git": "2.54.0 (Apple Git-157)"
+  },
+  "honestLimits": [
+    "GNU grep/find were not verifiable on this host; only BSD implementations were exercised.",
+    "The benchmark below is a one-shot measurement recorded here, not a permanent test; it is not re-run by CI.",
+    "Search test real-execution comparisons skip honestly when rg/fd are absent from PATH (both present on this host)."
+  ],
+  "mandatedChecks": {
+    "testFile": "tests/v0313-r2-05-search-verification.test.mjs",
+    "result": "8/8 pass (244ms, re-run 2026-12-14 in this session)",
+    "items": [
+      {
+        "item": "non-recursive search",
+        "result": "PASS",
+        "behavior": "grep without -r DECLINEs (rg would recurse into directory args; grep errors there); single-file grep gains nothing (subtraction principle)"
+      },
+      {
+        "item": "stdin",
+        "result": "PASS",
+        "behavior": "grep with only a pattern (no path args) DECLINEs: plain grep reads stdin while rg searches the CWD tree — not provably equivalent"
+      },
+      {
+        "item": "output format",
+        "result": "PASS",
+        "behavior": "grep -h maps to rg --no-filename (rg -h is --help, verified ripgrep 15.2.0); rg gets -H unless -h/--no-filename because grep -r always prints filenames while rg drops them for a single explicit file (both tools verified)"
+      },
+      {
+        "item": "hidden files",
+        "result": "PASS",
+        "behavior": "library emits --hidden --no-ignore by default (exact semantics); grep -r and rg --hidden agree on fixtures; without --hidden rg would miss them"
+      },
+      {
+        "item": "symlinks",
+        "result": "PASS",
+        "behavior": "no symlinked-directory descent in either tool; -type f excludes symlink entries in both; symlink-privileged runners exercised for real"
+      },
+      {
+        "item": "find roots",
+        "result": "PASS",
+        "behavior": "relative/absolute/maxdepth rewritten forms match find exactly on fixtures; divergent forms DECLINE (glob-less root misread, non-files-only dirs); rewrite now requires literal -name plus -type f (fd 10.5.0 verified: glob-less fd misreads the root, directory entries diverge on trailing slash)"
+      },
+      {
+        "item": "exit codes",
+        "result": "PASS",
+        "behavior": "no-match rg==grep==1 and fd==find==0 verified by real execution"
+      },
+      {
+        "item": "tool availability",
+        "result": "PASS",
+        "behavior": "declines are fail-closed (rg-unavailable / fd-unavailable); default stays off (opt-in-disabled); extensions/deepstack-pi now probes rg/fd availability and passes hasRg/hasFd so the rewrite signal stays honest on hosts without them"
+      }
+    ]
+  },
+  "libraryFixesFromVerification": [
+    "lib/search-rewrite.mjs: grep -h / --no-filename now maps to rg --no-filename (previously rg -h = --help would have been emitted).",
+    "lib/search-rewrite.mjs: grep without path args DECLINEs (stdin-or-no-path); plain grep reads stdin, rg searches CWD.",
+    "lib/search-rewrite.mjs: grep without -r DECLINEs (non-recursive-grep-skipped); rg recurses into directory args where grep errors.",
+    "lib/search-rewrite.mjs: find rewrite narrowed to literal -name plus -type f (find-requires-name-literal-and-type-f); glob/star forms DECLINE as shell metacharacters.",
+    "lib/search-rewrite.mjs: rg receives -H unless -h/--no-filename, keeping grep -r filename-output semantics (verified both tools)."
+  ],
+  "benchmark": {
+    "method": "one-shot alternating measurement on the real repository corpus; 5 rounds each; wall-clock ms via process.hrtime, stdout bytes and line counts; the library-produced command string was executed verbatim (no shell).",
+    "corpus": "repository root; pattern \"evidence\" over lib scripts tests docs (grep form) and find . -type f -name verify.mjs (the only find shape the library rewrites).",
+    "grepVsRg": {
+      "original": "grep -rn evidence lib scripts tests docs",
+      "rewritten": "rg --no-config --no-heading --color=never --hidden --no-ignore -n -H -- evidence lib scripts tests docs",
+      "grepMs": [
+        28.32,
+        26.73,
+        26.49,
+        25.45,
+        27.33
+      ],
+      "rgMs": [
+        7.19,
+        8.67,
+        6.99,
+        10,
+        8.44
+      ],
+      "outputIdentical": true,
+      "bytesEach": 133130,
+      "linesEach": 794,
+      "exitStatusEach": 0,
+      "verdict": "rg ~3x faster on this corpus with byte-identical output (5/5 rounds)"
+    },
+    "findVsFd": {
+      "original": "find . -type f -name verify.mjs",
+      "rewritten": "fd --color=never --hidden --no-ignore --type f --glob verify.mjs .",
+      "findMs": [
+        16.72,
+        14.67,
+        14.76,
+        15.16,
+        14.29
+      ],
+      "fdMs": [
+        11.68,
+        9.99,
+        9.81,
+        9.51,
+        11.15
+      ],
+      "outputIdentical": true,
+      "bytesEach": 21,
+      "linesEach": 1,
+      "exitStatusEach": 0,
+      "verdict": "small absolute gain (~4ms), startup-dominated; the rewritten shape is narrow (literal -name only, no glob/star forms)"
+    }
+  },
+  "decision": {
+    "autoRewriteDefault": "off (unchanged; opt-in only)",
+    "rationale": "Per instruction: optimizations without proven benefit stay disabled. The find rewrite shows no meaningful benefit (startup-dominated, narrow shape) and stays disabled. The grep rewrite shows a real but small absolute gain at this corpus scale (~20ms saved on a 133KB result set); it remains available strictly as opt-in. No complex shell parser was built and no global command substitution was installed; Pi-native search tools and rg/fd recommendation strategy remain the priority path."
+  }
+}

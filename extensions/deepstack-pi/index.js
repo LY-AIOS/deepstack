@@ -9,6 +9,7 @@
  *   zero extra LLM requests on preflight, zero auto writer lease / envelope writes on read-only tasks.
  * - Uses `deepstack` namespace for status/widget/commands to avoid downstream extension conflicts.
  */
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -815,7 +816,26 @@ export function createDeepStackExtension(options = {}) {
         if (toolLower === 'bash' && state.workbenchPrefs?.searchRewriteEnabled === true && typeof event?.input?.command === 'string') {
           const core = await loadCoreModulesAsync(bridge.deepstackRoot);
           if (core.searchRewrite?.rewriteSearchCommand) {
-            const rw = core.searchRewrite.rewriteSearchCommand(event.input.command, { enabled: true });
+            // R2-05: wire tool availability so the rewrite signal stays honest on
+            // hosts without rg/fd. Cached on state (mirrors the searchStats lazy-init
+            // pattern; no module globals), fail-closed to false on any probe error.
+            state.searchToolAvailability = state.searchToolAvailability || {};
+            const probeTool = (bin) => {
+              if (!state.searchToolAvailability[bin]) {
+                state.searchToolAvailability[bin] = new Promise((resolve) => {
+                  try {
+                    const child = spawn(bin, ['--version'], { shell: false, stdio: 'ignore', timeout: 3000 });
+                    child.on('error', () => resolve(false));
+                    child.on('close', (code) => resolve(code === 0));
+                  } catch {
+                    resolve(false);
+                  }
+                });
+              }
+              return state.searchToolAvailability[bin];
+            };
+            const [hasRg, hasFd] = await Promise.all([probeTool('rg'), probeTool('fd')]);
+            const rw = core.searchRewrite.rewriteSearchCommand(event.input.command, { enabled: true, hasRg, hasFd });
             state.searchStats = state.searchStats || { inspected: 0, rewrites: 0 };
             state.searchStats.inspected += 1;
             if (rw.rewritten) state.searchStats.rewrites += 1;
