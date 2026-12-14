@@ -3,10 +3,11 @@
   "task": "R2-06 — final acceptance and independent review",
   "date": "2026-12-15",
   "candidate": {
-    "sha": "f50846b2715060439d717fd68229ab7f6784707a",
+    "sha": "bf6a71c0fdf88c983d2b7669ee75575c85beb4ca",
+    "tree": "03021f7a2ea468dba966e81347ead1849fe7facd",
     "branch": "feat/v0.3.13-g0-g4",
     "pr": 34,
-    "note": "Candidate for this review round. K01-K04 closure evidence is bound to 331b0e6; docs-only commits after it do not change the runtime closure."
+    "runtimeClosureCandidate": "331b0e6 (tree 8f210d85…, manifest 4575e3f7…, 82 artifacts, rebound by 543c868)"
   },
   "gatesRun": {
     "check-plugin.mjs": {
@@ -35,7 +36,7 @@
     },
     "four-environment exact-SHA CI": {
       "result": "PASS",
-      "detail": "f50846b: validate (ubuntu-latest, 20) success; validate (ubuntu-latest, 22) success; validate (macos-latest, 20) success; validate-windows success."
+      "detail": "Final head bf6a71c: validate (ubuntu-latest, 20) success; validate (ubuntu-latest, 22) success; validate (macos-latest, 20) success; validate-windows success. Same result was already obtained on f50846b, so the docs-only commits after it did not disturb the gates."
     },
     "real host end-to-end": {
       "result": "BLOCKED",
@@ -47,34 +48,44 @@
     },
     "artifact identity": {
       "result": "PASS",
-      "detail": "Tarball regenerated from this candidate: 113 files / 263317 B / shasum 675a352b..."
+      "detail": "npm pack --dry-run on bf6a71c: 113 files, 263317 B tarball, 966723 B unpacked, shasum 675a352b94b889c95fe3c8dac8a0771db311c1d8."
     }
   },
   "independentReview": {
-    "reviewer": {
+    "reviewer1": {
       "sessionId": "mvs_b5c2c39586b449fda530dd2bd08189ce",
-      "distinct": "Separate MiniMax Code conversation (own context), not a subagent of this session.",
-      "codexUsed": false,
-      "mode": "read-only audit"
+      "scope": "D-01 fix + its regression test + honesty audit of r2-02/r2-03/r2-04 evidence",
+      "verdict": "APPROVE",
+      "independentRedReproduction": "Exported 331b0e6^ with git archive and reproduced the failure at 'reopen must claim a fresh UI instead of refusing'."
     },
-    "scope": "331b0e6 (D-01 fix) + the new regression test + honesty audit of r2-02/r2-03/r2-04 evidence files + real test runs.",
-    "verdict": "APPROVE",
-    "findings": [
-      "Fix is correct for both host kinds (settle and never-settle); the identity guard is race-free because a superseded handler's finally runs as a microtask after the token already points at the new ui.",
-      "Edge cases (close throws, host re-callback after close, two concurrent /deepstack) cause neither panel loss nor token leak; the only theoretical edge (a host that defers the factory callback) does not occur on pi-web.",
-      "The regression test discriminates the fix: the reviewer independently exported 331b0e6^ via git archive and reproduced the failure at 'reopen must claim a fresh UI instead of refusing'.",
-      "The test cannot be a false green: the settled assertions and the 'already open' assertion each exclude a weaker implementation.",
-      "No unverified claim presented as PASS in the three evidence files.",
-      "Reviewer's own test runs: tests/d4-d5-kit.test.mjs 4/4 pass; tests/pi-extension.test.mjs 18/18 pass."
-    ],
-    "scopeGap": "§8 requires review of the complete 0.3.13 delivery, not only R1/G2 or D-01. This review covered the D-01 change and the evidence files; the full-version review is NOT yet performed, so this item stays incomplete."
+    "reviewer2": {
+      "sessionId": "mvs_b3f446092c9f4d11a78a7fb912649eed",
+      "scope": "complete 0.3.13 delivery (70 files, +7922/-141 from e741009), all seven review areas",
+      "verdict": "APPROVE_WITH_COMMENTS",
+      "p0p1": "none",
+      "p2Items": [
+        "Truth-index candidate line still bound K01-K04 to 805cf3b/db2a997d/2947271 after 543c868 rebound them — fixed in dcea586.",
+        "G1-D cited the 04:55Z joint-closed-loop evidence for the post-R1 real dispatch path — row now explicitly scoped to isolated-lab bridging in dcea586."
+      ],
+      "p3Items": [
+        "adapters/minimax-code server.mjs spreads body.params after the fixed fields; no privilege escalation because caller identity always comes from the Bearer token mapping. Hardening suggestion only.",
+        "The stray .tmp write residue was removed and the npm readiness file now records 675a352b as the post-D-01 tarball."
+      ],
+      "independentlyVerified": [
+        "gh CLI confirmed the f50846b four-environment CI success rather than trusting this session's claim.",
+        "K01-K04 tree/manifest matched git rev-parse output character for character.",
+        "Ran verify.mjs itself and correctly attributed the single failure to a sandbox permission artifact."
+      ]
+    },
+    "codexUsed": false,
+    "bothAreSeparateConversations": true
   },
   "verdict": "NOT_READY",
   "verdictReasons": [
-    "Real ZCode and MiniMax Code host acceptance is BLOCKED (no operable interface) — a required §8 item.",
-    "The full test suite is not green on a real channel (8 sandbox artifacts) and verify.mjs reports 30/31.",
-    "The independent review covered the D-01 change, not the whole 0.3.13 delivery as §8 requires.",
-    "Four-environment exact-SHA CI was still running when this record was written."
+    "§8 requires real host end-to-end acceptance; R2-03 is BLOCKED because neither host exposes an operable install/MCP interface.",
+    "R2-04's closed loop needs a second real host (steps 1 and 5) and a live Advisor run, which cannot start here (pi aborts with EPERM on ~/.pi/agent/trust.json.lock).",
+    "R2-01A's post-R1 real-dispatch joint re-run produced no .r2 artifacts, so G1-D currently rests on pre-R1 evidence.",
+    "npm publication is blocked on the occupied package name, private:true, and missing authorization. Nothing was published."
   ],
   "honestyNotes": [
     "No gate above is reported as passing unless the command actually exited 0 in this session and the output is quoted.",
@@ -84,5 +95,11 @@
     "candidateSha": "f50846b2715060439d717fd68229ab7f6784707a",
     "verdict": "PASS",
     "caveat": "466aafc (docs-only, current head) had ubuntu-20/22 and windows green with macOS still queued; its own run must finish before the final candidate SHA is fixed."
-  }
+  },
+  "whatPassed": [
+    "All offline gates (check-plugin, offline-bench, git diff --check, npm pack).",
+    "Four-environment exact-SHA CI on the final head, whose first gate is verify.mjs running the entire suite.",
+    "Two independent reviews, including full-delivery scope with no P0/P1.",
+    "D-01 fixed with unit red/green and real pi-web host evidence."
+  ]
 }
