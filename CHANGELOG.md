@@ -10,9 +10,15 @@
 - **G1-C / G1-D / G1-E 契约与适配**：新增 `lib/advisor-contract.mjs`（只读、凭据脱敏、预算与递归限制，默认关闭 `proactive`）、`lib/agent-bridge.mjs`（跨宿主 MCP 最小工具集与乱序/过期事件对账）及 `adapters/minimax-code/`（复用单一 `skills/` 与只读控制台模型）。
 - **G2 三态恢复诊断与 G3/G3-B 性能及搜索优化**：新增 `lib/recovery-diagnostics.mjs`（`stateReadable` / `executionReconciled` / `storageSettled` 分离与基于证据的 `next` 恢复建议，不自动删锁）、`lib/perf-metrics.mjs`（p50/p95/p99 分位数与有界采集，接入 `scripts/bench-chain.mjs`）及默认关闭的保守搜索改写 `lib/search-rewrite.mjs`（`grep`/`find` → `rg`/`fd`）。
 
+### Fixed
+
+- **R2-01D §2D 双派发缺陷**：`task_submit` 曾在信封重放（`envRes.replayed`）时无条件重派发 pi-web，可能让主机在未确认状态下重复执行；现按信封重放门控——重放且任务快照存在时返回既有状态（`deduplicated:true`），快照丢失时 fail-closed 409 `task-already-dispatched-unconfirmed` 并给出对账提示（`1ce3479`；反例 `3988855`/`df894c6`）。
+- **R2-01B/C 证据与会话绑定**：reviewer 证据绑定候选 sha+tree（`ef61ae6`）；workbench 任务绑定真实 bridge 会话并强制 review 证据合同（`6c056e1`）。
+
 ### Changed
 
 - **G0 发布后真值收口（Issue #33）**：对齐 `docs/reviews/2026-12-11-v0312-release-qualification.md`、`docs/V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md`、`AGENTS.md`（补全 `scripts/` 与 `caller-declared` / `authority-authorized` 语义）并归档 `docs/V0.3.13-CHARTER.md`；全部版本清单、`evals/hosts.json` 与 K01–K04 运行时闭包证据同步更新至 `0.3.13`。
+- **R2-01E 构建清单闭包扩展**：将已发布产品面 `adapters/`（MCP bridge / advisor runner / SDK client / MiniApp console）并入构建 manifest 闭包（70→82 制品，manifest `6dc27c6…`），K01–K04 闭包证据重绑至候选 `a6419b1`（`a6419b1`/`b7af91d`）。manifest 仍为运行时闭包，非 NPM 整包。
 
 ### 资格边界
 

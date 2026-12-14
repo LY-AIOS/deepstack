@@ -14,7 +14,25 @@
 
 ---
 
-## 2. G0–G4 Full Reconciliation Matrix
+## 2. Current Status Index (R2, updated 2026-12-14)
+
+> 本节为当前真值索引；§3 矩阵保留撰写时点结论。矩阵中的 PASS（含 Isolated Lab）只证明隔离环境验证成立，不构成产品化或真实宿主验收结论。按 PR #34 审计与 R2 指令：真实 ZCode MCP client 与真实 MiniMax Code Plugin（§9 items 1–4、9–10）为 **NOT_RUN**；G1-B/C/D/E 产品化与 G3 搜索等价（§7/§8/§12）为 **NOT_STARTED**。
+
+- **当前候选**：分支 `feat/v0.3.13-g0-g4`；K01–K04 闭包证据绑定候选 `a6419b1`（tree `4a674fc…`、构建 manifest `6dc27c6…`、82 制品，含 `adapters/` 产品面）。最终候选在 R2-06 全量门禁完成后固定。
+- **R2-01 正确性整改**（均已提交并本地实测）：
+  - R2-01A 脚本修正 `94b08ac`；**真实重跑待补**（沙盒阻断 unlink/rename：npm 缓存重定向到可写目录后 `_cacache/tmp` 仍 EPERM，2026-12-14 实测无效；须真实通道重跑）。
+  - R2-01B reviewer 证据绑定候选 sha+tree：`ef61ae6`。
+  - R2-01C workbench 绑定真实 bridge 会话 + review 证据合同：`6c056e1`（证据重绑 `60b945d`）。
+  - R2-01D 七场景核验与两项 §2D 双派发缺陷修复：`3988855`/`df894c6`（反例）+ `1ce3479`（修复）——信封重放门控，重放时快照存在则返回既有状态（`deduplicated:true`），快照丢失则 fail-closed 409 `task-already-dispatched-unconfirmed` 并给出对账提示；相关测试改为断言正确行为，6/6 通过，五个网关测试文件零回归。
+  - R2-01E `adapters/` 并入构建 manifest 闭包：`a6419b1`（证据重绑 `b7af91d`）；d4-d5-kit 4/4、managed-auth 6/6、全仓无旧哈希残留。
+- **未开始（需真实通道）**：R2-02 Pi-Web 产品化 + 真实浏览器验证、R2-03 真实 ZCode / MiniMax Code 宿主验收、R2-04 Advisor/Hive/Mac↔Pi-Web 最小真实闭环、R2-05 可靠性补验 + 搜索核验、R2-06 全量门禁 + 独立 Reviewer（须独立会话/模型，同会话子代理不计）。
+- **门禁现状（沙盒实测）**：`verify.mjs` 30/31（唯一失败为已知沙盒伪失败：npm 缓存 EPERM / hooks 路径权限签名，与代码无关）；`check-plugin.mjs` 通过（`manifests=3 skills=14 route_cases=10`）。全量门禁须在真实通道复跑（R2-06）。
+- **#33 验收状态**：文档对账与状态索引已完成（本文件、`2026-12-11-v0312-release-qualification.md`、`V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md` 的状态索引头），`check-plugin` 通过；issue 保持 OPEN，待真实通道全量测试套件转绿（R2-06）后关闭。
+- **发布边界不变**：候选不写成正式 Latest；不合并、不建 Tag/Release、不发布 NPM、Managed 默认关闭、`.90`/`.93` 未触碰。
+
+---
+
+## 3. G0–G4 Full Reconciliation Matrix (point-in-time record as written)
 
 | Stage | Scope | Verdict | Concrete Evidence & Honest Boundaries |
 | --- | --- | --- | --- |
@@ -24,14 +42,15 @@
 | **G1-C** | Read-only Advisor (`off`/`manual`/`bounded-auto`, `proactive: false` default) & bounded sequential Hive | **PASS** | `lib/advisor-contract.mjs`, `adapters/mcp-bridge/advisor-runner.mjs`, `docs/evidence/v0.3.13/advisor-hive-verification.json`. Verified live non-Codex model (`pi` / `magpie` / `minimax-code/MiniMax-M3.1-Flash`, `27.2s`, secrets redacted, `readOnlyVerified: true`), sequential `Coordinator -> Worker -> Advisor -> Tester -> Independent Reviewer` flow, and counterexamples (Codex blocked, self-review `independence-unsupported`, budget exhaustion at 4, depth=1 recursion, proactive disabled). Auto-parallel Hive remains disabled (`NOT_RUN`). |
 | **G1-D** | Cross-host MCP / SDK Agent Bridge (`10` tools, idempotency, SSE/cursor, disconnect/reconnect) | **PASS (Isolated Lab)** / **NOT_RUN (.90 VM)** | `lib/agent-bridge.mjs`, `adapters/mcp-bridge/{ops-piweb-gateway.mjs,sdk-client.mjs,mcp-stdio-server.mjs}`, `docs/evidence/v0.3.13/mcp-joint-closed-loop.json`. Verified Mac `zcode` + `minimax-code` + `reviewer` MCP stdio clients against real `@agegr/pi-web@0.22.2` (`task-joint-0313`, `requestId` deduplication, UI advisor queue -> Mac answer -> `review_submit`, kill/reconnect cursor continuity, stale-attempt `409`, `arbitrary_shell` `400`). `.90` production VM deployment/cutover is `NOT_RUN` (OPS-gated). |
 | **G1-E** | MiniMax Code `3.1.26` Plugin & MiniApp (`deepstack-console`, single-authority `skills/`) | **PASS (Isolated Lab)** | `adapters/minimax-code/deepstack-console/`, `adapters/minimax-code/stage-package.mjs`, `docs/evidence/v0.3.13/minimax-code-verification.json`, `docs/evidence/v0.3.13/screenshots/minimax-miniapp-console.png`. Verified `start(context)` loopback HTTP + `<2s` `dispose()`, 14 canonical skills staged without git duplication, 10-tool MCP stdio client, and `0.3.13 -> 0.3.12 -> 0.3.13 -> uninstall` in `/tmp` without mutating `/Users/pwl/.minimax`. |
-| **G2** | P0 Reliability & Recovery Drills + K01–K04 Runtime Closure | **PASS** | `lib/recovery-diagnostics.mjs` (3-state `stateReadable`/`executionReconciled`/`storageSettled`), `docs/evidence/v0.3.13/p0-reliability-drills.json`, `tests/v0313-joint-bridge-and-drills.test.mjs`, and `docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json` rebound to final `0.3.13` runtime commit. Verified SIGKILL child, residual `.tx.lock` + dead holder without auto-lock deletion, corrupted `review-evidence.json` fail-closed, legal T3 recovery, stale/out-of-order events, and upgrade/rollback. |
+| **G2** | P0 Reliability & Recovery Drills + K01–K04 Runtime Closure | **PASS** | `lib/recovery-diagnostics.mjs` (3-state `stateReadable`/`executionReconciled`/`storageSettled`), `docs/evidence/v0.3.13/p0-reliability-drills.json`, `tests/v0313-joint-bridge-and-drills.test.mjs`, and `docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json` rebound to the R2-01E shipped-product-closure candidate `a6419b1` (manifest `6dc27c6…`, 82 artifacts; supersedes the earlier 70-artifact binding). Verified SIGKILL child, residual `.tx.lock` + dead holder without auto-lock deletion, corrupted `review-evidence.json` fail-closed, legal T3 recovery, stale/out-of-order events, and upgrade/rollback. |
 | **G3 / G3-B** | Performance Percentiles & Conservative Search Rewrite (`--hidden --no-ignore`) | **PASS** | `lib/perf-metrics.mjs`, `lib/search-rewrite.mjs` (default-OFF, exact `--hidden --no-ignore` semantics, `0` omissions vs `grep`/`find`), `docs/evidence/v0.3.13/g3-performance-baseline.json` (`benchChainP50Ms: 88.61`, `recoveryP50Ms: 200.83`, `piWebRoundtripMs.p50Ms: 2.34`, `grepExactOmissions: 0`; opaque LLM stream OS kernel `gitProcessCount` marked `UNKNOWN`). |
 | **G4** | Final Candidate & Release Gates | **PENDING_CI_AND_REVIEW** | Local 5 gates (`verify.mjs`, `node --test`, `check-plugin.mjs`, `offline-bench.mjs`, `git diff --check`) + K01–K04 closure rebind + 4-platform GitHub Actions exact-SHA CI executed after final commit; formal Tag/Release/NPM publish await user authorization. |
 
 ---
 
-## 3. Archived Out-of-Scope Long-Term Items (Not in v0.3.13)
+## 4. Archived Out-of-Scope Long-Term Items (Not in v0.3.13)
 
+- Full NPM tarball closure beyond the runtime manifest: the build manifest intentionally covers the shipped runtime closure only; `skills/`, `templates/`, `LICENSE`, and `README` are documentation/non-runtime and stay outside — the manifest is not the NPM package.
 - Automatic multi-host parallel Hive scheduler and cross-host distributed lock manager.
 - `.90` / `.93` production trust root, signing keys, formal ledger, and Managed production cutover (owned by `AIOS-OPS`).
 - Automated `grep`/`find` shell rewriting enabled by default (kept default-OFF opt-in).
