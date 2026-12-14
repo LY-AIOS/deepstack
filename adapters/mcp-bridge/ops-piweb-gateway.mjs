@@ -199,12 +199,19 @@ export function createOpsPiWebGateway({
     return { accepted, refused, status: res.status, json: res.json, text: res.text };
   }
 
-  // The host's own view of whether a session is running; a missing answer is UNKNOWN, not "stopped".
-  async function piWebIsRunning(sessionId) {
+  // The host's own view of whether a run is active. pi-web's `running` only says a session
+  // wrapper is alive, so the run state comes from get_state; a missing answer is UNKNOWN.
+  async function piWebRunActive(sessionId) {
     const res = await piWebJson(`/api/agent/${encodeURIComponent(sessionId)}?systemPrompt=0`)
       .catch(() => ({ ok: false, status: 0, json: null }));
-    if (!res.ok || typeof res.json?.running !== 'boolean') return null;
-    return res.json.running;
+    if (!res.ok || !res.json) return null;
+    if (res.json.running === false) return false;
+    const state = res.json.state;
+    if (state && typeof state === 'object') {
+      if (state.isStreaming === true || state.isPromptRunning === true) return true;
+      if (typeof state.isStreaming === 'boolean' || typeof state.isPromptRunning === 'boolean') return false;
+    }
+    return null;
   }
 
   function reconciliationFor(tool, taskId) {
@@ -466,7 +473,7 @@ export function createOpsPiWebGateway({
         };
       }
 
-      const running = await piWebIsRunning(taskRec.sessionId);
+      const running = await piWebRunActive(taskRec.sessionId);
       if (running !== false) {
         // abort accepted but the host still reports a run, or cannot say: not a stop.
         taskRec.lifecyclePhase = 'unknown';
@@ -687,7 +694,11 @@ export function createOpsPiWebGateway({
       for (const t of tasks.values()) {
         try { t.sseAbort?.abort(); } catch { /* ignore */ }
       }
-      await new Promise((resolve) => server.close(() => resolve()));
+      await new Promise((resolve) => {
+        server.close(() => resolve());
+        // A real host keeps idle keep-alive sockets open: server.close() alone would wait for them.
+        server.closeAllConnections?.();
+      });
     },
     handleToolCall,
   };

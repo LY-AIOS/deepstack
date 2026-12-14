@@ -57,7 +57,8 @@ async function makeStub(opts = {}) {
         return json(200, { success: true, data: {} });
       }
       if (req.url?.startsWith('/api/agent/pw-s1?') && req.method === 'GET') {
-        return json(200, { running: state.running });
+        // pi-web answers { running: true } for any live wrapper; the run state is inside get_state.
+        return json(200, { running: true, state: { isStreaming: state.running, isPromptRunning: state.running } });
       }
       if (req.url?.startsWith('/api/agent/pw-s1/lease')) return json(200, { success: true, running: state.running });
       if (req.url?.startsWith('/api/agent/pw-s1/events')) {
