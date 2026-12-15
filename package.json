@@ -1,9 +1,11 @@
 {
-  "name": "deepstack",
+  "name": "@ly-aios/deepstack",
   "version": "0.3.13",
-  "private": true,
   "type": "module",
   "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "pi-package"
   ],

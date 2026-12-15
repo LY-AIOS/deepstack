@@ -128,6 +128,24 @@ test('a missing manifest or a peer dependency fails the contract', (t) => {
   assert.match(peers.text, /peerDependencies must remain empty/);
 });
 
+test('a scoped npm name is allowed, but the plugin identity must still match', (t) => {
+  const dir = copyTree(t);
+  const pkgFile = path.join(dir, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+
+  pkg.name = `@ly-aios/${JSON.parse(fs.readFileSync(path.join(dir, 'plugin.json'), 'utf8')).name}`;
+  fs.writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
+  const scoped = check(dir);
+  assert.equal(scoped.code, 0, scoped.text);
+
+  // The scope is only a registry prefix: a different basename is still drift.
+  pkg.name = '@ly-aios/something-else';
+  fs.writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`);
+  const mismatched = check(dir);
+  assert.equal(mismatched.code, 1);
+  assert.match(mismatched.text, /package\.json: name differs from canonical manifest/);
+});
+
 // Version mutations must never hardcode the current release version: read it from the copied tree
 // so the counterexamples keep working across version bumps (they did not, once, and that failure
 // shipped — keep these derived from plugin.json).

@@ -63,7 +63,8 @@ DeepStack 当前**未发布到 npm**，`npm install deepstack` 不可用。已�
 npm 产品化就绪但发布阻塞（证据：`docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`）：
 
 - `npm pack --dry-run` 通过：113 个文件、解压约 944 KB，不含 tests/docs/凭据；完整清单、哈希与内容级敏感扫描结果见 `docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`。
-- 阻塞项（需用户决策，不擅自发布）：① npm 包名 `deepstack` 已被占用；② 根 `package.json` `private: true` 需移除；③ 发布需显式授权。
+- 发布身份（2026-12-15 用户决策）：npm 包名为 `@ly-aios/deepstack`；`private: true` 已移除，`publishConfig.access` 设为 `public`。插件身份仍为无作用域的 `deepstack`（`plugin.json`、`.claude-plugin`、`.zcode-plugin` 三处一致），`check-plugin` 比较 npm 名时剥离 scope，并有测试覆盖「允许 scope、禁止 basename 不一致」。
+- 仍阻塞项：**发布需显式授权** —— 未执行任何 `npm publish`；另外发布前需该 scope 的 npm 权限。
 - pi-web 包源解析已验证支持 `npm:` 前缀与绝对路径；官方安装为路径式（`install.mjs` → `<agent-dir>/extensions/`，已实测被 Pi-Web 0.22.2 加载），不依赖 npm 名称解析，名称占用不影响上述安装路径。
 
 ---

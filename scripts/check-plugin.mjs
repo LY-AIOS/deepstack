@@ -66,8 +66,12 @@ if (fs.existsSync(path.join(root, "package.json"))) {
   const pkg = readJsonFile("package.json");
   if (pkg) {
     if (pkg.type !== "module") errors.push("package.json: type must be 'module'");
+    // The npm registry name may carry a scope (e.g. "@ly-aios/deepstack") while the plugin
+    // identity stays unscoped, so compare the published name without its scope.
+    const npmName = String(pkg.name ?? "").replace(/^@[^/]+\//, "");
     for (const key of ["name", "version", "description"]) {
-      if (canonical?.[key] && pkg[key] !== canonical[key]) {
+      const actual = key === "name" ? npmName : pkg[key];
+      if (canonical?.[key] && actual !== canonical[key]) {
         errors.push(`package.json: ${key} differs from canonical manifest`);
       }
     }
