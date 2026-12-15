@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL 最终验收与发布资格索引",
+  "date": "2026-12-15",
+  "branch": "feat/v0.3.13-g0-g4",
+  "pr": 34,
+  "candidate": {
+    "codeCommitSha": "ec4cbeb75e506cc85c93a6851ac50b7d504935e3",
+    "codeTreeSha": "ec141a3c4a8275fb9cd1eac03c60ed0eb271e157",
+    "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a",
+    "runtimeClosureArtifactCount": 83,
+    "closureEvidenceRebindCommit": "9b1503e",
+    "evidenceHeadSha": "b132d0058f57776fa57f1e32afe88cc502875b11",
+    "note": "代码闭包候选为 ec4cbeb；其后 9b1503e（K01-K04 证据重绑）与 b132d00（docs/evidence + tests 断言）均不触及 extensions/deepstack-pi、lib、scripts、adapters、package.json、plugin.json、evals/*.json 闭包，d4-d5-kit 闭包绑定测试与 CI 已复核。"
+  },
+  "gatesRun": {
+    "verify.mjs": {
+      "result": "PASS (31/31)",
+      "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0（在整改后的工作树 ec4cbeb + 就绪测试断言上实跑）"
+    },
+    "node --test tests/*.test.mjs": {
+      "result": "PASS (458/458)",
+      "detail": "exit 0；tests 458 / pass 458 / fail 0"
+    },
+    "check-plugin.mjs": {
+      "result": "PASS",
+      "detail": "exit 0；OK plugin manifests=3 skills=14 route_cases=10；Skills 五字段路由合同与字节预算未变"
+    },
+    "offline-bench.mjs": {
+      "result": "PASS",
+      "detail": "exit 0；ok=true offlineOnly=true"
+    },
+    "git diff --check": {
+      "result": "PASS",
+      "detail": "exit 0，无空白错误"
+    },
+    "npm pack（最终制品闭包）": {
+      "result": "PASS",
+      "detail": "@ly-aios/deepstack@0.3.13；114 文件；292690 B；unpacked 1074783 B；shasum 806978dd8fae29718dc829b99fd198f4748f55b4；sha256 376ff4594f47d728b77fe5fb0fb8a066ab1cc3376aac76713ab03e4e152b5cf7；敏感文件名扫描 0 命中；敏感内容扫描仅 2 条既有 sk- 子串误报",
+      "file": "docs/evidence/v0.3.13/r3-npm-package-readiness.json"
+    },
+    "four-environment exact-SHA CI": {
+      "result": "PASS",
+      "detail": "GitHub Actions validate 对提交 b132d0058f57776fa57f1e32afe88cc502875b11 的两次运行（push 与 pull_request）均 success：run 49519969942 与 run 49519956020，每个运行四作业 validate-windows / validate (macos-latest, 20) / validate (ubuntu-latest, 20) / validate (ubuntu-latest, 22) 全部 success。修复后的整改代码提交 ec4cbeb 的闭包与 b132d00 完全一致。"
+    },
+    "real host acceptance": {
+      "result": "PASS",
+      "detail": "真实 Pi-Web（最终制品解包）与真实 MiniMax Code Mini App（miniapp publish 本地运行时）完成八页/双语/绑定/证据等级/顾问闭环/浅色深色布局验收；整改后最终网关与 Pi-Web 再次实跑预算单一来源一致（两端均为 2/3）。见 r3-real-host-acceptance.json（sha256 d35ef8e4179e6e93dc4a98096a1f9a3672d38cc79f0236229930a27d859c76f0）"
+    }
+  },
+  "independentReview": {
+    "firstPass": {
+      "candidateSha": "af6d21e5883333a2f2eb3d8a7e63ef4c746e5041",
+      "verdict": "PASS_WITH_COMMENTS",
+      "reviewer": "独立只读 Reviewer（verifier 子会话 bg_bedb350c-c491-4a1c-8593-465d11e3c51d）",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "summary": "r2-06 引用的 r3-final-acceptance.json 尚不存在（证据链断链）",
+          "status": "fixed",
+          "resolution": "本文件建立并回填 CI run、门禁与独立评审结论，r2-06 引用有效"
+        },
+        {
+          "id": "P2-1",
+          "severity": "P2",
+          "summary": "顾问预算双源：Pi-Web 本地计数与网关内存计数可能各放行 3 次",
+          "status": "fixed",
+          "resolution": "提交 ec4cbeb 让网关与 Pi-Web 都只按持久化 bridge-requests.json 中未拒绝的 advisor_consult 计数；新增回归断言（文件内 2 条本地请求后网关拒绝第 4 次为 advisor-budget-exhausted）；真实宿主两端均显示 2/3"
+        },
+        {
+          "id": "P2-2",
+          "severity": "P2",
+          "summary": "README/PI-EXTENSION/CHANGELOG 状态路径写为 .deepstack/ 与实际 .git/deepstack/ 不一致",
+          "status": "fixed",
+          "resolution": "提交 ec4cbeb 统一修正文档路径"
+        },
+        {
+          "id": "P2-3",
+          "severity": "P2",
+          "summary": "MiniApp 八页测试为静态 HTML 断言；Windows live runner 跳过 POSIX shim；DEEPSTACK_BRIDGE_CONFIG 无独立单测",
+          "status": "residual_non_blocking",
+          "resolution": "记录为残余；真实宿主已人工验证八页与运行时行为，解析器契约由跨平台 validateAdvisorResponse 单测覆盖，env 入口与 --config 共享解析逻辑"
+        },
+        {
+          "id": "P2-4",
+          "severity": "P2",
+          "summary": "createOpsPiWebGateway 库层未强制 127.0.0.1 与 isolated-experimental-lab（仅 serve-gateway 入口强制）",
+          "status": "residual_non_blocking",
+          "resolution": "记录为残余；正式入口 serve-gateway 已强制并测试，库层加固列入后续版本范围之外"
+        }
+      ]
+    },
+    "reReview": {
+      "status": "pending",
+      "note": "复审整改后由同一独立 Reviewer 对最终提交再次只读复审，结论将追加到本字段并提交。"
+    }
+  },
+  "qualifications": {
+    "softwareRelease": "READY_FOR_RELEASE（具备发布资格，最终需项目负责人批准合并与发布；未执行合并 main、Tag、Release、npm publish 或生产部署）",
+    "opsExperimental": "PASS（仅隔离实验环境 isolated-experimental-lab 的真实 Pi-Web 与 MiniMax Code 宿主验收）",
+    "opsProduction": "NOT_QUALIFIED（未触碰或验收生产 .90/.93）",
+    "formalManaged": "NOT_QUALIFIED（实验证据与调用方声明身份不构成正式生产接收或正式 Managed 资格）"
+  },
+  "distributionBlockers": [
+    {
+      "code": "ENEEDAUTH",
+      "detail": "npm whoami 返回 ENEEDAUTH，账户未认证"
+    },
+    {
+      "code": "E404_SCOPE_NOT_FOUND",
+      "detail": "@ly-aios scope registry 404（未注册或未授权）"
+    },
+    {
+      "code": "E404_PACKAGE_NOT_FOUND",
+      "detail": "@ly-aios/deepstack 尚未发布（npm view 404）"
+    }
+  ],
+  "prohibitedActionsNotPerformed": [
+    "merge to main",
+    "git tag",
+    "GitHub Release",
+    "npm publish",
+    "production deployment (.90/.93)"
+  ],
+  "evidenceIndex": [
+    "docs/evidence/v0.3.13/r3-final-acceptance.json",
+    "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
+    "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
+    "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
+    "docs/evidence/v0.3.13/r3-archive-manifest.json",
+    "docs/evidence/v0.3.13/screenshots/r3-piweb-light.png",
+    "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png",
+    "docs/evidence/v0.3.13/r2-06-final-acceptance.json (追加 supersededBy/corrections，保留历史原文)",
+    "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json (重绑至 ec4cbeb)"
+  ]
+}

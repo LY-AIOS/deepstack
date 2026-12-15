@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL 关键验收材料脱敏持久化归档清单",
+  "date": "2026-12-15",
+  "candidateCodeCommitSha": "ec4cbeb75e506cc85c93a6851ac50b7d504935e3",
+  "redaction": "材料已脱敏：不包含 bearer token、npm 凭据、用户主目录状态内容；仅保留角色/clientId/grantId、公开提交 SHA、哈希与验收结论。",
+  "artifacts": [
+    {
+      "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
+      "bytes": 7139,
+      "sha256": "5646ecb7dcd11d861a66096e1f6c0eb822c914a128f25c84b0d9286b24bc298e"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
+      "bytes": 10139,
+      "sha256": "d35ef8e4179e6e93dc4a98096a1f9a3672d38cc79f0236229930a27d859c76f0"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
+      "bytes": 3896,
+      "sha256": "a564809a82ebd35dcf1ce3a5f148d890611e880ee7578f9476c469b8b759ce6a"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
+      "bytes": 3832,
+      "sha256": "c9afd5fb41258b7420ced40daf41e8e220c9d989f388775c307013263d62d531"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/screenshots/r3-piweb-light.png",
+      "bytes": 393579,
+      "sha256": "0526f35383987d52e702788771ec2ac85e38eb410ec14082d403547ace5a2e2b"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png",
+      "bytes": 366776,
+      "sha256": "18b9bcd0815fdb6fd52b38982cb7c01607d4fdd2c82d8b2a69fe816539f0b73c"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r2-06-final-acceptance.json",
+      "bytes": 13844,
+      "sha256": "69dc3273f2cf1228cde916ae00ce11010f204caa3e41dba034ae10722a7444cf"
+    },
+    {
+      "path": "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json",
+      "bytes": 3010,
+      "sha256": "22a64e1b1ef2788b39b77fb91a2cc6ab0a97c246706529b99cc770d47bd91d51"
+    }
+  ],
+  "binaryArtifactsNotCommitted": [
+    {
+      "name": "@ly-aios/deepstack@0.3.13 ly-aios-deepstack-0.3.13.tgz",
+      "sizeBytes": 292690,
+      "sha256": "376ff4594f47d728b77fe5fb0fb8a066ab1cc3376aac76713ab03e4e152b5cf7",
+      "note": "制品由 npm pack 生成，哈希已记录于 r3-npm-package-readiness.json；未提交二进制到仓库"
+    }
+  ],
+  "archiveNote": "归档文件均位于仓库 docs/evidence/ 持久化目录，不依赖 /tmp 临时路径。"
+}
