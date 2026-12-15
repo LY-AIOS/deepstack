@@ -8,6 +8,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+// Canonical envelope event-file naming, identical to lib/task-envelope.mjs (EVENT_NAME) and
+// extensions/deepstack-pi/lib/async-bridge.js (EVENT_FILE_RE).
+const EVENT_FILE_RE = /^([0-9]+)\.(dispatched|claimed|suspended|resumed|terminal|transfer|verified|reviewed|escalated)\.json$/;
+
 async function readJsonOrNullAsync(filePath) {
   try {
     return JSON.parse(await fs.readFile(filePath, 'utf8'));
@@ -191,16 +195,21 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     if (selected) {
       const top = selected;
       const parsed = await readJsonOrNullAsync(top.taskJsonPath);
-      const evEntries = await listDirSafeAsync(path.join(top.taskDir, 'events'));
+      // The envelope library writes events FLAT inside the task directory as
+      // <attempt>.<class>.json (task-envelope.mjs appendEvent/listEvents); an events/
+      // subdirectory never exists in a real envelope.
+      const evEntries = await listDirSafeAsync(top.taskDir);
       let maxAttempt = 1;
-      let latestCandidateHead = parsed?.baselineHeadSha || parsed?.expectedRevision || null;
+      let latestCandidateHead = null;
       let latestState = 'dispatched';
       for (const ev of evEntries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (!ev.isFile() || !ev.name.endsWith('.json')) continue;
-        const evData = await readJsonOrNullAsync(path.join(top.taskDir, 'events', ev.name));
+        if (!ev.isFile() || !EVENT_FILE_RE.test(ev.name)) continue;
+        const evData = await readJsonOrNullAsync(path.join(top.taskDir, ev.name));
         if (evData && typeof evData === 'object') {
           if (Number.isInteger(evData.attempt)) maxAttempt = Math.max(maxAttempt, evData.attempt);
-          if (evData.candidateHeadSha) latestCandidateHead = evData.candidateHeadSha;
+          // Pre-receipt anchor: the dispatched event's baseline. The bridge has no claim/receipt
+          // tools, so a dispatched-but-unreceived task's candidate is its baseline head.
+          if (evData.candidateHeadSha || evData.baselineHeadSha) latestCandidateHead = evData.candidateHeadSha || evData.baselineHeadSha;
           if (evData.class) latestState = evData.class;
         }
       }

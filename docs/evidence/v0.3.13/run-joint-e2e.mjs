@@ -124,7 +124,10 @@ try {
   fs.mkdirSync(workRepo, { recursive: true });
 
   assert.equal(spawnSync('npm', ['pack', '--pack-destination', packDir], { cwd: repoRoot, shell: false }).status, 0);
-  const rootTgz = path.join(packDir, fs.readdirSync(packDir).find((f) => f.startsWith('deepstack-') && f.endsWith('.tgz')));
+  // The npm name is scoped (@ly-aios/deepstack) while the plugin identity stays deepstack; npm pack
+  // writes scope-name-version.tgz, so derive the tarball name from package.json instead of hardcoding it.
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+  const rootTgz = path.join(packDir, fs.readdirSync(packDir).find((f) => f === `${pkg.name.replace(/^@/, '').replace(/\//g, '-')}-${pkg.version}.tgz`));
 
   // Init target git repo
   assert.equal(spawnGit(['init', '-q'], { cwd: workRepo }).status, 0);
@@ -149,7 +152,7 @@ try {
 
   // Register deepstack package in isolated agent settings.json; defaultModel points at the
   // lab-local mock provider below so real prompt dispatch needs no external API key or quota.
-  const pkgInstalledPath = path.join(installDir, 'node_modules/deepstack');
+  const pkgInstalledPath = path.join(installDir, 'node_modules', pkg.name);
   const mockPort = await getFreePort();
   fs.writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({
     packages: [pkgInstalledPath],
