@@ -3,12 +3,12 @@
   "task": "R2-06 — final acceptance and independent review",
   "date": "2026-12-15",
   "candidate": {
-    "sha": "fa74363abe359e48ea9611e4be4b19dbdfb3be58",
-    "tree": "03021f7a2ea468dba966e81347ead1849fe7facd",
+    "sha": "d47c7076d969e6130a0eb9bba19e6d56d3be9582",
+    "tree": "eedbd370e4359437f874deaabdb3ca02ff7ad51b",
     "branch": "feat/v0.3.13-g0-g4",
     "pr": 34,
-    "runtimeClosureCandidate": "331b0e6 (tree 8f210d85…, manifest 4575e3f7…, 82 artifacts, rebound by 543c868)",
-    "note": "Candidate after the MCP interop fix; K01-K04 rebound to this candidate."
+    "runtimeClosureCandidate": "11c2312 (tree 6d40f268…, manifest dfdc00751451ad8576ee2e712c4842ada922ee3c732c25261905db34f064fc41, 83 artifacts, rebound by a0c7723)",
+    "note": "Candidate refreshed 2026-12-15 after the workbench envelope-layout fix (11c2312) and the r2-03/r2-06 evidence commits; the independentReview below was recorded at the earlier f50846b/bf6a71c candidate (before fa74363 and the later commits) and does not cover fa74363, 11c2312 or d47c707."
   },
   "gatesRun": {
     "check-plugin.mjs": {
@@ -25,31 +25,31 @@
     },
     "npm pack --dry-run": {
       "result": "PASS",
-      "detail": "113 files, 263317 B tarball, 966723 B unpacked, shasum 675a352b...; regenerated after the D-01 fix, so the earlier 8464c1b pack hash is superseded"
+      "detail": "114 files, 265.2 kB tarball, 971.7 kB unpacked, shasum 62f3a8ab66f6030d5a805e2506096e611ffd8a80; refreshed 2026-12-15 at candidate d47c707 after the workbench-state.js fix (supersedes the 675a352b pack hash from the D-01 round)"
     },
     "verify.mjs": {
       "result": "PASS (31/31)",
-      "detail": "node scripts/verify.mjs exited 0 with passed 31 on 2026-12-15 at candidate fa74363."
+      "detail": "node scripts/verify.mjs exited 0 with ran 31 / passed 31 / failed 0 on 2026-12-15 at candidate d47c707."
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS (447/447)",
-      "detail": "447 tests, 447 pass, 0 fail, exit 0 at candidate fa74363. The 8 failures seen earlier in this session were environment-permission artifacts (install-hooks, readonly-guard, CRLF marker, dual npm pack); in this run the same tests passed."
+      "result": "PASS (448/448)",
+      "detail": "448 tests, 448 pass, 0 fail, exit 0 at candidate d47c707 (the 448th test is the R2-01C dispatch-only envelope regression added with the workbench fix). The 8 failures seen earlier in this session were environment-permission artifacts (install-hooks, readonly-guard, CRLF marker, dual npm pack); in this run the same tests passed."
     },
     "four-environment exact-SHA CI": {
-      "result": "PASS",
-      "detail": "Final head bf6a71c: validate (ubuntu-latest, 20) success; validate (ubuntu-latest, 22) success; validate (macos-latest, 20) success; validate-windows success. Same result was already obtained on f50846b, so the docs-only commits after it did not disturb the gates."
+      "result": "PENDING — not run on current head",
+      "detail": "The PASS record belongs to the earlier heads f50846b / bf6a71c (validate ubuntu-latest 20 and 22, macos-latest 20, validate-windows all success). After 11c2312, a0c7723, 297fa46, fd94dd9 and d47c707 the branch has not been pushed, so no exact-SHA CI run exists for the current candidate d47c707; push and rerun is pending authorization."
     },
     "real host end-to-end": {
       "result": "PARTIAL",
-      "detail": "ZCode in-host: first-hand verified 2026-12-15 (10 tools; task_submit/task_message/events_poll/task_status all 200; lab mock dispatch target). MiniMax Code: still BLOCKED (no local plugin-install path). See r2-03-host-acceptance.json."
+      "detail": "ZCode in-host: first-hand verified 2026-12-15 (10 tools; task_submit/task_message/events_poll/task_status all 200; lab mock dispatch target). MiniMax Code: local skills placed (14) and the MCP server is registered in-host; the host assistant called project_query, task_status and events_poll in-host (all 200, see r2-03 inHostReadAfterDispatch); the four dispatch-family tools were verified through a real MCP stdio subprocess against the lab gateway with a lab pi-web on 8787 and the lab mock provider (r2-03 dispatchFamilyVerification); plugin-package registration and the in-host Mini App remain BLOCKED (no local plugin-install path). See r2-03-host-acceptance.json."
     },
     "fault recovery and rollback": {
-      "result": "NOT_RUN",
-      "detail": "Existing rollback-check coverage unchanged; no new run in this round beyond the D-01 path."
+      "result": "PASS",
+      "detail": "R2-05 reliability re-verification (tests/v0313-r2-05-reliability-verification.test.mjs) passes 5/5 on 2026-12-15: a real lease holder SIGKILLed with named-break recovery only; SIGKILL during real task writing leaves honest residue with escalation as the honest exit; a real gateway process crash and restart replays from the persisted receipt without re-dispatch; legal release/handoff/redispatch/re-claim with real credentials and zero lock deletion; the real v0.3.12 library reads and completes HEAD-written state while a foreign-schema event is rejected. External-side-effect unknown outcome is covered by R2-01D's crash-loses-receipt fail-closed test. Evidence: docs/evidence/v0.3.13/r2-05-reliability-verification.r2.json."
     },
     "artifact identity": {
       "result": "PASS",
-      "detail": "npm pack --dry-run on bf6a71c: 113 files, 263317 B tarball, 966723 B unpacked, shasum 675a352b94b889c95fe3c8dac8a0771db311c1d8."
+      "detail": "npm pack --dry-run on d47c707: 114 files, 265.2 kB tarball, 971.7 kB unpacked, shasum 62f3a8ab66f6030d5a805e2506096e611ffd8a80."
     }
   },
   "independentReview": {
@@ -94,12 +94,12 @@
   ],
   "exactShaCi": {
     "candidateSha": "f50846b2715060439d717fd68229ab7f6784707a",
-    "verdict": "PASS",
-    "caveat": "466aafc (docs-only, current head) had ubuntu-20/22 and windows green with macOS still queued; its own run must finish before the final candidate SHA is fixed."
+    "verdict": "PASS (historical — superseded by the PENDING gate for the current candidate d47c707)",
+    "caveat": "This PASS belongs to the earlier head f50846b (bf6a71c also green); the current candidate d47c707 has not been pushed, so no exact-SHA CI run exists for it. See gatesRun.\"four-environment exact-SHA CI\"."
   },
   "whatPassed": [
     "All offline gates (check-plugin, offline-bench, git diff --check, npm pack).",
-    "Four-environment exact-SHA CI on the final head, whose first gate is verify.mjs running the entire suite.",
+    "Four-environment exact-SHA CI on the earlier heads f50846b / bf6a71c (current candidate d47c707 not yet pushed, CI PENDING).",
     "Two independent reviews, including full-delivery scope with no P0/P1.",
     "D-01 fixed with unit red/green and real pi-web host evidence."
   ],
