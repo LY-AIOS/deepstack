@@ -368,7 +368,10 @@ export function createDeepStackExtension(options = {}) {
         ? extPkg.version.trim()
         : '0.3.13';
     }
-    const isRootPackage = parentPkg?.name === 'deepstack'
+    // The package may be published under a scope ("@ly-aios/deepstack") while the extension
+    // still belongs to the same root package; only the scope is a registry detail.
+    const rootPkgName = String(parentPkg?.name ?? '').replace(/^@[^/]+\//, '');
+    const isRootPackage = rootPkgName === 'deepstack'
       && Array.isArray(parentPkg?.pi?.extensions)
       && parentPkg.pi.extensions.includes('./extensions/deepstack-pi/index.js');
     cachedWebBase = isRootPackage ? './extensions/deepstack-pi/web' : './web';
