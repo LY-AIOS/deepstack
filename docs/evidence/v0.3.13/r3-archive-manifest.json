@@ -7,8 +7,8 @@
   "artifacts": [
     {
       "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
-      "bytes": 7139,
-      "sha256": "5646ecb7dcd11d861a66096e1f6c0eb822c914a128f25c84b0d9286b24bc298e"
+      "bytes": 9170,
+      "sha256": "c16f780c6f10a033d3fae91a8702fa871b65127000290b3ccc10324f7d45bdde"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",

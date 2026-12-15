@@ -41,7 +41,7 @@
     },
     "four-environment exact-SHA CI": {
       "result": "PASS",
-      "detail": "GitHub Actions validate 对提交 b132d0058f57776fa57f1e32afe88cc502875b11 的两次运行（push 与 pull_request）均 success：run 49519969942 与 run 49519956020，每个运行四作业 validate-windows / validate (macos-latest, 20) / validate (ubuntu-latest, 20) / validate (ubuntu-latest, 22) 全部 success。修复后的整改代码提交 ec4cbeb 的闭包与 b132d00 完全一致。"
+      "detail": "GitHub Actions validate 对提交 b132d0058f57776fa57f1e32afe88cc502875b11 的两次运行（push 与 pull_request）均 success：run 49519969942 与 run 49519956020，每个运行四作业 validate-windows / validate (macos-latest, 20) / validate (ubuntu-latest, 20) / validate (ubuntu-latest, 22) 全部 success。修复后的整改代码提交 ec4cbeb 的闭包与 b132d00 完全一致。 另：docs/evidence 最终验收提交 9be05d1c93965efb2a99938f08763928b01d251d 的 validate 运行（49520820826 / 49520808675）同样四环境通过；其后仅追加评审记账注记，不改变运行时闭包。"
     },
     "real host acceptance": {
       "result": "PASS",
@@ -92,8 +92,27 @@
       ]
     },
     "reReview": {
-      "status": "pending",
-      "note": "复审整改后由同一独立 Reviewer 对最终提交再次只读复审，结论将追加到本字段并提交。"
+      "status": "passed",
+      "verdict": "PASS_WITH_COMMENTS",
+      "noP0P1": true,
+      "reviewedHeadSha": "9be05d1c93965efb2a99938f08763928b01d251d",
+      "reviewer": "同一独立只读 Reviewer（verifier 子会话 bg_7942b646-a841-4104-a3e3-c8df691fd9b1）",
+      "verified": [
+        "P1-1：r3-final-acceptance.json/r3-archive-manifest.json 已存在且 r2-06 引用有效，归档清单 8 项 bytes/sha256 逐项实测一致",
+        "P2-1：网关与 Pi-Web 预算均按持久化 registry 非 REJECTED 计数，回归断言通过；未绑定拒绝不扣预算断言通过",
+        "P2-2：README/PI-EXTENSION/CHANGELOG 路径已统一为 .git/deepstack/...",
+        "最终 NPM 制品 sha256 376ff459… 与打包实测一致；verify 31/31、check-plugin、定向 48/48、git diff --check 通过；CI run 49519969942/49519956020 对 b132d00 四环境全 success"
+      ],
+      "remainingFindings": [
+        {
+          "id": "P2-1-review-note",
+          "severity": "P2",
+          "summary": "本文件 reReview 仍为 pending 且缺顶层 residual 摘要",
+          "status": "fixed",
+          "resolution": "本次提交更新 reReview 为 passed 并增加顶层 residual 摘要；同步重算归档清单哈希"
+        }
+      ],
+      "notes": "复审未重跑真实宿主界面与 npm registry，仅核对证据与代码/哈希一致。"
     }
   },
   "qualifications": {
@@ -133,5 +152,19 @@
     "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png",
     "docs/evidence/v0.3.13/r2-06-final-acceptance.json (追加 supersededBy/corrections，保留历史原文)",
     "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json (重绑至 ec4cbeb)"
+  ],
+  "residual": [
+    {
+      "id": "P2-3",
+      "severity": "P2",
+      "summary": "MiniApp 八页自动化测试为静态 HTML 断言而非运行时渲染；Windows live advisor runner 跳过 POSIX shim stdout 路径（解析器单测跨平台覆盖）；DEEPSTACK_BRIDGE_CONFIG 环境变量入口无独立单测",
+      "scope": "非阻塞残余"
+    },
+    {
+      "id": "P2-4",
+      "severity": "P2",
+      "summary": "createOpsPiWebGateway 库层未强制 127.0.0.1 与 isolated-experimental-lab，约束在正式入口 serve-gateway 强制并测试",
+      "scope": "非阻塞残余"
+    }
   ]
 }
