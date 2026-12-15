@@ -165,7 +165,19 @@
       "byteIdentical": "diff -rq reports IDENTICAL for all 14 directories against the repository source",
       "runtimeRecognition": "session observation (not independently reproducible from the filesystem): same-session skill catalog update lists exactly these 14 as newly available skills; loading the skill deepstack resolves to files:///Users/pwl/.minimax/skills/deepstack/SKILL.md and returns the router text",
       "newConfigGap": "from the installed location $DEEPSTACK_ROOT resolves two levels above SKILL.md to ~/.minimax/, which has no scripts/; model-policy preflight and governance scripts are unreachable from the installed skill unless DEEPSTACK_ROOT is set to the repository path",
-      "residualOpen": "plugin-package registration (plugin_list still lacks deepstack), in-host Mini App, MCP bridge env and Pi-Web consistency remain open; this placement satisfies only the unified Skills requirement"
+      "residualOpen": "plugin-package registration (plugin_list still lacks deepstack), in-host Mini App and Pi-Web consistency remain open; this placement satisfies only the unified Skills requirement. UPDATE 2026-12-15: the MCP bridge env item is closed — see mcpBridgeVerification"
+    },
+    "mcpBridgeVerification": {
+      "date": "2026-12-15",
+      "entry": "host MCP server 'deepstack' created through the sanctioned mcp management surface: transport stdio, command node, args [absolute path of adapters/mcp-bridge/mcp-stdio-server.mjs], env DEEPSTACK_BRIDGE_URL=http://127.0.0.1:8791 + DEEPSTACK_BRIDGE_TOKEN (repository loopback default constant; value intentionally not recorded here) + DEEPSTACK_BRIDGE_GRANT_ID=grant-zcode, enabled=true; read-back confirmed shape and envKeys; rollback = remove the entry",
+      "gateway": "pre-existing lab gateway PID 27683 on loopback 8791 (isolated-experimental-lab); its token verified equal to the repository loopback default by local comparison without printing the value; the gateway overrides caller-declared identity from its clients map, so the grant clientId binding (zcode-1) matches without caller changes",
+      "bridgeLevelEvidence": "direct stdio run against the gateway (exit 0): initialize -> serverInfo deepstack-agent-bridge 0.3.13; tools/list -> all 10 BRIDGE_TOOLS; project_query -> 200 with head matching repository HEAD; claimable_tasks -> 200 listing the 3 residual ZCode-test envelopes (r2-inhost-1/2/3, state dispatched)",
+      "inHostEvidence": "host tool catalog registers mcp__deepstack with all 10 tools; in-host tools/call project_query through the host MCP path returned httpStatus 200, head 62a01024f490110408838f06067b65b79bc7e38b, lease UNLOCKED, activeTasks r2-inhost-1/2/3; the host bridge marked the result completeness 'unverified' with isError=false",
+      "limits": [
+        "dispatch-family tools (task_submit/task_status/task_message/task_control) were NOT exercised through MCP: lab pi-web on 8787 is down and its original start command is not recoverable from the repository or task logs; the dispatch closed-loop evidence remains the ZCode in-host run recorded above",
+        "the gateway is a lab process; killing it breaks the bridge (read tools included) until it is restarted"
+      ],
+      "supersedesNotRun": ["verify MCP calls from the host"]
     },
     "required": [
       "install the DeepStack Plugin",
