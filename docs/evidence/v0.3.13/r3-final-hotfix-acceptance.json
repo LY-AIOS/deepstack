@@ -10,12 +10,12 @@
     "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a"
   },
   "candidate": {
-    "codeCommitSha": "95e925658cb5d45e8fa8602c049f29f78883caf5",
-    "codeTreeSha": "97d8306f9b4ae075d36cd3c96ef062cb848f94c4",
-    "runtimeClosureManifestSha256": "6542da9fd5acfa9a86a6f241da804a57adf06bd74178bb252614852c85e159bf",
+    "codeCommitSha": "08d3d10389bb926a0d398668e8efb81c8a0d091a",
+    "codeTreeSha": "d7d966186a4bce4d73ec40e3454fc013f155b2a4",
+    "runtimeClosureManifestSha256": "95b9b1774e6d77954bc96706cb031fdf4a99fec373e911154da546ebc23df0c7",
     "runtimeClosureArtifactCount": 84,
     "closureEvidenceRebindCommit": "pending_E1",
-    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及其独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及三轮独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
     "artifactCount": 84
   },
   "oldImplementationCounterexamples": {
@@ -48,7 +48,10 @@
       "网关把同一 requestId 的并发重放并入进行中的执行（inflightRequests），只登记一次、只扣一次预算；内容指纹冲突仍返回 409。",
       "Pi-Web 读取不到或损坏登记文件时快照标记 advisorRegistryError，工作台用量显示未知而非 0/3。",
       "登记层按 requestId 与 binding（task/attempt/session/question/requester）幂等：崩溃后回执快照丢失的重试复用已有登记且不重复扣预算，内容不一致返回 advisor-request-id-conflict（网关映射 409 idempotency-key-conflict）。",
-      "Pi-Web 登记文件校验与网关一致：requests 元素与 advisorCallsByTask 类型/非负整数的非法值均视为损坏并显示未知用量。"
+      "Pi-Web 登记文件校验与网关一致：requests 元素与 advisorCallsByTask 类型/非负整数的非法值均视为损坏并显示未知用量。",
+      "锁目录带本地 pid/主机身份成员 owner-*.json：释放只删自己的成员、rmdir 仅空目录；本地已死持有者残锁按成员原子回收（存活锁绝不抢占，跨主机/无法证明存活则 fail-closed）。",
+      "网关登记项记录完整幂等指纹 SHA-256（含 evidence 与截断前内容），登记层按指纹比对防止内容变更被误判为同一请求。",
+      "登记文件新增独立有界 requestId 账本 advisorRequestsByRequestId（1000 条），展示历史裁剪后重试同一 requestId 仍复用原登记、不重复扣预算。"
     ]
   },
   "discriminatingTests": {
@@ -61,15 +64,17 @@
       "R3 hotfix: gateway restart preserves the durable budget and pending requests",
       "R3 hotfix: legacy registry without ledger materializes budget before first history trim",
       "R3 hotfix: concurrent replay of one requestId registers and consumes budget once",
-      "R3 hotfix: retry after crash before receipt snapshot reuses the registered request once"
+      "R3 hotfix: retry after crash before receipt snapshot reuses the registered request once",
+      "R3 hotfix: dead-holder lock is reclaimed while a live holder is never stolen",
+      "R3 hotfix: trimmed history keeps requestId idempotency without recharging budget"
     ],
     "existingCounterexamples": [
       "R3 advisor closed loop（任务/attempt/session/角色/回答授权/幂等/预算）",
       "P1-01 advisor call budget survives restart；P1-06 advisor answer without grant；P1-07 exact pending binding"
     ],
     "fullSuite": {
-      "tests": 466,
-      "pass": 466,
+      "tests": 468,
+      "pass": 468,
       "fail": 0,
       "skipped": 0
     }
@@ -80,8 +85,8 @@
       "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS (466/466)",
-      "detail": "exit 0；tests 466 / pass 466 / fail 0 / skipped 0"
+      "result": "PASS (468/468)",
+      "detail": "exit 0；tests 468 / pass 468 / fail 0 / skipped 0"
     },
     "check-plugin.mjs": {
       "result": "PASS",
@@ -101,12 +106,12 @@
     "version": "0.3.13",
     "filename": "ly-aios-deepstack-0.3.13.tgz",
     "entryCount": 115,
-    "sizeBytes": 296925,
-    "unpackedSizeBytes": 1092795,
-    "shasumSha1": "379a01be117434dec67facd15b7c987d1eaa2639",
-    "integrity": "sha512-/HKfDDaFrrC7sqXak2ZB6toEJDdOZjOcXynn8NwHX87bzcFjyZx1qMc+JhslGkwQH0X5g1ZnKs7F1YqnPWnXVw==",
-    "tarballSha256": "eef8f4fb598d7a4ec9dd7a6dff4b6357e596af7270aca353b597480b06b2c961",
-    "packedFrom": "clean tree at 95e925658cb5d45e8fa8602c049f29f78883caf5 (runtime closure)",
+    "sizeBytes": 298165,
+    "unpackedSizeBytes": 1097348,
+    "shasumSha1": "e8266fdd8392b4679c276d583f56b1be6dc98e5b",
+    "integrity": "sha512-W1WrkqVHqBlHe3P3X6oxe1uELQbTMlortWhMaGYzsxGx9E80I93rg6ipiRd8TW1WkfiKYyFw34gB2gTBUSR/pQ==",
+    "tarballSha256": "35b3da00002b52575f756bf750bb6dd74a58fbaf620bd83485bc31b30208fd14",
+    "packedFrom": "clean tree at 08d3d10389bb926a0d398668e8efb81c8a0d091a (runtime closure)",
     "sensitiveFilenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
     "sensitiveContentScan": "仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量 deepstack-local、Access Token 表单标签、脚本报错文案及 sk- 子串误报），无真实凭据/私钥/令牌；新增登记模块仅包含错误原因字符串。",
     "includesNewModule": "lib/advisor-request-registry.mjs 在制品中"
@@ -126,7 +131,7 @@
     },
     "notExecuted": "未在真实 Pi-Web 浏览器面板内重复点击八页/顾问表单（既有 r3-real-host-acceptance.json 保持有效）；未重新 npm publish。",
     "finalArtifactRecheck": {
-      "tarballSha256": "eef8f4fb598d7a4ec9dd7a6dff4b6357e596af7270aca353b597480b06b2c961",
+      "tarballSha256": "35b3da00002b52575f756bf750bb6dd74a58fbaf620bd83485bc31b30208fd14",
       "result": "用最终制品重新执行同一隔离真实宿主复验，结果一致（3 次 200 PENDING_ADVISOR、第 4 次 403 advisor-budget-exhausted、events_poll callsUsed=3/pending=3、账本/请求/待处理均=3；网关重启后仍 3/3 且拒绝；Pi-Web 扩展派发正常且无扩展错误，error=null）。"
     }
   },
@@ -198,6 +203,37 @@
       "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或崩溃注入"
     },
     "thirdPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 3,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review3-out.txt）",
+      "reviewedHeadSha": "4b10644b4a30f2891aa0e17e9e11654f3bc44ab1",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "进程强杀后残锁使重启后持续 503 advisor-registry-busy",
+          "resolution": "锁身份成员+本地死亡 pid 证明后按成员原子回收，活锁不抢占；新增死锁回收/活锁不抢占判别测试"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "回执缺失时仅改 evidence 或截断部分差异被登记层误判为同一请求",
+          "resolution": "网关写入完整请求指纹 SHA-256，登记层按指纹比对，差异返回 409 idempotency-key-conflict；测试覆盖 evidence 差异"
+        },
+        {
+          "id": "P1-3",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "展示历史裁剪后丢失幂等记录，重试同 requestId 重复登记扣预算",
+          "resolution": "新增独立有界 requestId 账本 advisorRequestsByRequestId（1000），裁剪后仍幂等；新增裁剪后重试判别测试"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或强杀进程复现"
+    },
+    "fourthPass": {
       "status": "PENDING_UPDATE"
     }
   }
