@@ -277,6 +277,42 @@ test('R2-01D a session with no dispatched prompt is never running, before or aft
   }
 });
 
+// A real host (ZCode over MCP stdio) serialised cursor 0 as the string "0" and got a 400
+// invalid-event-cursor, because the integer check ran before anything normalised the field.
+test('numeric fields arriving as strings are normalised, not rejected', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-gw-num-'));
+  const git = (args) => spawnGit(args, { cwd: dir, env: cleanGitEnv() });
+  git(['init']);
+  fs.writeFileSync(path.join(dir, 'README.md'), 'x\n');
+  git(['add', '.']);
+  git(['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-m', 'init']);
+
+  const gateway = createOpsPiWebGateway({
+    repoRoot: dir,
+    piWebBaseUrl: 'http://127.0.0.1:8787',
+    clients: { t: { clientId: 'c', hostId: 'h' } },
+  });
+  const client = { clientId: 'c', hostId: 'h' };
+  try {
+    // "0" must pass validation; the task is unknown, so the correct answer is 404, not 400.
+    const asString = await gateway.handleToolCall({ tool: 'events_poll', requestId: 'probe-str', taskId: 'missing', cursor: '0' }, client);
+    assert.equal(asString.status, 404, 'a stringified cursor must reach the handler');
+    assert.match(String(asString.body.reason), /^unknown-task/, 'the cursor itself must not be the reason');
+
+    const asNumber = await gateway.handleToolCall({ tool: 'events_poll', requestId: 'probe-num', taskId: 'missing', cursor: 0 }, client);
+    assert.equal(asNumber.status, 404);
+
+    // Garbage must still be refused.
+    for (const bad of ['1.5', '-1', '', 'abc']) {
+      const refused = await gateway.handleToolCall({ tool: 'events_poll', requestId: `probe-bad-${bad}`, taskId: 'missing', cursor: bad }, client);
+      assert.equal(refused.status, 400, `cursor ${JSON.stringify(bad)} must be rejected`);
+      assert.equal(refused.body.reason, 'invalid-event-cursor');
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // The standalone launcher (adapters/mcp-bridge/serve-gateway.mjs) needs a stable URL for a
 // host's MCP entry, so start() must honour an explicit port while keeping the ephemeral
 // default that every other caller relies on.

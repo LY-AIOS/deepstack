@@ -297,7 +297,18 @@ export function createOpsPiWebGateway({
     return JSON.stringify(canonicalize(bound));
   }
 
-  async function handleToolCall(req, client) {
+  // A real host may serialise JSON numbers as strings ("0"), which would otherwise fail the
+  // integer checks and then flow on as a string. Normalise the numeric fields once, here.
+  function normalizeNumericFields(req) {
+    for (const field of ['cursor', 'attempt']) {
+      const raw = req[field];
+      if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) req[field] = Number(raw.trim());
+    }
+    return req;
+  }
+
+  async function handleToolCall(rawReq, client) {
+    const req = normalizeNumericFields({ ...rawReq });
     const v = validateBridgeRequest({ ...req, callerIdentity: client });
     if (!v.ok) {
       return { status: 400, body: { ok: false, reason: v.reason } };

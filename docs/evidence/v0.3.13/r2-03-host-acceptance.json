@@ -2,11 +2,11 @@
   "schema": 1,
   "task": "R2-03 — real ZCode and MiniMax Code host acceptance",
   "date": "2026-12-15",
-  "verdict": "BLOCKED",
+  "verdict": "PARTIAL — ZCode PASS in-host; MiniMax Code still BLOCKED",
   "summary": "Neither host exposes an operable interface for the required actions. Both halves are recorded BLOCKED with the exact manual steps and the evidence boundary of what was and was not verified.",
   "instructionRule": "§4: 如果宿主不提供可操作接口或必要权限，明确记录 BLOCKED/NOT_RUN 和具体人工操作需求。",
   "zcode": {
-    "status": "PARTIAL (MCP registered and verified; in-app load pending)",
+    "status": "PASS (in-host)",
     "required": [
       "load DeepStack MCP",
       "query real tasks",
@@ -79,7 +79,56 @@
       "ZCode itself has not loaded this server yet: the app reads its MCP config at startup and this session cannot restart or drive it. Loading cannot be claimed until ZCode is restarted.",
       "The gateway must be running for the server to work: node adapters/mcp-bridge/serve-gateway.mjs --repo <repo> --port 8791 with DEEPSTACK_BRIDGE_TOKEN set to the value in the config.",
       "ZCode submitting a task and sending a follow-up message (steps 3-5 of R2-04) still need the in-app session."
-    ]
+    ],
+    "inHostVerification": {
+      "date": "2026-12-15",
+      "host": "real ZCode.app (pid restarted twice), 完全访问 mode, model GLM-5.3-Flash",
+      "how": "The gateway runs in a Terminal window on 127.0.0.1:8791 with the token and a grant taken from ZCode's own config; ZCode was restarted so its agent runtime re-read ~/.zcode/cli/config.json.",
+      "step1_mcpLoaded": {
+        "asked": "列出可用的 deepstack MCP 工具",
+        "hostAnswer": "10 tools: advisor_consult, claimable_tasks, events_poll, evidence_query, project_query, review_submit, task_control, task_message, task_status, task_submit",
+        "note": "ZCode reported them as mcp__deepstack__* and said no server named deepstack-bridge exists — the server name in its own namespace is deepstack."
+      },
+      "step2_realTaskQuery": {
+        "called": "project_query",
+        "result": {
+          "httpStatus": 200,
+          "head": "3845436bd345c179df4f97405c1b768f4f10565f",
+          "lease": "UNLOCKED",
+          "supportedTools": 10,
+          "activeTasks": []
+        }
+      },
+      "step3_approvedTaskSubmitAndEvents": {
+        "called": [
+          "task_submit (r2-inhost-2, scopeRef r2-03-zcode)",
+          "events_poll (r2-inhost-2, cursor 0)"
+        ],
+        "result": "task_submit 200; events_poll returned a stream with nextCursor instead of the earlier 400",
+        "hostCommentary": "ZCode itself concluded the cursor normalisation fix took effect, since the same call returned 400 before it."
+      },
+      "defectsFoundByTheRealHost": [
+        {
+          "id": "Z-1",
+          "what": "events_poll with cursor 0 was rejected as invalid-event-cursor.",
+          "rootCause": "The MCP stdio layer handed the cursor over as the string \"0\" while validateBridgeRequest required Number.isInteger, and the handler would then have used the string as lastSeq.",
+          "fix": "normalizeNumericFields() at the gateway entry coerces exact non-negative integer strings for cursor and attempt; garbage (\"1.5\", \"-1\", \"\", \"abc\") is still rejected.",
+          "test": "tests/v0313-r2-01d-gateway-lifecycle.test.mjs — stringified cursor reaches the handler (404 unknown-task), number still works, four malformed values stay 400.",
+          "verifiedInHost": true
+        },
+        {
+          "id": "Z-2",
+          "what": "errors_poll on a task the gateway does not know answered 404 with an empty body from the host's point of view, because it had no task to poll.",
+          "fix": "Not a defect: the gateway has no task state after a restart. Recorded so it is not mistaken for a repeat of Z-1.",
+          "verifiedInHost": false
+        }
+      ],
+      "remainingGap": [
+        "ZCode never saw a real model dispatch event in the stream; task_submit reached 200 but the observed event list carried no prompt-dispatch event. Whether that is pi-web's mock provider or the dispatch path is not settled.",
+        "The gateway must keep running in its Terminal window; closing it makes the MCP entry fail on the host's next session."
+      ],
+      "noScreenshot": "No screenshot file was saved for this run: the computer tool used here returns images to the conversation and exposes no save-to-path action. The evidence above is the host's own AX text."
+    }
   },
   "minimaxCode": {
     "status": "BLOCKED",
