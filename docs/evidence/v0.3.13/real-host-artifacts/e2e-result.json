@@ -1,0 +1,932 @@
+{
+  "taskSubmit": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "deduplicated": false,
+      "requestId": "r3-ui-sub-1",
+      "taskId": "task-r3-ui",
+      "attempt": 1,
+      "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+      "lifecyclePhase": "running",
+      "promptDispatched": true,
+      "promptDispatch": {
+        "accepted": true,
+        "status": 200
+      },
+      "environment": "isolated-experimental-lab"
+    }
+  },
+  "advisorRequest": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "queued": true,
+      "bridgeRequestId": "adv-1797325826873-bf9bbb",
+      "status": "PENDING_ADVISOR",
+      "taskId": "task-r3-ui",
+      "attempt": 1,
+      "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+      "boundedBytes": 202,
+      "truncated": false,
+      "authorityBoundary": {
+        "canWriteProductCode": false,
+        "canAcquireWriterLease": false,
+        "canRecordFormalReview": false,
+        "canAuthorizeIntegration": false
+      }
+    }
+  },
+  "pollPending": {
+    "status": 200,
+    "accepted": [
+      {
+        "seq": 1,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "task_accepted",
+        "ts": "2026-12-15T09:10:26.566Z",
+        "payload": {
+          "requestId": "r3-ui-sub-1",
+          "caller": "minimax-code"
+        }
+      },
+      {
+        "seq": 2,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "session_bound",
+        "ts": "2026-12-15T09:10:26.566Z",
+        "payload": {
+          "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+          "model": {
+            "provider": "lab-mock",
+            "modelId": "lab-mock-chat"
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.574Z",
+        "payload": {
+          "raw": "{\"type\":\"connected\",\"sessionId\":\"01a278f7-a8be-73d3-8806-ceb2941d5f3d\",\"isStreaming\":false,\"pendingExtensionUiIds\":[]}"
+        }
+      },
+      {
+        "seq": 4,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.574Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_footer\",\"lines\":null}"
+        }
+      },
+      {
+        "seq": 5,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.574Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_header\",\"lines\":null}"
+        }
+      },
+      {
+        "seq": 6,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.863Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"c6ea5ca5-89da-41c2-b9a3-6bc5374126b7\",\"method\":\"setStatus\",\"statusKey\":\"deepstack\",\"statusText\":\"DS[OBS] L0 | Managed:NO | LEASE:UNLOCKED\"}"
+        }
+      },
+      {
+        "seq": 7,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.863Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"878e3a6d-e9d4-4040-8e9e-67da0e9043dc\",\"method\":\"setWidget\",\"widgetKey\":\"deepstack-status\",\"widgetLines\":[\"DeepStack observe (Managed:NO | trust=caller-declared) | git:work-repo | risk=L0 (none | 无)\",\"rules=5 user_bash=observe blk=0 unk=0 | lease=UNLOCKED | phase=running\"],\"widgetPlacement\":\"aboveEditor\"}"
+        }
+      },
+      {
+        "seq": 8,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"agent_start\"}"
+        }
+      },
+      {
+        "seq": 9,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\"}}"
+        }
+      },
+      {
+        "seq": 10,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"请回复 OK\"}],\"timestamp\":1797325826782}}"
+        }
+      },
+      {
+        "seq": 11,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"user_message_entry\",\"entryId\":\"eef7d53a\",\"timestamp\":1797325826782}"
+        }
+      },
+      {
+        "seq": 12,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "prompt_dispatched",
+        "ts": "2026-12-15T09:10:26.866Z",
+        "payload": {
+          "prompt": "请回复 OK"
+        }
+      },
+      {
+        "seq": 13,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "advisor_requested",
+        "ts": "2026-12-15T09:10:26.873Z",
+        "payload": {
+          "bridgeRequestId": "adv-1797325826873-bf9bbb",
+          "requestedBy": "worker-1",
+          "attempt": 1,
+          "boundedBytes": 202,
+          "truncated": false,
+          "question": "请只读评估当前改动是否应先修复工作台事件排序？"
+        }
+      }
+    ],
+    "pendingRequests": [
+      {
+        "id": "adv-1797325826873-bf9bbb",
+        "kind": "advisor_consult",
+        "status": "PENDING_ADVISOR",
+        "taskId": "task-r3-ui",
+        "attempt": 1,
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "requestId": "r3-ui-adv-1",
+        "question": "请只读评估当前改动是否应先修复工作台事件排序？",
+        "boundedBytes": 202,
+        "truncated": false,
+        "requestedBy": {
+          "clientId": "worker-1",
+          "hostId": "minimax-code",
+          "role": "Worker"
+        },
+        "createdAt": "2026-12-15T09:10:26.873Z"
+      }
+    ],
+    "advisorRequests": [
+      {
+        "id": "adv-1797325826873-bf9bbb",
+        "kind": "advisor_consult",
+        "status": "PENDING_ADVISOR",
+        "taskId": "task-r3-ui",
+        "attempt": 1,
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "requestId": "r3-ui-adv-1",
+        "question": "请只读评估当前改动是否应先修复工作台事件排序？",
+        "boundedBytes": 202,
+        "truncated": false,
+        "requestedBy": {
+          "clientId": "worker-1",
+          "hostId": "minimax-code",
+          "role": "Worker"
+        },
+        "createdAt": "2026-12-15T09:10:26.873Z"
+      }
+    ],
+    "advisorBudget": {
+      "callsUsed": 1,
+      "maxCallsPerTask": 3
+    }
+  },
+  "advisorAnswer": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "bridgeRequestId": "adv-1797325826873-bf9bbb",
+      "status": "ANSWERED",
+      "taskId": "task-r3-ui",
+      "attempt": 1,
+      "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+      "readOnly": true,
+      "recommendation": "先按数值 attempt 排序事件文件，再复核 attempt>=10 的状态投影。",
+      "risks": [
+        "字典序会让 10.* 排在 2.* 之前"
+      ],
+      "verifications": [
+        "node --test tests/v0313-r3-final.test.mjs"
+      ],
+      "adopted": null,
+      "responseBytes": 247
+    }
+  },
+  "reviewSubmit": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "review": {
+        "schema": 1,
+        "taskId": "task-r3-ui",
+        "attempt": 1,
+        "reviewerClientId": "reviewer-1",
+        "reviewerHostId": "pi-web",
+        "reviewerSessionId": "sess-independent-r3",
+        "candidateSha": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+        "candidateTree": "eb47a1c47e37e936d49de00a9b4c60fcfb386da1",
+        "status": "PASS",
+        "adjudication": "no-blockers",
+        "independence": "separate-session",
+        "identityTrust": "caller-declared",
+        "identityNote": "reviewer session ids are supplied by the caller; the gateway cannot attest that the reviewer session is truly independent of the executor session",
+        "evidenceRefs": [
+          "node --test tests/v0313-r3-final.test.mjs"
+        ],
+        "evidenceRefsTrust": "caller-declared-strings",
+        "evidenceRefsNote": "evidence refs are caller-declared strings; a consumer must resolve existence and outcome before treating them as acceptance evidence",
+        "summary": "实验隔离复审通过（不构成正式生产接收）",
+        "evidenceAuthority": "experimental-isolated-lab",
+        "recordedAt": "2026-12-15T09:10:26.921Z",
+        "formalAcceptanceGranted": false
+      },
+      "formalAcceptanceGranted": false
+    }
+  },
+  "pollAfter": {
+    "status": 200,
+    "accepted": [
+      {
+        "seq": 1,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "task_accepted",
+        "ts": "2026-12-15T09:10:26.566Z",
+        "payload": {
+          "requestId": "r3-ui-sub-1",
+          "caller": "minimax-code"
+        }
+      },
+      {
+        "seq": 2,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "session_bound",
+        "ts": "2026-12-15T09:10:26.566Z",
+        "payload": {
+          "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+          "model": {
+            "provider": "lab-mock",
+            "modelId": "lab-mock-chat"
+          }
+        }
+      },
+      {
+        "seq": 3,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.574Z",
+        "payload": {
+          "raw": "{\"type\":\"connected\",\"sessionId\":\"01a278f7-a8be-73d3-8806-ceb2941d5f3d\",\"isStreaming\":false,\"pendingExtensionUiIds\":[]}"
+        }
+      },
+      {
+        "seq": 4,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.574Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_footer\",\"lines\":null}"
+        }
+      },
+      {
+        "seq": 5,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.574Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_header\",\"lines\":null}"
+        }
+      },
+      {
+        "seq": 6,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.863Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"c6ea5ca5-89da-41c2-b9a3-6bc5374126b7\",\"method\":\"setStatus\",\"statusKey\":\"deepstack\",\"statusText\":\"DS[OBS] L0 | Managed:NO | LEASE:UNLOCKED\"}"
+        }
+      },
+      {
+        "seq": 7,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.863Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"878e3a6d-e9d4-4040-8e9e-67da0e9043dc\",\"method\":\"setWidget\",\"widgetKey\":\"deepstack-status\",\"widgetLines\":[\"DeepStack observe (Managed:NO | trust=caller-declared) | git:work-repo | risk=L0 (none | 无)\",\"rules=5 user_bash=observe blk=0 unk=0 | lease=UNLOCKED | phase=running\"],\"widgetPlacement\":\"aboveEditor\"}"
+        }
+      },
+      {
+        "seq": 8,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"agent_start\"}"
+        }
+      },
+      {
+        "seq": 9,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"message_start\",\"message\":{\"role\":\"user\"}}"
+        }
+      },
+      {
+        "seq": 10,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"message_end\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"请回复 OK\"}],\"timestamp\":1797325826782}}"
+        }
+      },
+      {
+        "seq": 11,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.864Z",
+        "payload": {
+          "raw": "{\"type\":\"user_message_entry\",\"entryId\":\"eef7d53a\",\"timestamp\":1797325826782}"
+        }
+      },
+      {
+        "seq": 12,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "prompt_dispatched",
+        "ts": "2026-12-15T09:10:26.866Z",
+        "payload": {
+          "prompt": "请回复 OK"
+        }
+      },
+      {
+        "seq": 13,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "advisor_requested",
+        "ts": "2026-12-15T09:10:26.873Z",
+        "payload": {
+          "bridgeRequestId": "adv-1797325826873-bf9bbb",
+          "requestedBy": "worker-1",
+          "attempt": 1,
+          "boundedBytes": 202,
+          "truncated": false,
+          "question": "请只读评估当前改动是否应先修复工作台事件排序？"
+        }
+      },
+      {
+        "seq": 14,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.875Z",
+        "payload": {
+          "raw": "{\"type\":\"message_start\",\"message\":{\"role\":\"assistant\",\"content\":[],\"api\":\"openai-completions\",\"provider\":\"lab-mock\",\"model\":\"lab-mock-chat\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"pending\",\"timestamp\":1797325826856}}"
+        }
+      },
+      {
+        "seq": 15,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_start\",\"contentIndex\":0}}"
+        }
+      },
+      {
+        "seq": 16,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_delta\",\"contentIndex\":0,\"delta\":\"OK\"}}"
+        }
+      },
+      {
+        "seq": 17,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"message_update\",\"assistantMessageEvent\":{\"type\":\"text_end\",\"contentIndex\":0,\"content\":\"OK\"}}"
+        }
+      },
+      {
+        "seq": 18,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"message_end\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"OK\"}],\"api\":\"openai-completions\",\"provider\":\"lab-mock\",\"model\":\"lab-mock-chat\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"stop\",\"timestamp\":1797325826856,\"responseId\":\"chatcmpl-r3-mock\",\"rawStopReason\":\"stop\",\"durationMs\":17,\"thinkingLevel\":\"off\"}}"
+        }
+      },
+      {
+        "seq": 19,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"6e615e6d-c594-4875-8da2-58486513bb1e\",\"method\":\"setStatus\",\"statusKey\":\"deepstack\",\"statusText\":\"DS[OBS] L0 | Managed:NO | LEASE:UNLOCKED\"}"
+        }
+      },
+      {
+        "seq": 20,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"b228afa9-d574-46f7-90b6-7c481ac21be2\",\"method\":\"setWidget\",\"widgetKey\":\"deepstack-status\",\"widgetLines\":[\"DeepStack observe (Managed:NO | trust=caller-declared) | git:work-repo | risk=L0 (none | 无)\",\"rules=5 user_bash=observe blk=0 unk=0 | lease=UNLOCKED | phase=agent_end_pending\"],\"widgetPlacement\":\"aboveEditor\"}"
+        }
+      },
+      {
+        "seq": 21,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.876Z",
+        "payload": {
+          "raw": "{\"type\":\"agent_end\"}"
+        }
+      },
+      {
+        "seq": 22,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.877Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"47ab88f1-fe4a-4620-9a5d-37f87a874b6e\",\"method\":\"setStatus\",\"statusKey\":\"deepstack\",\"statusText\":\"DS[OBS] L0 | Managed:NO | LEASE:UNLOCKED\"}"
+        }
+      },
+      {
+        "seq": 23,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.877Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"725be5fb-9867-477e-8b2d-53b92bb2d659\",\"method\":\"setWidget\",\"widgetKey\":\"deepstack-status\",\"widgetLines\":[\"DeepStack observe (Managed:NO | trust=caller-declared) | git:work-repo | risk=L0 (none | 无)\",\"rules=5 user_bash=observe blk=0 unk=0 | lease=UNLOCKED | phase=settling\"],\"widgetPlacement\":\"aboveEditor\"}"
+        }
+      },
+      {
+        "seq": 24,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.877Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"e5f49dea-748b-4d07-b9bb-8f2dfce172ba\",\"method\":\"setStatus\",\"statusKey\":\"deepstack\",\"statusText\":\"DS[OBS] L0 | Managed:NO | LEASE:UNLOCKED\"}"
+        }
+      },
+      {
+        "seq": 25,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.877Z",
+        "payload": {
+          "raw": "{\"type\":\"extension_ui_request\",\"id\":\"27eabb9b-89d1-40ba-b0b6-c0087e9cd7d5\",\"method\":\"setWidget\",\"widgetKey\":\"deepstack-status\",\"widgetLines\":[\"DeepStack observe (Managed:NO | trust=caller-declared) | git:work-repo | risk=L0 (none | 无)\",\"rules=5 user_bash=observe blk=0 unk=0 | lease=UNLOCKED | phase=settled\"],\"widgetPlacement\":\"aboveEditor\"}"
+        }
+      },
+      {
+        "seq": 26,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.877Z",
+        "payload": {
+          "raw": "{\"type\":\"agent_settled\",\"aborted\":false}"
+        }
+      },
+      {
+        "seq": 27,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "piweb_sse",
+        "ts": "2026-12-15T09:10:26.877Z",
+        "payload": {
+          "raw": "{\"type\":\"prompt_done\"}"
+        }
+      },
+      {
+        "seq": 28,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "advisor_answered",
+        "ts": "2026-12-15T09:10:26.878Z",
+        "payload": {
+          "by": "advisor-1",
+          "hostId": "advisor-host",
+          "role": "Advisor",
+          "bridgeRequestId": "adv-1797325826873-bf9bbb",
+          "recommendation": "先按数值 attempt 排序事件文件，再复核 attempt>=10 的状态投影。",
+          "risks": 1,
+          "verifications": 1
+        }
+      },
+      {
+        "seq": 29,
+        "taskId": "task-r3-ui",
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "type": "review_recorded",
+        "ts": "2026-12-15T09:10:26.921Z",
+        "payload": {
+          "reviewer": "reviewer-1",
+          "status": "PASS"
+        }
+      }
+    ],
+    "pendingRequests": [],
+    "advisorRequests": [
+      {
+        "id": "adv-1797325826873-bf9bbb",
+        "kind": "advisor_consult",
+        "status": "ANSWERED",
+        "taskId": "task-r3-ui",
+        "attempt": 1,
+        "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "requestId": "r3-ui-adv-1",
+        "question": "请只读评估当前改动是否应先修复工作台事件排序？",
+        "boundedBytes": 202,
+        "truncated": false,
+        "requestedBy": {
+          "clientId": "worker-1",
+          "hostId": "minimax-code",
+          "role": "Worker"
+        },
+        "createdAt": "2026-12-15T09:10:26.873Z",
+        "recommendation": "先按数值 attempt 排序事件文件，再复核 attempt>=10 的状态投影。",
+        "risks": [
+          "字典序会让 10.* 排在 2.* 之前"
+        ],
+        "verifications": [
+          "node --test tests/v0313-r3-final.test.mjs"
+        ],
+        "adopted": null,
+        "readOnly": true,
+        "responseBytes": 247,
+        "answeredBy": {
+          "clientId": "advisor-1",
+          "hostId": "advisor-host",
+          "role": "Advisor"
+        },
+        "answeredAt": "2026-12-15T09:10:26.878Z"
+      }
+    ],
+    "advisorBudget": {
+      "callsUsed": 1,
+      "maxCallsPerTask": 3
+    }
+  },
+  "evidenceQuery": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "lease": {
+        "status": "UNLOCKED",
+        "held": false
+      },
+      "envelopeVerify": {
+        "status": "PASS",
+        "taskId": "task-r3-ui",
+        "attempt": 1,
+        "state": "dispatched",
+        "resultStatus": null,
+        "evidenceState": null,
+        "evidenceBinding": "git-objects-verified",
+        "evidenceConsumption": {
+          "performed": false,
+          "refs": 0,
+          "note": "evidence references are caller-declared strings; verify checked their shape and tree binding only — a consumer must resolve them (existence + outcome) before treating this as acceptance"
+        },
+        "identityTrust": null,
+        "acceptance": {
+          "requiresIndependentReview": true,
+          "reviewRecorded": false,
+          "deliveryEligible": false,
+          "identityTrust": null,
+          "evidenceState": null,
+          "basis": "no receipt yet; evidence refs were not resolved by a consumer",
+          "evidenceConsumed": false
+        },
+        "binding": {
+          "packageId": null,
+          "workspace": null,
+          "roles": null,
+          "issuer": null,
+          "expiresAt": null,
+          "source": "none",
+          "transferRef": null,
+          "identityTrust": "caller-declared"
+        },
+        "integration": {
+          "rights": "none",
+          "granted": false,
+          "authority": "project-authority-side-integrator",
+          "note": "the envelope records candidates and evidence only; formal integration rights (push/merge) are held solely by the project authority side and are never expressed or granted here"
+        },
+        "candidateTreeSha": null,
+        "evidenceCount": 0
+      },
+      "reviewEvidence": {
+        "schema": 1,
+        "taskId": "task-r3-ui",
+        "attempt": 1,
+        "reviewerClientId": "reviewer-1",
+        "reviewerHostId": "pi-web",
+        "reviewerSessionId": "sess-independent-r3",
+        "candidateSha": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+        "candidateTree": "eb47a1c47e37e936d49de00a9b4c60fcfb386da1",
+        "status": "PASS",
+        "adjudication": "no-blockers",
+        "independence": "separate-session",
+        "identityTrust": "caller-declared",
+        "identityNote": "reviewer session ids are supplied by the caller; the gateway cannot attest that the reviewer session is truly independent of the executor session",
+        "evidenceRefs": [
+          "node --test tests/v0313-r3-final.test.mjs"
+        ],
+        "evidenceRefsTrust": "caller-declared-strings",
+        "evidenceRefsNote": "evidence refs are caller-declared strings; a consumer must resolve existence and outcome before treating them as acceptance evidence",
+        "summary": "实验隔离复审通过（不构成正式生产接收）",
+        "evidenceAuthority": "experimental-isolated-lab",
+        "recordedAt": "2026-12-15T09:10:26.921Z",
+        "formalAcceptanceGranted": false
+      },
+      "ciEvidence": null
+    }
+  },
+  "taskStatus": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "taskId": "task-r3-ui",
+      "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+      "attempt": 1,
+      "lifecyclePhase": "running",
+      "validLifecyclePhases": [
+        "accepted",
+        "dispatched",
+        "running",
+        "stopped",
+        "unknown",
+        "blocked",
+        "formally_accepted"
+      ],
+      "piWeb": {
+        "reachable": true,
+        "running": true,
+        "lease": {
+          "success": true,
+          "running": false,
+          "awaitingInput": false,
+          "subagentsActive": false
+        }
+      },
+      "sse": "connected",
+      "envelope": {
+        "schema": 1,
+        "taskId": "task-r3-ui",
+        "createdAt": "2026-12-15T09:10:26.207Z",
+        "authority": {
+          "kind": "external",
+          "ref": "gWorker",
+          "revision": "1"
+        },
+        "attempt": 1,
+        "state": "dispatched",
+        "evidenceState": null,
+        "reworkCap": 2,
+        "reworkCount": 0,
+        "relayCap": 4,
+        "relayCount": 0,
+        "noProgressStreak": 0,
+        "rootCauses": [],
+        "expectedRevision": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+        "baselineHeadSha": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+        "authorizationRef": "gWorker",
+        "authorizationExpiresAt": null,
+        "scopeRef": "joint-closed-loop",
+        "owner": null,
+        "leaseId": null,
+        "priorLeaseIds": [],
+        "leaseNote": null,
+        "package": null,
+        "binding": {
+          "packageId": null,
+          "workspace": null,
+          "roles": null,
+          "issuer": null,
+          "expiresAt": null,
+          "source": "none",
+          "transferRef": null,
+          "identityTrust": "caller-declared"
+        },
+        "claim": null,
+        "inboundTransfer": null,
+        "transfers": [],
+        "integration": {
+          "rights": "none",
+          "granted": false,
+          "authority": "project-authority-side-integrator",
+          "note": "the envelope records candidates and evidence only; formal integration rights (push/merge) are held solely by the project authority side and are never expressed or granted here"
+        },
+        "candidateHeadSha": null,
+        "candidateTreeSha": null,
+        "evidenceRefs": [],
+        "resultStatus": null,
+        "nextStep": null,
+        "stopReason": null,
+        "handoff": null,
+        "verification": null,
+        "review": null,
+        "suspension": null,
+        "escalation": null,
+        "acceptance": {
+          "requiresIndependentReview": true,
+          "reviewRecorded": false,
+          "deliveryEligible": false,
+          "identityTrust": null,
+          "evidenceState": null,
+          "basis": "no receipt yet"
+        },
+        "problems": [],
+        "notes": []
+      },
+      "cursor": 29
+    }
+  },
+  "projectQuery": {
+    "status": 200,
+    "body": {
+      "ok": true,
+      "environment": "isolated-experimental-lab",
+      "repoRoot": "<isolated-lab>/work-repo",
+      "head": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+      "lease": {
+        "status": "UNLOCKED",
+        "held": false
+      },
+      "activeTasks": [
+        "task-r3-ui"
+      ],
+      "supportedTools": [
+        "project_query",
+        "claimable_tasks",
+        "task_submit",
+        "task_status",
+        "task_message",
+        "task_control",
+        "events_poll",
+        "evidence_query",
+        "advisor_consult",
+        "review_submit"
+      ],
+      "metrics": {
+        "totalCalls": 8,
+        "failedCalls": 0,
+        "sampleSize": 8,
+        "p50Ms": 1,
+        "p95Ms": 691,
+        "byTool": {
+          "task_submit": {
+            "calls": 1,
+            "failed": 0
+          },
+          "advisor_consult": {
+            "calls": 2,
+            "failed": 0
+          },
+          "events_poll": {
+            "calls": 2,
+            "failed": 0
+          },
+          "review_submit": {
+            "calls": 1,
+            "failed": 0
+          },
+          "evidence_query": {
+            "calls": 1,
+            "failed": 0
+          },
+          "task_status": {
+            "calls": 1,
+            "failed": 0
+          }
+        }
+      },
+      "recovery": {
+        "stateReadable": true,
+        "executionReconciled": "RECONCILED",
+        "storageSettled": true,
+        "problemCodes": [],
+        "next": []
+      },
+      "bridgeSession": {
+        "schema": 1,
+        "status": "CONNECTED",
+        "environment": "isolated-experimental-lab",
+        "taskId": "task-r3-ui",
+        "sessionRef": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+        "attempt": 1,
+        "lifecyclePhase": "running",
+        "cursor": 29,
+        "lastUpdatedAt": "2026-12-15T09:10:26.921Z"
+      }
+    }
+  }
+}

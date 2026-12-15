@@ -10,8 +10,8 @@
     "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a",
     "runtimeClosureArtifactCount": 83,
     "closureEvidenceRebindCommit": "9b1503e",
-    "evidenceHeadSha": "b132d0058f57776fa57f1e32afe88cc502875b11",
-    "note": "代码闭包候选为 ec4cbeb；其后 9b1503e（K01-K04 证据重绑）与 b132d00（docs/evidence + tests 断言）均不触及 extensions/deepstack-pi、lib、scripts、adapters、package.json、plugin.json、evals/*.json 闭包，d4-d5-kit 闭包绑定测试与 CI 已复核。"
+    "evidenceHeadSha": "9ac682b221921dda355d919e58d706002ba16a7d",
+    "note": "代码闭包候选为 ec4cbeb；9b1503e（K01-K04 证据重绑）与 b132d00（docs/evidence + tests 断言）不触及运行时闭包。b132d00/9be05d1/9ac682b 均已通过四环境 exact-SHA CI。本文件后续仅 docs/evidence 的归档与 Issue 引用提交同样不改变运行时闭包。"
   },
   "gatesRun": {
     "verify.mjs": {
@@ -41,7 +41,7 @@
     },
     "four-environment exact-SHA CI": {
       "result": "PASS",
-      "detail": "GitHub Actions validate 对提交 b132d0058f57776fa57f1e32afe88cc502875b11 的两次运行（push 与 pull_request）均 success：run 49519969942 与 run 49519956020，每个运行四作业 validate-windows / validate (macos-latest, 20) / validate (ubuntu-latest, 20) / validate (ubuntu-latest, 22) 全部 success。修复后的整改代码提交 ec4cbeb 的闭包与 b132d00 完全一致。 另：docs/evidence 最终验收提交 9be05d1c93965efb2a99938f08763928b01d251d 的 validate 运行（49520820826 / 49520808675）同样四环境通过；其后仅追加评审记账注记，不改变运行时闭包。"
+      "detail": "GitHub Actions validate 对提交 b132d0058f57776fa57f1e32afe88cc502875b11 的两次运行（push 与 pull_request）均 success：run 49519969942 与 run 49519956020，每个运行四作业 validate-windows / validate (macos-latest, 20) / validate (ubuntu-latest, 20) / validate (ubuntu-latest, 22) 全部 success。修复后的整改代码提交 ec4cbeb 的闭包与 b132d00 完全一致。 另：docs/evidence 最终验收提交 9be05d1c93965efb2a99938f08763928b01d251d 的 validate 运行（49520820826 / 49520808675）同样四环境通过；其后仅追加评审记账注记，不改变运行时闭包。 最终评审记账提交 9ac682b221921dda355d919e58d706002ba16a7d 的 validate 运行（49521765184 / 49521750493）亦四环境 success。"
     },
     "real host acceptance": {
       "result": "PASS",
@@ -166,5 +166,34 @@
       "summary": "createOpsPiWebGateway 库层未强制 127.0.0.1 与 isolated-experimental-lab，约束在正式入口 serve-gateway 强制并测试",
       "scope": "非阻塞残余"
     }
-  ]
+  ],
+  "residualIssue": {
+    "number": 35,
+    "url": "https://github.com/LY-AIOS/deepstack/issues/35",
+    "title": "v0.3.13 R3-FINAL 残余非阻塞改进项（P2）：测试覆盖与库层回环约束"
+  },
+  "rawArtifactsArchive": {
+    "directory": "docs/evidence/v0.3.13/real-host-artifacts/",
+    "files": [
+      "bridge-requests.json",
+      "bridge-session.json",
+      "review-evidence.json",
+      "workbench-prefs.json",
+      "e2e-result.json",
+      "gateway-config.redacted.json"
+    ],
+    "redaction": "递归移除 token/secret/password/credential/apiKey 字段并将隔离实验绝对路径替换为 <isolated-lab>；扫描无 Bearer/测试令牌命中",
+    "note": "关键顾问、Reviewer、恢复/真实宿主材料已脱敏持久化归档，不依赖 /tmp 临时路径作为正式验收证据；哈希见 r3-archive-manifest.json"
+  },
+  "realHostAcceptanceScope": {
+    "verifiedInRealHostThisRound": [
+      "Pi-Web 0.22.2/pi 1.10.0 最终 NPM 制品加载与八页中文投影/EN 切换/浅色深色布局",
+      "Mini App 最终暂存包 publish、八页真实投影、中文/English 切换、实验证据等级展示、Mac 表单发起—远端 Advisor 回答闭环",
+      "整改后网关重启与两端顾问预算 2/3 一致性"
+    ],
+    "carriedVerification": [
+      "断线重连、重复请求/幂等重放、旧 attempt 与越权拒绝：本轮 R3 专项测试与隔离网关 HTTP 端到端覆盖；更早的真实宿主重连与插件生命周期证据见 docs/evidence/v0.3.13/r2-03-host-acceptance.json",
+      "插件安装/启动/关闭/重开/卸载：既有证据见 r2-03-host-acceptance.json 与 r2-06；本轮对最终 MiniApp 包执行 publish（启动）与 open（重开），未卸载/修改用户已安装插件以避免干扰宿主状态"
+    ]
+  }
 }

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "status": "CONNECTED",
+  "environment": "isolated-experimental-lab",
+  "taskId": "task-r3-ui",
+  "sessionRef": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+  "attempt": 1,
+  "lifecyclePhase": "running",
+  "cursor": 169,
+  "lastUpdatedAt": "2026-12-15T10:04:42.800Z"
+}

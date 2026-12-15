@@ -7,8 +7,8 @@
   "artifacts": [
     {
       "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
-      "bytes": 9170,
-      "sha256": "c16f780c6f10a033d3fae91a8702fa871b65127000290b3ccc10324f7d45bdde"
+      "bytes": 11128,
+      "sha256": "22656991b794cd69fad0f47a5f7d046f2244391d610cc52f80a9c6fd1e57e43a"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
@@ -41,6 +41,41 @@
       "sha256": "69dc3273f2cf1228cde916ae00ce11010f204caa3e41dba034ae10722a7444cf"
     },
     {
+      "path": "docs/evidence/v0.3.13/r2-02-npm-package-readiness.json",
+      "bytes": 16065,
+      "sha256": "45c65aa483040d32c5117b154c2cd328cba56fa630c952865b8b68ab3ab9f786"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/bridge-requests.json",
+      "bytes": 2282,
+      "sha256": "09da334f31b7b81d1abd74ae24121d7bfe283c0c569d19ac557519dc366f021a"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/bridge-session.json",
+      "bytes": 282,
+      "sha256": "0fd5457b2105101e6564c86a57f4da90f300d07b84046516ff4de27dc2214fab"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/review-evidence.json",
+      "bytes": 1080,
+      "sha256": "e529ff838025603325fa2ff1c96503e811122b4fb0c83318834bc35548c7c2c6"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/workbench-prefs.json",
+      "bytes": 139,
+      "sha256": "b0b6d2e830ac12b0bc876b2af74e914dd9da45f0a9bc57030597b3cddd4a0b90"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/e2e-result.json",
+      "bytes": 31661,
+      "sha256": "34af6b7cf4b0f0ae2bda758efec6617bc87937edf0c335365174d30262717574"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/gateway-config.redacted.json",
+      "bytes": 943,
+      "sha256": "62f63a977aaef6ff85b5608e5578172044626c2796618734a0798204ef97fe45"
+    },
+    {
       "path": "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json",
       "bytes": 3010,
       "sha256": "22a64e1b1ef2788b39b77fb91a2cc6ab0a97c246706529b99cc770d47bd91d51"
@@ -54,5 +89,9 @@
       "note": "制品由 npm pack 生成，哈希已记录于 r3-npm-package-readiness.json；未提交二进制到仓库"
     }
   ],
-  "archiveNote": "归档文件均位于仓库 docs/evidence/ 持久化目录，不依赖 /tmp 临时路径。"
+  "archiveNote": "归档文件均位于仓库 docs/evidence/ 持久化目录，不依赖 /tmp 临时路径。",
+  "residualIssue": {
+    "number": 35,
+    "url": "https://github.com/LY-AIOS/deepstack/issues/35"
+  }
 }

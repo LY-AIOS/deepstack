@@ -527,5 +527,10 @@
       "package.json publishConfig.access = public (scoped packages default to private)",
       "scripts/check-plugin.mjs compares the scope-stripped npm name, with a test covering both the allowed scope and a mismatched basename"
     ]
+  },
+  "supersededBy": {
+    "ref": "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
+    "recordedAt": "2026-12-15",
+    "note": "R2 记录中的包名 deepstack 与制品哈希属于历史阶段，原记录保留不覆盖；正式候选包名为 @ly-aios/deepstack@0.3.13，最终制品 sha256 376ff4594f47d728b77fe5fb0fb8a066ab1cc3376aac76713ab03e4e152b5cf7，仍未 publish。"
   }
 }
