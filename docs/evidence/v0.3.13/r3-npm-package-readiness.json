@@ -3,24 +3,24 @@
   "task": "R3-FINAL NPM 制品准备与分发阻塞核验",
   "date": "2026-12-15",
   "candidate": {
-    "codeCommitSha": "3d82dbcdef079447ad6fce3647d351de3c629cfb",
-    "treeSha": "b2f744a0c15b5e2ac3ab74c3e1e968dd5606f1ef",
+    "codeCommitSha": "ae028acbdd691a737d042e74ffd4f8693da3d3fc",
+    "treeSha": "838f9e29832baef66f21d4ec626a39f4d415e513",
     "branch": "feat/v0.3.13-g0-g4",
     "pr": 34,
-    "runtimeClosureManifestSha256": "1700b66ccb8dc73a049b9257c8ae5fe6222308df77e4048df8921d5a690492fa",
+    "runtimeClosureManifestSha256": "f308897a58d272fbddc35515271174ea277a1d046acd5fa362cd0baa1b3ee6f3",
     "runtimeClosureArtifactCount": 84,
-    "note": "制品由干净工作树（运行时闭包候选 3d82dbc）执行 npm pack 生成；此前 ec4cbeb 的制品（sha256 376ff459…）已由本次 R3-FINAL-HOTFIX 制品取代；docs/evidence 提交仅触及 docs/，不在 package.json files 闭包内。"
+    "note": "制品由干净工作树（运行时闭包候选 ae028acb）执行 npm pack 生成；此前 ec4cbeb / 3d82dbc 的制品已由本次 R3-FINAL-HOTFIX 复审修复后的最终制品取代；docs/evidence 提交仅触及 docs/，不在 package.json files 闭包内。"
   },
   "result": {
     "name": "@ly-aios/deepstack",
     "version": "0.3.13",
     "filename": "ly-aios-deepstack-0.3.13.tgz",
     "entryCount": 115,
-    "sizeBytes": 295395,
-    "unpackedSizeBytes": 1085516,
-    "shasumSha1": "94f6123cb28de6880db1f94a9bd3a56b06c560f9",
-    "integrity": "sha512-8tROc7TlJeggKV6A+eU4FWY8OTvHvMn3Vr0AimlrUjl492PrI3V9PwCEY2yEdtIQ72UVyBHPRECDr6oy/tXYHQ==",
-    "tarballSha256": "f7f14c77eb38550ed2b117eb9949f2952a3212e49dfe71ab6513ba56aa9e3c66",
+    "sizeBytes": 296180,
+    "unpackedSizeBytes": 1089192,
+    "shasumSha1": "582f809a3ae4a8e06490c424b6e8b18cb94d8bd4",
+    "integrity": "sha512-fXiH/NuP3YK3by1W8P5gmrv4yZbbq9vTE0+Oz2URLc1eTHjDJ89ICTw0YKJb/7UWDAF4JrgFWgetkU7ovcPJYQ==",
+    "tarballSha256": "53a4eecd18c94146b3a94b65affde495d436b497538f3388439a97b571074a84",
     "filesWhitelist": [
       "adapters/",
       "extensions/deepstack-pi/",
