@@ -10,12 +10,12 @@
     "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a"
   },
   "candidate": {
-    "codeCommitSha": "06f6d39aca7d1ee539e28ae4333be1be34e5a7c5",
-    "codeTreeSha": "75a3bf05ac37d6573c9944250a1a7ad67280da07",
-    "runtimeClosureManifestSha256": "0a7471e73d81b3ae49d6101490873f89eda1fae10f894efee75ed3c749c70344",
+    "codeCommitSha": "235b1df2ef2c556b9b9b84cb5d4859ad59d7d0a9",
+    "codeTreeSha": "0583a8f7090a4edc8266b333aa0ada14fa59ba20",
+    "runtimeClosureManifestSha256": "ec75167b4a53a72385637a47df824dd7316b7c02c85c728bb62284f626b41c75",
     "runtimeClosureArtifactCount": 84,
     "closureEvidenceRebindCommit": "pending_E1",
-    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及四轮独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及五轮独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
     "artifactCount": 84
   },
   "oldImplementationCounterexamples": {
@@ -55,7 +55,11 @@
       "死锁回收仅针对唯一身份成员且可证明本地已死的持有者；空锁目录、多成员、跨主机或无法证明存活的锁一律 fail-closed，不按路径删除目录（消除空锁 rmdir ABA 双持有竞态）。",
       "幂等指纹规范化使用 null-prototype 对象，__proto__ 等合法 JSON 键保留为可序列化自有字段，不产生指纹碰撞。",
       "回答写回时同步更新 requestId 账本状态为 ANSWERED，裁剪后重放不会误报 queued/PENDING_ADVISOR。",
-      "确定的未提交 503（登记读写/锁/损坏失败、回答事务失败）标记 retryable 且不写入回执缓存，故障解除后同 requestId 可重试成功。"
+      "确定的未提交 503（登记读写/锁/损坏失败、回答事务失败）标记 retryable 且不写入回执缓存，故障解除后同 requestId 可重试成功。",
+      "任务/请求预算账本与 requestId 账本使用 null-prototype Map 与自有属性查找，constructor / __proto__ 等合法键不会碰撞或丢失。",
+      "网关 grant 校验只接受 grants 自有属性，继承属性名不能绕过 Advisor 回答授权。",
+      "回答成功时同步把网关已缓存回执从 queued/PENDING_ADVISOR 更新为 ANSWERED，缓存命中重放不再误报待处理。",
+      "Pi-Web 仅在任务信封 attempt 与桥接会话 attempt 一致时登记顾问请求；不一致本地拒绝并提示重新绑定，避免扣预算留下无法回答的请求。"
     ]
   },
   "discriminatingTests": {
@@ -71,15 +75,18 @@
       "R3 hotfix: retry after crash before receipt snapshot reuses the registered request once",
       "R3 hotfix: dead-holder lock is reclaimed while a live holder is never stolen",
       "R3 hotfix: trimmed history keeps requestId idempotency without recharging budget",
-      "R3 hotfix: idempotency fingerprint keeps __proto__ keys distinct"
+      "R3 hotfix: idempotency fingerprint keeps __proto__ keys distinct",
+      "R3 hotfix: requestId ledger handles constructor and __proto__ keys as own entries",
+      "R3 hotfix: inherited grant names are rejected for advisor answer authorization",
+      "R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of registering dead bindings"
     ],
     "existingCounterexamples": [
       "R3 advisor closed loop（任务/attempt/session/角色/回答授权/幂等/预算）",
       "P1-01 advisor call budget survives restart；P1-06 advisor answer without grant；P1-07 exact pending binding"
     ],
     "fullSuite": {
-      "tests": 469,
-      "pass": 469,
+      "tests": 472,
+      "pass": 472,
       "fail": 0,
       "skipped": 0
     }
@@ -90,8 +97,8 @@
       "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS (469/469)",
-      "detail": "exit 0；tests 469 / pass 469 / fail 0 / skipped 0"
+      "result": "PASS (472/472)",
+      "detail": "exit 0；tests 472 / pass 472 / fail 0 / skipped 0"
     },
     "check-plugin.mjs": {
       "result": "PASS",
@@ -111,12 +118,12 @@
     "version": "0.3.13",
     "filename": "ly-aios-deepstack-0.3.13.tgz",
     "entryCount": 115,
-    "sizeBytes": 298329,
-    "unpackedSizeBytes": 1098266,
-    "shasumSha1": "bd52e060a168f127101dd39d08cb3feef52f4026",
-    "integrity": "sha512-CYpXJ7a5nprLy+d4x3kYbR3B2b571LqyJFRMWSp4JRJK/6jl/aIhMNb3AHp4kOc3kByJRVIdUI/csMvquchIQQ==",
-    "tarballSha256": "23a62f9a4c210940b2058f93f977c577846863d78701f7cf8cd1c645ecb9d460",
-    "packedFrom": "clean tree at 06f6d39aca7d1ee539e28ae4333be1be34e5a7c5 (runtime closure)",
+    "sizeBytes": 298892,
+    "unpackedSizeBytes": 1100438,
+    "shasumSha1": "063dc5f35ba2445828704423b93b3d8bf669b89d",
+    "integrity": "sha512-CLct3aVnvYusStkikQqj+h8KRxxxXuePv3XKyZTjMmju2Lx1wtaPihZUKfFiOOJ6FW8GP24i9qvivQADyId3gw==",
+    "tarballSha256": "d546ab7d4cc523e9053a4ea34a75cec8ebc4b7123c98c9df061db619a445f595",
+    "packedFrom": "clean tree at 235b1df2ef2c556b9b9b84cb5d4859ad59d7d0a9 (runtime closure)",
     "sensitiveFilenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
     "sensitiveContentScan": "仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量 deepstack-local、Access Token 表单标签、脚本报错文案及 sk- 子串误报），无真实凭据/私钥/令牌；新增登记模块仅包含错误原因字符串。",
     "includesNewModule": "lib/advisor-request-registry.mjs 在制品中"
@@ -136,7 +143,7 @@
     },
     "notExecuted": "未在真实 Pi-Web 浏览器面板内重复点击八页/顾问表单（既有 r3-real-host-acceptance.json 保持有效）；未重新 npm publish。",
     "finalArtifactRecheck": {
-      "tarballSha256": "23a62f9a4c210940b2058f93f977c577846863d78701f7cf8cd1c645ecb9d460",
+      "tarballSha256": "d546ab7d4cc523e9053a4ea34a75cec8ebc4b7123c98c9df061db619a445f595",
       "result": "用最终制品重新执行同一隔离真实宿主复验，结果一致（3 次 200 PENDING_ADVISOR、第 4 次 403 advisor-budget-exhausted、events_poll callsUsed=3/pending=3、账本/请求/待处理均=3；网关重启后仍 3/3 且拒绝；Pi-Web 扩展派发正常且无扩展错误，error=null）。"
     }
   },
@@ -277,6 +284,44 @@
       "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
     },
     "fifthPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 4,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review5-out.txt）",
+      "reviewedHeadSha": "8bdd8d69dc97a7ede080751ce30476df4e54df05",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "requestId 账本把继承属性当已有登记（constructor 误报 409）且 __proto__ 条目丢失",
+          "resolution": "账本改用 null-prototype Map 与自有属性查找/克隆；新增 constructor/__proto__ 键判别测试"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "回答后命中网关回执缓存仍返回 queued:true/PENDING_ADVISOR",
+          "resolution": "回答成功同步更新缓存回执为 queued:false/ANSWERED；裁剪测试增加缓存命中重放断言"
+        },
+        {
+          "id": "P1-3",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "grant 校验接受继承属性名（如 constructor）绕过回答授权",
+          "resolution": "validateGrant 仅接受 grants 自有属性；新增继承属性名拒绝测试先失败后通过"
+        },
+        {
+          "id": "P1-4",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "Pi-Web 在信封 attempt 与会话 attempt 不一致时登记无法回答的跨 attempt 请求",
+          "resolution": "Pi-Web 检测不一致本地拒绝并提示重新绑定；新增跨 attempt 判别测试"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
+    },
+    "sixthPass": {
       "status": "PENDING_UPDATE"
     }
   }
