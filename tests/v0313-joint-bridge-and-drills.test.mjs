@@ -420,3 +420,97 @@ test('P0 reliability drills: killed lease-holder residual lock, corrupted eviden
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('miniapp runtime: bridge configure applies immediately, merges field-wise, and proxies tool calls', async () => {
+  const { default: http } = await import('node:http');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-miniapp-cfg-'));
+  let stub = null;
+  let miniApp = null;
+  try {
+    // Stub bridge gateway recording exactly what the miniapp proxied to it.
+    let received = null;
+    stub = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c));
+      req.on('end', () => {
+        received = {
+          url: req.url,
+          auth: req.headers.authorization ?? null,
+          body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'),
+        };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, head: 'cafe1234', lease: { status: 'UNLOCKED' } }));
+      });
+    });
+    await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
+    const stubBase = `http://127.0.0.1:${stub.address().port}`;
+
+    const staged = stageMiniMaxPackage(path.join(tmp, 'pkg'));
+    // start() returns only dispose, so reserve an ephemeral port for the runtime.
+    const probe = http.createServer();
+    await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const runtimePort = probe.address().port;
+    await new Promise((resolve) => probe.close(resolve));
+
+    const { start } = await import(pathToFileURL(staged.miniappEntry).href);
+    miniApp = await start({
+      pluginId: 'deepstack-console',
+      pluginRoot: staged.outDir,
+      dataDir: path.join(tmp, 'data'),
+      listen: { host: '127.0.0.1', port: runtimePort },
+      signal: new AbortController().signal,
+      logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+    });
+    const base = `http://127.0.0.1:${runtimePort}`;
+    const getJson = (p) => fetch(base + p).then((r) => r.json());
+    const postJson = (p, body) => fetch(base + p, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((r) => r.json());
+
+    // Unconfigured by default (no DEEPSTACK_BRIDGE_* env in the test process).
+    const cfg0 = await getJson('/api/config');
+    assert.equal(cfg0.bridgeConfigured, false);
+    assert.equal(cfg0.bridgeUrl, null);
+
+    // configure takes effect immediately (no separate save step).
+    const cfgRes = await postJson('/api/bridge', { action: 'configure', bridgeUrl: stubBase, clientToken: 'tok-1', grantId: 'grant-1' });
+    assert.equal(cfgRes.ok, true);
+    assert.equal(cfgRes.bridgeConfigured, true);
+    const cfg1 = await getJson('/api/config');
+    assert.equal(cfg1.bridgeUrl, stubBase);
+
+    // Tool calls are proxied with bearer token + grant + caller identity.
+    const proj = await postJson('/api/bridge', { tool: 'project_query', params: {} });
+    assert.equal(proj.ok, true);
+    assert.equal(proj.head, 'cafe1234');
+    assert.equal(received.url, '/bridge/call');
+    assert.equal(received.auth, 'Bearer tok-1');
+    assert.equal(received.body.tool, 'project_query');
+    assert.equal(received.body.authorization.grantId, 'grant-1');
+    assert.equal(received.body.callerIdentity.hostId, 'minimax-code-miniapp');
+
+    // Idempotent re-configure, and field-wise merge: sending only the token must
+    // not wipe the URL or grant (this is what the Console form's dirty-field
+    // submission relies on).
+    const again = await postJson('/api/bridge', { action: 'configure', bridgeUrl: stubBase, clientToken: 'tok-1', grantId: 'grant-1' });
+    assert.equal(again.ok, true);
+    await postJson('/api/bridge', { action: 'configure', clientToken: 'tok-2' });
+    const cfg2 = await getJson('/api/config');
+    assert.equal(cfg2.bridgeUrl, stubBase);
+    await postJson('/api/bridge', { tool: 'project_query', params: {} });
+    assert.equal(received.auth, 'Bearer tok-2');
+
+    // Clearing the URL disables the bridge; further tool calls fail closed.
+    await postJson('/api/bridge', { action: 'configure', bridgeUrl: '' });
+    const cfg3 = await getJson('/api/config');
+    assert.equal(cfg3.bridgeConfigured, false);
+    const disabled = await postJson('/api/bridge', { tool: 'project_query', params: {} });
+    assert.equal(disabled.reason, 'bridge-url-not-configured');
+  } finally {
+    await miniApp?.dispose?.();
+    if (stub) await new Promise((resolve) => stub.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

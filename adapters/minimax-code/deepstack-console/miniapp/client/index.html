@@ -37,16 +37,74 @@
   <script>
     let currentView = 'overview';
     let lastProject = null;
+    const draft = { bridgeUrl: '', clientToken: '', grantId: '' };
+    const dirty = { bridgeUrl: false, clientToken: false, grantId: false };
+    let applyTimer = null;
+
+    function setBadge(cfg) {
+      document.getElementById('bridge-state').textContent = cfg && cfg.bridgeConfigured ? 'BRIDGE_CONFIGURED' : 'LOCAL_READONLY';
+    }
+
+    function postBridge(body) {
+      return fetch('/api/bridge', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(r => r.json()).catch(() => null);
+    }
+
+    // Applies only fields the user actually edited; the server merges field-wise,
+    // so an untouched env-provided token/grant is never clobbered by an empty input.
+    async function applySettings() {
+      const st = document.getElementById('settings-status');
+      const body = { action: 'configure' };
+      for (const k of Object.keys(dirty)) if (dirty[k]) body[k] = draft[k];
+      if (st) st.textContent = 'applying...';
+      const res = await postBridge(body);
+      if (!res || res.ok !== true) { if (st) st.textContent = 'configure failed: ' + ((res && res.reason) || 'no response'); return; }
+      for (const k of Object.keys(dirty)) dirty[k] = false;
+      const cfg = await fetch('/api/config').then(r => r.json()).catch(() => null);
+      setBadge(cfg);
+      if (!cfg || !cfg.bridgeConfigured) { if (st) st.textContent = 'not configured - LOCAL_READONLY'; return; }
+      if (st) st.textContent = 'applied - verifying with project_query...';
+      const proj = await postBridge({ tool: 'project_query', params: {} });
+      lastProject = proj;
+      if (st) st.textContent = proj ? 'project_query -> ' + JSON.stringify(proj).slice(0, 400) : 'project_query failed (no response)';
+    }
+
+    function scheduleApply() {
+      clearTimeout(applyTimer);
+      applyTimer = setTimeout(applySettings, 500);
+    }
+
+    function renderSettings(cfg) {
+      const inputStyle = 'width:100%;box-sizing:border-box;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg)';
+      const out = document.getElementById('output');
+      out.innerHTML =
+        '<div id="settings-status" style="margin-bottom:10px;color:var(--muted)"></div>' +
+        '<label style="display:block;margin:8px 0 2px">Bridge URL</label>' +
+        '<input id="f-bridgeUrl" style="' + inputStyle + '" placeholder="http://127.0.0.1:8791">' +
+        '<label style="display:block;margin:8px 0 2px">Bridge token</label>' +
+        '<input id="f-clientToken" type="password" style="' + inputStyle + '">' +
+        '<label style="display:block;margin:8px 0 2px">Grant ID</label>' +
+        '<input id="f-grantId" style="' + inputStyle + '">' +
+        '<div style="margin-top:10px;color:var(--muted)">Edits apply immediately (debounced 500ms, or on blur). Only edited fields are sent. ' +
+        'Config is memory-only: lost on runtime restart - re-enter here, or set DEEPSTACK_BRIDGE_URL/TOKEN/GRANT_ID env in the plugin deepstack-bridge.mcp.json for a durable default.</div>';
+      if (!dirty.bridgeUrl && cfg && cfg.bridgeUrl) draft.bridgeUrl = cfg.bridgeUrl;
+      for (const k of Object.keys(dirty)) {
+        const inp = document.getElementById('f-' + k);
+        inp.value = draft[k];
+        inp.addEventListener('input', () => { draft[k] = inp.value; dirty[k] = true; scheduleApply(); });
+        inp.addEventListener('blur', () => { if (dirty[k]) { clearTimeout(applyTimer); void applySettings(); } });
+      }
+      document.getElementById('settings-status').textContent = cfg && cfg.bridgeConfigured ? 'current: ' + cfg.bridgeUrl : 'current: not configured';
+    }
+
     async function refresh() {
       const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({ ok: false }));
-      document.getElementById('bridge-state').textContent = cfg.bridgeConfigured ? 'BRIDGE_CONFIGURED' : 'LOCAL_READONLY';
-      if (cfg.bridgeConfigured) {
-        lastProject = await fetch('/api/bridge', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ tool: 'project_query', params: {} })
-        }).then(r => r.json()).catch(() => null);
-      }
+      setBadge(cfg);
+      if (currentView === 'settings') { renderSettings(cfg); return; }
+      if (cfg.bridgeConfigured) lastProject = await postBridge({ tool: 'project_query', params: {} });
       document.getElementById('output').textContent = JSON.stringify({ view: currentView, config: cfg, project: lastProject }, null, 2);
     }
     document.querySelectorAll('[data-view]').forEach(btn => {

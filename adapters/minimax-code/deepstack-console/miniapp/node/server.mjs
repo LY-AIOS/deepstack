@@ -55,10 +55,12 @@ export async function start(context) {
         return;
       }
 
-      if (body.action === 'configure' && typeof body.bridgeUrl === 'string') {
+      // Field-wise merge: the Console form sends only the fields the user edited,
+      // so an absent key must never clobber (or be required for) the others.
+      if (body.action === 'configure') {
         bridgeConfig = {
           ...bridgeConfig,
-          bridgeUrl: body.bridgeUrl.trim(),
+          ...(typeof body.bridgeUrl === 'string' ? { bridgeUrl: body.bridgeUrl.trim() } : {}),
           ...(typeof body.clientToken === 'string' ? { clientToken: body.clientToken } : {}),
           ...(typeof body.grantId === 'string' ? { grantId: body.grantId } : {}),
         };
