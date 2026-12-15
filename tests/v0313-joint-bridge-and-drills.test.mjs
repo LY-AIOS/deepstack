@@ -221,6 +221,20 @@ test('MiniMax Code 3.1.26 MiniApp start(context) lifecycle, staging, and MCP std
 
     const staged = stageMiniMaxPackage(path.join(tmp, 'deepstack-console'));
     assert.ok(staged.skillsCount >= 14);
+    // Full skill directories must be staged, not just SKILL.md: playbooks and
+    // references are the progressive-disclosure payload the host loads.
+    const stagedDeepStack = path.join(staged.outDir, 'skills', 'deepstack');
+    assert.ok(fs.existsSync(path.join(stagedDeepStack, 'playbooks', 'feature.md')));
+    assert.ok(fs.existsSync(path.join(stagedDeepStack, 'references', 'governance.md')));
+    assert.equal(
+      fs.readFileSync(path.join(stagedDeepStack, 'playbooks', 'feature.md'), 'utf8'),
+      fs.readFileSync(path.join(repoRoot, 'skills', 'deepstack', 'playbooks', 'feature.md'), 'utf8'),
+    );
+    // Staged bridge config must keep the canonical mcp.json shape.
+    const stagedMcp = JSON.parse(fs.readFileSync(path.join(staged.outDir, 'deepstack-bridge.mcp.json'), 'utf8'));
+    assert.equal(stagedMcp.schemaVersion, 1);
+    assert.equal(stagedMcp.mcpServers['deepstack-bridge'].type, 'stdio');
+    assert.equal(stagedMcp.mcpServers['deepstack-bridge'].timeout, 30000);
     const { start } = await import(pathToFileURL(staged.miniappEntry).href);
     const ac = new AbortController();
     miniApp = await start({

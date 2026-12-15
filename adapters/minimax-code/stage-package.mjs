@@ -43,7 +43,9 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
   fs.cpSync(templateRoot, out, { recursive: true });
   fs.writeFileSync(path.join(out, STAGE_MARKER), `${new Date().toISOString()}\n`, 'utf8');
 
-  // Stage canonical skills into skills/<name>/SKILL.md (MiniMax Code portable subset)
+  // Stage canonical skills as FULL directories (SKILL.md plus playbooks/ and
+  // references/): the host loads plugin-level skills from the staged tree, so
+  // copying only SKILL.md yields progressive-disclosure skills with no payload.
   const skillsOut = path.join(out, 'skills');
   fs.mkdirSync(skillsOut, { recursive: true });
   const skillRefs = [];
@@ -52,9 +54,7 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
     if (!entry.isDirectory()) continue;
     const skillMd = path.join(srcSkills, entry.name, 'SKILL.md');
     if (fs.existsSync(skillMd)) {
-      const destDir = path.join(skillsOut, entry.name);
-      fs.mkdirSync(destDir, { recursive: true });
-      fs.copyFileSync(skillMd, path.join(destDir, 'SKILL.md'));
+      fs.cpSync(path.join(srcSkills, entry.name), path.join(skillsOut, entry.name), { recursive: true });
       skillRefs.push(`skills/${entry.name}/SKILL.md`);
     }
   }

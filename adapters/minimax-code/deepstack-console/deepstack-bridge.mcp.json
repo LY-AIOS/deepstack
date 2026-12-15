@@ -1,8 +1,11 @@
 {
+  "schemaVersion": 1,
   "mcpServers": {
     "deepstack-bridge": {
+      "type": "stdio",
       "command": "node",
-      "args": ["./miniapp/node/mcp-entry.mjs"]
+      "args": ["./miniapp/node/mcp-entry.mjs"],
+      "timeout": 30000
     }
   }
 }
