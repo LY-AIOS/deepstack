@@ -2,13 +2,18 @@
   "schema": 1,
   "task": "R3-FINAL 关键验收材料脱敏持久化归档清单",
   "date": "2026-12-15",
-  "candidateCodeCommitSha": "ec4cbeb75e506cc85c93a6851ac50b7d504935e3",
+  "candidateCodeCommitSha": "3d82dbcdef079447ad6fce3647d351de3c629cfb",
   "redaction": "材料已脱敏：不包含 bearer token、npm 凭据、用户主目录状态内容；仅保留角色/clientId/grantId、公开提交 SHA、哈希与验收结论。",
   "artifacts": [
     {
+      "path": "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
+      "bytes": 8487,
+      "sha256": "fb54e35f3ad9f56f064c54a0105f9924aaa78ee6356e8d220d4bdd221368fc33"
+    },
+    {
       "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
-      "bytes": 11128,
-      "sha256": "22656991b794cd69fad0f47a5f7d046f2244391d610cc52f80a9c6fd1e57e43a"
+      "bytes": 11799,
+      "sha256": "c35fa974724959d0e9a1a2d67ab3ff75921a7422570e966cac1e3a2c0703e79b"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
@@ -17,8 +22,8 @@
     },
     {
       "path": "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
-      "bytes": 3896,
-      "sha256": "a564809a82ebd35dcf1ce3a5f148d890611e880ee7578f9476c469b8b759ce6a"
+      "bytes": 3980,
+      "sha256": "d151d4c676464bf792a8089252aa5b1061445bbdcf4cb742f7b10cc192d03180"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
@@ -78,14 +83,14 @@
     {
       "path": "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json",
       "bytes": 3010,
-      "sha256": "22a64e1b1ef2788b39b77fb91a2cc6ab0a97c246706529b99cc770d47bd91d51"
+      "sha256": "63d835b219f2b1b57b58bb085b3217647953d121a341df0ebfd84f0a82920b68"
     }
   ],
   "binaryArtifactsNotCommitted": [
     {
       "name": "@ly-aios/deepstack@0.3.13 ly-aios-deepstack-0.3.13.tgz",
-      "sizeBytes": 292690,
-      "sha256": "376ff4594f47d728b77fe5fb0fb8a066ab1cc3376aac76713ab03e4e152b5cf7",
+      "sizeBytes": 295395,
+      "sha256": "f7f14c77eb38550ed2b117eb9949f2952a3212e49dfe71ab6513ba56aa9e3c66",
       "note": "制品由 npm pack 生成，哈希已记录于 r3-npm-package-readiness.json；未提交二进制到仓库"
     }
   ],

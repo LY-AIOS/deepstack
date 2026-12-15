@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL-HOTFIX 顾问预算与请求登记正确性修复验收",
+  "date": "2026-12-15",
+  "branch": "feat/v0.3.13-g0-g4",
+  "pr": 34,
+  "baseline": {
+    "headSha": "b1bac32ae5b855674725872afae70871c43f48e7",
+    "codeCommitSha": "ec4cbeb75e506cc85c93a6851ac50b7d504935e3",
+    "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a"
+  },
+  "candidate": {
+    "codeCommitSha": "3d82dbcdef079447ad6fce3647d351de3c629cfb",
+    "codeTreeSha": "b2f744a0c15b5e2ac3ab74c3e1e968dd5606f1ef",
+    "runtimeClosureManifestSha256": "1700b66ccb8dc73a049b9257c8ae5fe6222308df77e4048df8921d5a690492fa",
+    "runtimeClosureArtifactCount": 84,
+    "closureEvidenceRebindCommit": "f865afd6c5260e1927ca8bb9615757bedfef914f",
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。"
+  },
+  "oldImplementationCounterexamples": {
+    "A_budgetResetAfterHistoryEviction": {
+      "scenario": "任务 A 真实消耗并回答 3 次预算后，其他任务登记写回触发旧实现 requests.slice(-50)，A 的 3 条展示记录被淘汰（remain=0）；随后 A 第 4 次咨询。",
+      "beforeFixObserved": "REPRO_A_TRIGGER_B status=200; REPRO_A_A_RECORDS_REMAIN=0; REPRO_A_EVICTION status=200 reason=queued:true（预算被重置，突破 3 次上限）",
+      "afterFixObserved": "tests/v0313-r3-final.test.mjs 用例：A 记录被展示历史淘汰后 events_poll.advisorBudget.callsUsed=3，第 4 次返回 403 advisor-budget-exhausted（callsUsed=3），advisorCallsByTask['task-evict-A']=3；旧待处理请求保留且非待处理历史≤50。"
+    },
+    "B_concurrentLostUpdates": {
+      "scenario": "旧 appendBridgeRequestAsync 8 路并发登记；以及真实 Pi-Web 扩展 onMessage(advisor-consult) 3 路与真实网关 advisor_consult 3 路并发。",
+      "beforeFixObserved": "旧 appendBridgeRequestAsync 8 路并发：appendResults=[true,false,false,false,false,false,false,false]，落盘仅 1/8（读写无锁丢失更新）。",
+      "afterFixObserved": "新实现并发用例：Pi-Web 与 Gateway 合计 6 路并发，接受数严格等于 3，落盘 3 条唯一请求且全部与成功响应/本地成功记录一一对应，此外全部显式拒绝；账本 task-conc=3。"
+    },
+    "C_piwebFalseSuccessOnRegistrationFailure": {
+      "scenario": "将 .git/deepstack/bridge-requests.json 设为目录，使旧 appendBridgeRequestAsync 的原子 rename 失败返回 false；旧 Pi-Web 忽略返回值并仍展示已登记。",
+      "beforeFixObserved": "旧 Pi-Web 工作台历史显示 [{\"status\":\"PENDING_ADVISOR\",\"executionKind\":\"bridge-advisor-request\"}]（写入失败仍显示成功）。",
+      "afterFixObserved": "新实现工作台历史 status=REJECTED 且 recommendation 含“顾问请求登记失败”；props.advisor.callsUsed=0、pendingRequests=0，目标目录未被覆盖。另验证：成功读取后的写入失败（阻塞临时文件路径）网关返回 503 advisor-registry-write-failed，不写登记/不累加预算/不追加 advisor_requested 事件，解除后重试 200 且预算=1；损坏 JSON 时咨询与 events_poll 均 fail-closed 返回 503 ok=false。"
+    }
+  },
+  "fix": {
+    "entry": "lib/advisor-request-registry.mjs",
+    "mechanisms": [
+      "Unix/Windows 通用的 mkdir 排他锁目录 bridge-requests.lock（有界等待 3000ms，失败 fail-closed，不抢占他锁），Gateway 与 Pi-Web 共用同一登记模块。",
+      "同一锁内完成严格读取 -> 预算检查 -> 追加请求 -> 原子写回；预算事实持久化到 advisorCallsByTask 账本，不再依赖最多 50 条的 requests 展示历史（旧文件兼容取 max(账本, 当前历史)）。",
+      "展示历史仅对非待处理请求保留最近 50 条；PENDING_ADVISOR/PENDING_REVIEW 永不因普通历史淘汰被静默删除。",
+      "读取失败/损坏/锁忙/写入失败返回明确原因并拒绝准入；登记失败不返回 queued 成功、不消耗预算、不显示待回答。",
+      "Pi-Web advisor-consult 移除基于过时快照的预算预判，等待锁内登记结果后才更新快照/本地历史；失败记录 REJECTED 及原因。",
+      "Gateway 回答路径改为同一锁内读写，移除网关快照中不再使用的 advisorCalls 计数副本，预算单一来源。"
+    ]
+  },
+  "discriminatingTests": {
+    "file": "tests/v0313-r3-final.test.mjs",
+    "newTests": [
+      "R3 hotfix: advisor budget survives >50 history eviction and pending requests are never evicted",
+      "R3 hotfix: concurrent Pi-Web and Gateway requests share one locked budget and never lose accepted requests",
+      "R3 hotfix: registration failure and corrupt registry fail closed with no false success",
+      "R3 hotfix: registry write failure after a successful read neither admits nor reports success",
+      "R3 hotfix: gateway restart preserves the durable budget and pending requests"
+    ],
+    "existingCounterexamples": [
+      "R3 advisor closed loop（任务/attempt/session/角色/回答授权/幂等/预算）",
+      "P1-01 advisor call budget survives restart；P1-06 advisor answer without grant；P1-07 exact pending binding"
+    ],
+    "fullSuite": {
+      "tests": 463,
+      "pass": 463,
+      "fail": 0,
+      "skipped": 0
+    }
+  },
+  "gates": {
+    "verify.mjs": {
+      "result": "PASS (31/31)",
+      "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
+    },
+    "node --test tests/*.test.mjs": {
+      "result": "PASS (463/463)",
+      "detail": "exit 0；tests 463 / pass 463 / fail 0 / skipped 0"
+    },
+    "check-plugin.mjs": {
+      "result": "PASS",
+      "detail": "OK plugin manifests=3 skills=14 route_cases=10"
+    },
+    "offline-bench.mjs": {
+      "result": "PASS",
+      "detail": "exit 0"
+    },
+    "git diff --check": {
+      "result": "PASS",
+      "detail": "exit 0"
+    }
+  },
+  "artifact": {
+    "name": "@ly-aios/deepstack",
+    "version": "0.3.13",
+    "filename": "ly-aios-deepstack-0.3.13.tgz",
+    "entryCount": 115,
+    "sizeBytes": 295395,
+    "unpackedSizeBytes": 1085516,
+    "shasumSha1": "94f6123cb28de6880db1f94a9bd3a56b06c560f9",
+    "integrity": "sha512-8tROc7TlJeggKV6A+eU4FWY8OTvHvMn3Vr0AimlrUjl492PrI3V9PwCEY2yEdtIQ72UVyBHPRECDr6oy/tXYHQ==",
+    "tarballSha256": "f7f14c77eb38550ed2b117eb9949f2952a3212e49dfe71ab6513ba56aa9e3c66",
+    "packedFrom": "clean tree at f865afd6c5260e1927ca8bb9615757bedfef914f (runtime closure 3d82dbc)",
+    "sensitiveFilenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
+    "sensitiveContentScan": "仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量 deepstack-local、Access Token 表单标签、脚本报错文案及 sk- 子串误报），无真实凭据/私钥/令牌；新增登记模块仅包含错误原因字符串。",
+    "includesNewModule": "lib/advisor-request-registry.mjs 在制品中"
+  },
+  "realHostRecheck": {
+    "scope": "仅复验受影响的顾问请求登记/预算链路，不重复完整八页 UI 验收。",
+    "environment": "全新临时隔离实验目录（/tmp 下），未触碰生产 .90/.93，未修改 ~/.minimax，未重启用户生产服务；脚本结束后停止全部临时进程。",
+    "piWeb": "真实 pi-web 0.22.2 / pi 1.10.0 以最终 NPM 解包制品为 DEEPSTACK_ROOT 启动就绪；task_submit 经真实 Pi-Web 宿主成功创建会话并触发 extension session_start 派发。",
+    "miniAppServer": "最终仓库暂存（stageMiniMaxPackage）的真实 Mini App 服务端进程通过 HTTP /api/bridge 对接真实 serve-gateway CLI。",
+    "results": {
+      "taskSubmit": "status=200 taskId=task-hotfix-host attempt=1",
+      "queuedStatuses": "3 次 advisor_consult 均 200 ok=true PENDING_ADVISOR",
+      "fourth": "403 advisor-budget-exhausted",
+      "eventsPoll": "200 callsUsed=3 pendingRequests=3",
+      "registry": "advisorCallsByTask['task-hotfix-host']=3，requests=3，PENDING_ADVISOR=3",
+      "afterGatewayRestart": "events_poll 200 callsUsed=3 pendingRequests=3；第 5 次咨询仍 403 advisor-budget-exhausted"
+    },
+    "notExecuted": "未在真实 Pi-Web 浏览器面板内重复点击八页/顾问表单（既有 r3-real-host-acceptance.json 保持有效）；未重新 npm publish。"
+  },
+  "ci": {
+    "status": "pending_update"
+  },
+  "independentReview": {
+    "status": "pending_update"
+  }
+}
