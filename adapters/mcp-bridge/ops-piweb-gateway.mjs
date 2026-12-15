@@ -100,6 +100,7 @@ export function createOpsPiWebGateway({
   }
 
   const requestsById = new Map(); // requestId -> cached response (idempotency)
+  const inflightRequests = new Map(); // requestId -> in-flight execution promise (concurrent replay)
   const tasks = new Map(); // taskId -> { taskId, sessionId, attempt, lifecyclePhase, workerClientId, events: [], seq: 0, sseAbort }
   const stateFile = dsDir ? path.join(dsDir, 'bridge-state.json') : null;
 
@@ -406,6 +407,7 @@ export function createOpsPiWebGateway({
     if (!v.ok) {
       return { status: 400, body: { ok: false, reason: v.reason } };
     }
+    const fingerprint = v.writeAuthorized ? idempotencyFingerprint(req, client) : null;
     if (v.writeAuthorized) {
       const g = validateGrant(req, client);
       if (!g.ok) {
@@ -414,25 +416,51 @@ export function createOpsPiWebGateway({
       const cached = requestsById.get(req.requestId);
       if (cached) {
         // Legacy receipts without a fingerprint fail closed: a new requestId is required.
-        if (!cached.fingerprint || cached.fingerprint !== idempotencyFingerprint(req, client)) {
+        if (!cached.fingerprint || cached.fingerprint !== fingerprint) {
           return { status: 409, body: { ok: false, reason: 'idempotency-key-conflict' } };
         }
         // A replay must not turn a refused dispatch into a success.
         return { status: cached.httpStatus || 200, body: { ...cached.body, deduplicated: true } };
       }
+      // A concurrent replay of the same requestId must join the in-flight execution instead of
+      // registering a second pending request and consuming budget before the first receipt exists.
+      const inflight = inflightRequests.get(req.requestId);
+      if (inflight) {
+        const settled = await inflight;
+        if (!settled.fingerprint || settled.fingerprint !== fingerprint) {
+          return { status: 409, body: { ok: false, reason: 'idempotency-key-conflict' } };
+        }
+        return (settled.httpStatus === 200 || settled.httpStatus >= 500)
+          ? { status: settled.httpStatus, body: { ...settled.body, deduplicated: true } }
+          : { status: settled.httpStatus, body: settled.body };
+      }
     }
 
-    const result = await executeTool(req, client);
-    // Only executed outcomes become receipts: 2xx success and 5xx host-side uncertainty.
-    // Boundary rejections (4xx) stay uncached so a corrected retry can still run.
-    if (v.writeAuthorized && (result.status === 200 || result.status >= 500)) {
-      requestsById.set(req.requestId, { httpStatus: result.status, body: result.body, fingerprint: idempotencyFingerprint(req, client) });
-      if (requestsById.size > MAX_CACHED_REQUESTS) {
-        requestsById.delete(requestsById.keys().next().value);
-      }
-      persistSnapshot();
+    if (!v.writeAuthorized) {
+      return executeTool(req, client);
     }
-    return result;
+    const run = (async () => {
+      const result = await executeTool(req, client);
+      // Only executed outcomes become receipts: 2xx success and 5xx host-side uncertainty.
+      // Boundary rejections (4xx) stay uncached so a corrected retry can still run.
+      if (result.status === 200 || result.status >= 500) {
+        const receipt = { httpStatus: result.status, body: result.body, fingerprint };
+        requestsById.set(req.requestId, receipt);
+        if (requestsById.size > MAX_CACHED_REQUESTS) {
+          requestsById.delete(requestsById.keys().next().value);
+        }
+        persistSnapshot();
+        return receipt;
+      }
+      return { httpStatus: result.status, body: result.body, fingerprint };
+    })();
+    inflightRequests.set(req.requestId, run);
+    try {
+      const settled = await run;
+      return { status: settled.httpStatus, body: settled.body };
+    } finally {
+      if (inflightRequests.get(req.requestId) === run) inflightRequests.delete(req.requestId);
+    }
   }
 
   async function handleToolCall(rawReq, client) {

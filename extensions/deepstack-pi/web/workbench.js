@@ -535,7 +535,7 @@ export default function workbenchCard(card) {
       bodyHtml = `
         <div class="ds-card"><div class="ds-kv">
           <div class="ds-k">${esc(L.advisorMode)}</div><div class="ds-v">${badge(adv.mode || 'manual')} (${esc(S.readOnly)})</div>
-          <div class="ds-k">${esc(L.advisorBudget)}</div><div class="ds-v">${esc(adv.callsUsed ?? 0)} / ${esc(adv.maxCallsPerTask ?? 3)}</div>
+          <div class="ds-k">${esc(L.advisorBudget)}</div><div class="ds-v">${esc(adv.callsUsed === null ? S.unknown : (adv.callsUsed ?? 0))} / ${esc(adv.maxCallsPerTask ?? 3)}</div>
           <div class="ds-k">${esc(L.hiveRoles)}</div><div class="ds-v">${esc(L.hiveRoleList)}</div>
         </div></div>
         <div class="ds-card">

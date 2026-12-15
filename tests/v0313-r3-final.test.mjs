@@ -926,7 +926,9 @@ test('R3 hotfix: registration failure and corrupt registry fail closed with no f
       assert.equal(history[0].status, 'REJECTED', 'registration failure must not be displayed as pending/success');
       assert.match(history[0].recommendation, /登记失败/);
       const props = piweb.claim.data.props();
-      assert.equal(props.advisor.callsUsed, 0);
+      assert.equal(props.advisor.callsUsed, null, 'unreadable registry is unknown usage, never 0/3');
+      assert.equal(props.advisor.callsKnown, false);
+      assert.equal(props.advisor.registryError, 'advisor-registry-read-failed');
       assert.equal(props.remote.pendingRequests, 0);
       assert.equal(fs.statSync(regPath).isDirectory(), true, 'failed registration must not overwrite the blocked target');
     } finally {
@@ -1043,6 +1045,88 @@ test('R3 hotfix: gateway restart preserves the durable budget and pending reques
     assert.equal(poll2.body.pendingRequests.length, 3);
   } finally {
     await restarted?.stop().catch(() => {});
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: legacy registry without ledger materializes budget before first history trim', async () => {
+  const h = await harness();
+  try {
+    const subA = await h.call('task_submit', {
+      requestId: 'legacy-sub-a', taskId: 'task-legacy-A', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(subA.status, 200, JSON.stringify(subA.body));
+    const subC = await h.call('task_submit', {
+      requestId: 'legacy-sub-c', taskId: 'task-legacy-C', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(subC.status, 200, JSON.stringify(subC.body));
+    const baseA = { taskId: 'task-legacy-A', attempt: subA.body.attempt, sessionId: subA.body.sessionId };
+    const baseC = { taskId: 'task-legacy-C', attempt: subC.body.attempt, sessionId: subC.body.sessionId };
+    // Legacy on-disk file written before advisorCallsByTask existed: A has 3 answered calls,
+    // plus 48 filler answered records, so the next write trims A's oldest record.
+    const legacyRequests = [];
+    for (let i = 0; i < 3; i += 1) {
+      legacyRequests.push({
+        id: 'legacy-A-' + i, kind: 'advisor_consult', status: 'ANSWERED',
+        taskId: 'task-legacy-A', attempt: baseA.attempt, sessionId: baseA.sessionId,
+        question: 'old-' + i, recommendation: 'ok',
+      });
+    }
+    for (let i = 0; i < 48; i += 1) {
+      legacyRequests.push({
+        id: 'legacy-filler-' + i, kind: 'advisor_consult', status: 'ANSWERED',
+        taskId: 'task-legacy-filler-' + i, attempt: 1, sessionId: 's-fill-' + i,
+        question: 'fill-' + i, recommendation: 'ok',
+      });
+    }
+    fs.writeFileSync(path.join(h.dsDir, 'bridge-requests.json'), JSON.stringify({ schema: 1, requests: legacyRequests }), 'utf8');
+    const c1 = await h.call('advisor_consult', {
+      requestId: 'legacy-c-1', ...baseC, question: 'new call triggers trim', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(c1.status, 200, JSON.stringify(c1.body));
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.ok(file.requests.filter((r) => r.status !== 'PENDING_ADVISOR' && r.status !== 'PENDING_REVIEW').length <= 50);
+    assert.equal(file.requests.filter((r) => r.taskId === 'task-legacy-A').length, 2, 'one legacy A record was trimmed');
+    assert.equal(file.advisorCallsByTask['task-legacy-A'], 3, 'budget must be folded into the ledger before trimming');
+    const poll = await h.call('events_poll', { ...baseA, cursor: 0 });
+    assert.equal(poll.status, 200);
+    assert.equal(poll.body.advisorBudget.callsUsed, 3);
+    const fourth = await h.call('advisor_consult', {
+      requestId: 'legacy-a-4', ...baseA, question: 'one too many', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(fourth.status, 403, JSON.stringify(fourth.body));
+    assert.equal(fourth.body.reason, 'advisor-budget-exhausted');
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: concurrent replay of one requestId registers and consumes budget once', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'dup-sub', taskId: 'task-dup', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-dup', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const payload = {
+      requestId: 'dup-adv-1', ...base, question: 'same concurrent replay', authorization: { grantId: 'gWorkerAdv' },
+    };
+    const [r1, r2] = await Promise.all([
+      h.call('advisor_consult', { ...payload }),
+      h.call('advisor_consult', { ...payload }),
+    ]);
+    assert.equal(r1.status, 200, JSON.stringify(r1.body));
+    assert.equal(r2.status, 200, JSON.stringify(r2.body));
+    assert.equal(r1.body.bridgeRequestId, r2.body.bridgeRequestId, 'both callers must see the same registered request');
+    assert.equal([r1.body.deduplicated, r2.body.deduplicated].filter(Boolean).length, 1, 'exactly one call is the duplicate');
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(file.requests.filter((r) => r.taskId === 'task-dup').length, 1, 'concurrent replay must register once');
+    assert.equal(file.advisorCallsByTask['task-dup'], 1, 'concurrent replay must consume one budget call');
+    const poll = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll.status, 200);
+    assert.equal(poll.body.advisorBudget.callsUsed, 1);
+  } finally {
     await h.teardown();
   }
 });

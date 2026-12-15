@@ -1475,7 +1475,7 @@ export function createDeepStackExtension(options = {}) {
                     'DeepStack Workbench',
                     `Version: ${p.version} · mode=${p.mode}`,
                     `Repo: ${p.repoRoot || 'unknown'} | Session: ${p.sessionId || 'unknown'}`,
-                    `Lease: ${p.lease.status} | Risk: ${p.riskLevel} | Advisor: ${p.advisor.mode} (${p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
+                    `Lease: ${p.lease.status} | Risk: ${p.riskLevel} | Advisor: ${p.advisor.mode} (${p.advisor.callsUsed === null ? 'UNKNOWN' : p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
                     'Open in the Pi-Web right panel for full tabs · Esc or q to close',
                   ];
                 }
@@ -1483,7 +1483,7 @@ export function createDeepStackExtension(options = {}) {
                   'DeepStack 工程工作台',
                   `版本：${p.version} · 模式=${p.mode}`,
                   `仓库：${p.repoRoot || '未知'} | 会话：${p.sessionId || '未知'}`,
-                  `写入租约：${p.lease.status} | 风险：${p.riskLevel} | 技术顾问：${p.advisor.mode} (${p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
+                  `写入租约：${p.lease.status} | 风险：${p.riskLevel} | 技术顾问：${p.advisor.mode} (${p.advisor.callsUsed === null ? '未知' : p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
                   '在 Pi-Web 右侧面板打开完整页签 · Esc 或 q 关闭',
                 ];
               },
@@ -1505,6 +1505,9 @@ export function createDeepStackExtension(options = {}) {
     const prefs = state?.workbenchPrefs || {};
     const bridgeReqs = Array.isArray(snap.bridgeRequests) ? snap.bridgeRequests : [];
     const currentTaskIdForAdvisor = snap.taskId || snap.bridgeSession?.taskId || null;
+    const advisorRegistryError = typeof snap.advisorRegistryError === 'string' && snap.advisorRegistryError
+      ? snap.advisorRegistryError
+      : null;
     const advisorLedger = snap.advisorCallsByTask && typeof snap.advisorCallsByTask === 'object' && !Array.isArray(snap.advisorCallsByTask)
       ? snap.advisorCallsByTask
       : {};
@@ -1604,7 +1607,10 @@ export function createDeepStackExtension(options = {}) {
       },
       advisor: {
         mode: prefs.advisorMode || 'manual',
-        callsUsed: Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
+        // Unreadable/corrupt registry is unknown usage, never a fabricated 0/3.
+        callsUsed: advisorRegistryError ? null : Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
+        callsKnown: !advisorRegistryError,
+        registryError: advisorRegistryError,
         maxCallsPerTask: 3,
         history: mergedAdvisorHistory,
       },

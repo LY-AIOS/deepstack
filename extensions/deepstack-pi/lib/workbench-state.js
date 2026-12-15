@@ -20,6 +20,27 @@ async function readJsonOrNullAsync(filePath) {
   }
 }
 
+async function readAdvisorRegistrySafeAsync(filePath) {
+  let text;
+  try {
+    text = await fs.readFile(filePath, 'utf8');
+  } catch (error) {
+    if (error && error.code === 'ENOENT') return { ok: true, data: null };
+    return { ok: false, reason: 'advisor-registry-read-failed' };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: 'advisor-registry-corrupt' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+    || (parsed.schema !== undefined && parsed.schema !== 1) || !Array.isArray(parsed.requests)) {
+    return { ok: false, reason: 'advisor-registry-corrupt' };
+  }
+  return { ok: true, data: parsed };
+}
+
 async function listDirSafeAsync(dirPath) {
   try {
     return await fs.readdir(dirPath, { withFileTypes: true });
@@ -115,6 +136,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   let bridgeSession = null;
   let bridgeRequests = [];
   let advisorCallsByTask = {};
+  let advisorRegistryError = null;
   let reviewEvidence = null;
   let ciEvidence = null;
   // R2-01C §2C: session-binding state of the displayed task.
@@ -125,17 +147,19 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   if (dsDir) {
     const envelopesDir = path.join(dsDir, 'envelopes');
     const activeDir = path.join(dsDir, 'writer.active');
-    const [envEntries, activeEntries, bSession, bReqs, revEv, ciEv] = await Promise.all([
+    const [envEntries, activeEntries, bSession, bReqsRead, revEv, ciEv] = await Promise.all([
       listDirSafeAsync(envelopesDir),
       listDirSafeAsync(activeDir),
       readJsonOrNullAsync(path.join(dsDir, 'bridge-session.json')),
-      readJsonOrNullAsync(path.join(dsDir, 'bridge-requests.json')),
+      readAdvisorRegistrySafeAsync(path.join(dsDir, 'bridge-requests.json')),
       readJsonOrNullAsync(path.join(dsDir, 'review-evidence.json')),
       readJsonOrNullAsync(path.join(dsDir, 'ci-evidence.json')),
     ]);
 
     activeOps = activeEntries.filter((e) => e.isFile() && e.name.endsWith('.op')).map((e) => e.name);
     bridgeSession = bSession && typeof bSession === 'object' ? bSession : null;
+    if (bReqsRead && !bReqsRead.ok) advisorRegistryError = bReqsRead.reason;
+    const bReqs = bReqsRead && bReqsRead.ok ? bReqsRead.data : null;
     bridgeRequests = Array.isArray(bReqs?.requests) ? bReqs.requests : [];
     if (bReqs && typeof bReqs === 'object' && bReqs.advisorCallsByTask
       && typeof bReqs.advisorCallsByTask === 'object' && !Array.isArray(bReqs.advisorCallsByTask)) {
@@ -396,5 +420,6 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     bridgeSession,
     bridgeRequests,
     advisorCallsByTask,
+    advisorRegistryError,
   };
 }
