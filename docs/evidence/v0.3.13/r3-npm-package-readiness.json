@@ -3,24 +3,24 @@
   "task": "R3-FINAL NPM 制品准备与分发阻塞核验",
   "date": "2026-12-15",
   "candidate": {
-    "codeCommitSha": "235b1df2ef2c556b9b9b84cb5d4859ad59d7d0a9",
-    "treeSha": "0583a8f7090a4edc8266b333aa0ada14fa59ba20",
+    "codeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "treeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
     "branch": "feat/v0.3.13-g0-g4",
     "pr": 34,
-    "runtimeClosureManifestSha256": "ec75167b4a53a72385637a47df824dd7316b7c02c85c728bb62284f626b41c75",
+    "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
     "runtimeClosureArtifactCount": 84,
-    "note": "制品由干净工作树（运行时闭包候选 235b1df2）执行 npm pack 生成；此前 ec4cbeb / 3d82dbc / ae028acb / 95e92565 / 08d3d103 / 06f6d39a 的制品已由本次最终制品取代；docs/evidence 提交仅触及 docs/，不在 package.json files 闭包内。"
+    "note": "制品由干净工作树（运行时闭包候选 69553538）执行 npm pack 生成；此前候选的制品均已由本次最终制品取代；docs/evidence 提交仅触及 docs/，不在 package.json files 闭包内。"
   },
   "result": {
     "name": "@ly-aios/deepstack",
     "version": "0.3.13",
     "filename": "ly-aios-deepstack-0.3.13.tgz",
     "entryCount": 115,
-    "sizeBytes": 298892,
-    "unpackedSizeBytes": 1100438,
-    "shasumSha1": "063dc5f35ba2445828704423b93b3d8bf669b89d",
-    "integrity": "sha512-CLct3aVnvYusStkikQqj+h8KRxxxXuePv3XKyZTjMmju2Lx1wtaPihZUKfFiOOJ6FW8GP24i9qvivQADyId3gw==",
-    "tarballSha256": "d546ab7d4cc523e9053a4ea34a75cec8ebc4b7123c98c9df061db619a445f595",
+    "sizeBytes": 299641,
+    "unpackedSizeBytes": 1104346,
+    "shasumSha1": "faf58e645db2e7e092794fa46e3cb2fe0c4472cd",
+    "integrity": "sha512-K2bprOUqq5DL4a6TYToBpmEFMLGKI+XcBagp++G/2tECP+Fel4aFAVCjmUhAqIOV010osgAGZiC+8/qIk4WPhg==",
+    "tarballSha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
     "filesWhitelist": [
       "adapters/",
       "extensions/deepstack-pi/",

@@ -10,12 +10,12 @@
     "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a"
   },
   "candidate": {
-    "codeCommitSha": "235b1df2ef2c556b9b9b84cb5d4859ad59d7d0a9",
-    "codeTreeSha": "0583a8f7090a4edc8266b333aa0ada14fa59ba20",
-    "runtimeClosureManifestSha256": "ec75167b4a53a72385637a47df824dd7316b7c02c85c728bb62284f626b41c75",
+    "codeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
+    "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
     "runtimeClosureArtifactCount": 84,
     "closureEvidenceRebindCommit": "pending_E1",
-    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及五轮独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及六轮独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
     "artifactCount": 84
   },
   "oldImplementationCounterexamples": {
@@ -59,7 +59,9 @@
       "任务/请求预算账本与 requestId 账本使用 null-prototype Map 与自有属性查找，constructor / __proto__ 等合法键不会碰撞或丢失。",
       "网关 grant 校验只接受 grants 自有属性，继承属性名不能绕过 Advisor 回答授权。",
       "回答成功时同步把网关已缓存回执从 queued/PENDING_ADVISOR 更新为 ANSWERED，缓存命中重放不再误报待处理。",
-      "Pi-Web 仅在任务信封 attempt 与桥接会话 attempt 一致时登记顾问请求；不一致本地拒绝并提示重新绑定，避免扣预算留下无法回答的请求。"
+      "Pi-Web 仅在任务信封 attempt 与桥接会话 attempt 一致时登记顾问请求；不一致本地拒绝并提示重新绑定，避免扣预算留下无法回答的请求。",
+      "缓存顾问回执重放前按持久化 registry/requestId 账本核对状态，回答已落盘但回执快照仍旧时自动校准为 ANSWERED/queued:false。",
+      "Pi-Web 登记在 registry 锁内重新读取实时桥接会话与任务信封 attempt 验证绑定（verifyAdvisorBindingAsync），旧快照不能登记无法回答的请求。"
     ]
   },
   "discriminatingTests": {
@@ -78,15 +80,17 @@
       "R3 hotfix: idempotency fingerprint keeps __proto__ keys distinct",
       "R3 hotfix: requestId ledger handles constructor and __proto__ keys as own entries",
       "R3 hotfix: inherited grant names are rejected for advisor answer authorization",
-      "R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of registering dead bindings"
+      "R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of registering dead bindings",
+      "R3 hotfix: stale cached queued receipt reconciles with answered registry after restart",
+      "R3 hotfix: Pi-Web re-verifies live binding inside registration when snapshot is stale"
     ],
     "existingCounterexamples": [
       "R3 advisor closed loop（任务/attempt/session/角色/回答授权/幂等/预算）",
       "P1-01 advisor call budget survives restart；P1-06 advisor answer without grant；P1-07 exact pending binding"
     ],
     "fullSuite": {
-      "tests": 472,
-      "pass": 472,
+      "tests": 474,
+      "pass": 474,
       "fail": 0,
       "skipped": 0
     }
@@ -97,8 +101,8 @@
       "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS (472/472)",
-      "detail": "exit 0；tests 472 / pass 472 / fail 0 / skipped 0"
+      "result": "PASS (474/474)",
+      "detail": "exit 0；tests 474 / pass 474 / fail 0 / skipped 0"
     },
     "check-plugin.mjs": {
       "result": "PASS",
@@ -118,12 +122,12 @@
     "version": "0.3.13",
     "filename": "ly-aios-deepstack-0.3.13.tgz",
     "entryCount": 115,
-    "sizeBytes": 298892,
-    "unpackedSizeBytes": 1100438,
-    "shasumSha1": "063dc5f35ba2445828704423b93b3d8bf669b89d",
-    "integrity": "sha512-CLct3aVnvYusStkikQqj+h8KRxxxXuePv3XKyZTjMmju2Lx1wtaPihZUKfFiOOJ6FW8GP24i9qvivQADyId3gw==",
-    "tarballSha256": "d546ab7d4cc523e9053a4ea34a75cec8ebc4b7123c98c9df061db619a445f595",
-    "packedFrom": "clean tree at 235b1df2ef2c556b9b9b84cb5d4859ad59d7d0a9 (runtime closure)",
+    "sizeBytes": 299641,
+    "unpackedSizeBytes": 1104346,
+    "shasumSha1": "faf58e645db2e7e092794fa46e3cb2fe0c4472cd",
+    "integrity": "sha512-K2bprOUqq5DL4a6TYToBpmEFMLGKI+XcBagp++G/2tECP+Fel4aFAVCjmUhAqIOV010osgAGZiC+8/qIk4WPhg==",
+    "tarballSha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
+    "packedFrom": "clean tree at 6955353836158638e0f6818334b14239eff86c4f (runtime closure)",
     "sensitiveFilenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
     "sensitiveContentScan": "仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量 deepstack-local、Access Token 表单标签、脚本报错文案及 sk- 子串误报），无真实凭据/私钥/令牌；新增登记模块仅包含错误原因字符串。",
     "includesNewModule": "lib/advisor-request-registry.mjs 在制品中"
@@ -143,7 +147,7 @@
     },
     "notExecuted": "未在真实 Pi-Web 浏览器面板内重复点击八页/顾问表单（既有 r3-real-host-acceptance.json 保持有效）；未重新 npm publish。",
     "finalArtifactRecheck": {
-      "tarballSha256": "d546ab7d4cc523e9053a4ea34a75cec8ebc4b7123c98c9df061db619a445f595",
+      "tarballSha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
       "result": "用最终制品重新执行同一隔离真实宿主复验，结果一致（3 次 200 PENDING_ADVISOR、第 4 次 403 advisor-budget-exhausted、events_poll callsUsed=3/pending=3、账本/请求/待处理均=3；网关重启后仍 3/3 且拒绝；Pi-Web 扩展派发正常且无扩展错误，error=null）。"
     }
   },
@@ -322,6 +326,30 @@
       "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
     },
     "sixthPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 2,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review6-out.txt）",
+      "reviewedHeadSha": "891745719d438b9c07170cb8c9fd3eb648c70303",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "回答已落盘但回执快照仍旧时重启命中缓存返回待处理",
+          "resolution": "缓存重放前对 PENDING 顾问回执按持久化 registry/requestId 账本核对并校准状态；新增重启后陈旧回执判别测试"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "工作台旧快照可绕过 attempt 一致性检查并登记请求",
+          "resolution": "登记在 registry 锁内调用实时绑定校验（会话文件与任务信封 attempt）；新增旧快照绕过判别测试"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
+    },
+    "seventhPass": {
       "status": "PENDING_UPDATE"
     }
   }
