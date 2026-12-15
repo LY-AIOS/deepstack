@@ -32,7 +32,7 @@ import { statusExitCode } from '../lib/runtime.mjs';
 const [repo, ...rest] = process.argv.slice(2);
 
 function usage() {
-  console.error('Usage: node scripts/governance-batch.mjs <repo> --plan <file.json> | --plan-json <json>');
+  console.error('用法：node scripts/governance-batch.mjs <repo> --plan <file.json> | --plan-json <json>');
   console.error('  One process runs the whole chain; every step keeps its own verdict.');
   console.error('  The first non-PASS step stops the chain and is reported as stoppedAt.');
   console.error('  The writer token is read from DEEPSTACK_WRITER_TOKEN, never from the plan.');

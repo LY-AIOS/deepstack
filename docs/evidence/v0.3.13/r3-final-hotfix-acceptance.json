@@ -1,0 +1,385 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL-HOTFIX 顾问预算与请求登记正确性修复验收",
+  "date": "2026-12-15",
+  "branch": "feat/v0.3.13-g0-g4",
+  "pr": 34,
+  "baseline": {
+    "headSha": "b1bac32ae5b855674725872afae70871c43f48e7",
+    "codeCommitSha": "ec4cbeb75e506cc85c93a6851ac50b7d504935e3",
+    "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a"
+  },
+  "candidate": {
+    "codeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
+    "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
+    "runtimeClosureArtifactCount": 84,
+    "closureEvidenceRebindCommit": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及六轮独立复审修复；独立复审 P0=0/P1=0 PASS_WITH_COMMENTS。Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
+    "artifactCount": 84
+  },
+  "oldImplementationCounterexamples": {
+    "A_budgetResetAfterHistoryEviction": {
+      "scenario": "任务 A 真实消耗并回答 3 次预算后，其他任务登记写回触发旧实现 requests.slice(-50)，A 的 3 条展示记录被淘汰（remain=0）；随后 A 第 4 次咨询。",
+      "beforeFixObserved": "REPRO_A_TRIGGER_B status=200; REPRO_A_A_RECORDS_REMAIN=0; REPRO_A_EVICTION status=200 reason=queued:true（预算被重置，突破 3 次上限）",
+      "afterFixObserved": "tests/v0313-r3-final.test.mjs 用例：A 记录被展示历史淘汰后 events_poll.advisorBudget.callsUsed=3，第 4 次返回 403 advisor-budget-exhausted（callsUsed=3），advisorCallsByTask['task-evict-A']=3；旧待处理请求保留且非待处理历史≤50。"
+    },
+    "B_concurrentLostUpdates": {
+      "scenario": "旧 appendBridgeRequestAsync 8 路并发登记；以及真实 Pi-Web 扩展 onMessage(advisor-consult) 3 路与真实网关 advisor_consult 3 路并发。",
+      "beforeFixObserved": "旧 appendBridgeRequestAsync 8 路并发：appendResults=[true,false,false,false,false,false,false,false]，落盘仅 1/8（读写无锁丢失更新）。",
+      "afterFixObserved": "新实现并发用例：Pi-Web 与 Gateway 合计 6 路并发，接受数严格等于 3，落盘 3 条唯一请求且全部与成功响应/本地成功记录一一对应，此外全部显式拒绝；账本 task-conc=3。"
+    },
+    "C_piwebFalseSuccessOnRegistrationFailure": {
+      "scenario": "将 .git/deepstack/bridge-requests.json 设为目录，使旧 appendBridgeRequestAsync 的原子 rename 失败返回 false；旧 Pi-Web 忽略返回值并仍展示已登记。",
+      "beforeFixObserved": "旧 Pi-Web 工作台历史显示 [{\"status\":\"PENDING_ADVISOR\",\"executionKind\":\"bridge-advisor-request\"}]（写入失败仍显示成功）。",
+      "afterFixObserved": "新实现工作台历史 status=REJECTED 且 recommendation 含“顾问请求登记失败”；props.advisor.callsUsed=0、pendingRequests=0，目标目录未被覆盖。另验证：成功读取后的写入失败（阻塞临时文件路径）网关返回 503 advisor-registry-write-failed，不写登记/不累加预算/不追加 advisor_requested 事件，解除后重试 200 且预算=1；损坏 JSON 时咨询与 events_poll 均 fail-closed 返回 503 ok=false。"
+    }
+  },
+  "fix": {
+    "entry": "lib/advisor-request-registry.mjs",
+    "mechanisms": [
+      "Unix/Windows 通用的 mkdir 排他锁目录 bridge-requests.lock（有界等待 3000ms，失败 fail-closed，不抢占他锁），Gateway 与 Pi-Web 共用同一登记模块。",
+      "同一锁内完成严格读取 -> 预算检查 -> 追加请求 -> 原子写回；预算事实持久化到 advisorCallsByTask 账本，不再依赖最多 50 条的 requests 展示历史（旧文件兼容取 max(账本, 当前历史)）。",
+      "展示历史仅对非待处理请求保留最近 50 条；PENDING_ADVISOR/PENDING_REVIEW 永不因普通历史淘汰被静默删除。",
+      "读取失败/损坏/锁忙/写入失败返回明确原因并拒绝准入；登记失败不返回 queued 成功、不消耗预算、不显示待回答。",
+      "Pi-Web advisor-consult 移除基于过时快照的预算预判，等待锁内登记结果后才更新快照/本地历史；失败记录 REJECTED 及原因。",
+      "Gateway 回答路径改为同一锁内读写，移除网关快照中不再使用的 advisorCalls 计数副本，预算单一来源。",
+      "写入前先把历史中未拒绝的 advisor_consult 折算进 advisorCallsByTask 账本再裁剪：旧版无账本文件首次历史淘汰也不会重置旧任务预算。",
+      "网关把同一 requestId 的并发重放并入进行中的执行（inflightRequests），只登记一次、只扣一次预算；内容指纹冲突仍返回 409。",
+      "Pi-Web 读取不到或损坏登记文件时快照标记 advisorRegistryError，工作台用量显示未知而非 0/3。",
+      "登记层按 requestId 与 binding（task/attempt/session/question/requester）幂等：崩溃后回执快照丢失的重试复用已有登记且不重复扣预算，内容不一致返回 advisor-request-id-conflict（网关映射 409 idempotency-key-conflict）。",
+      "Pi-Web 登记文件校验与网关一致：requests 元素与 advisorCallsByTask 类型/非负整数的非法值均视为损坏并显示未知用量。",
+      "锁目录带本地 pid/主机身份成员 owner-*.json：释放只删自己的成员、rmdir 仅空目录；本地已死持有者残锁按成员原子回收（存活锁绝不抢占，跨主机/无法证明存活则 fail-closed）。",
+      "网关登记项记录完整幂等指纹 SHA-256（含 evidence 与截断前内容），登记层按指纹比对防止内容变更被误判为同一请求。",
+      "登记文件新增独立有界 requestId 账本 advisorRequestsByRequestId（1000 条），展示历史裁剪后重试同一 requestId 仍复用原登记、不重复扣预算。",
+      "死锁回收仅针对唯一身份成员且可证明本地已死的持有者；空锁目录、多成员、跨主机或无法证明存活的锁一律 fail-closed，不按路径删除目录（消除空锁 rmdir ABA 双持有竞态）。",
+      "幂等指纹规范化使用 null-prototype 对象，__proto__ 等合法 JSON 键保留为可序列化自有字段，不产生指纹碰撞。",
+      "回答写回时同步更新 requestId 账本状态为 ANSWERED，裁剪后重放不会误报 queued/PENDING_ADVISOR。",
+      "确定的未提交 503（登记读写/锁/损坏失败、回答事务失败）标记 retryable 且不写入回执缓存，故障解除后同 requestId 可重试成功。",
+      "任务/请求预算账本与 requestId 账本使用 null-prototype Map 与自有属性查找，constructor / __proto__ 等合法键不会碰撞或丢失。",
+      "网关 grant 校验只接受 grants 自有属性，继承属性名不能绕过 Advisor 回答授权。",
+      "回答成功时同步把网关已缓存回执从 queued/PENDING_ADVISOR 更新为 ANSWERED，缓存命中重放不再误报待处理。",
+      "Pi-Web 仅在任务信封 attempt 与桥接会话 attempt 一致时登记顾问请求；不一致本地拒绝并提示重新绑定，避免扣预算留下无法回答的请求。",
+      "缓存顾问回执重放前按持久化 registry/requestId 账本核对状态，回答已落盘但回执快照仍旧时自动校准为 ANSWERED/queued:false。",
+      "Pi-Web 登记在 registry 锁内重新读取实时桥接会话与任务信封 attempt 验证绑定（verifyAdvisorBindingAsync），旧快照不能登记无法回答的请求。"
+    ]
+  },
+  "discriminatingTests": {
+    "file": "tests/v0313-r3-final.test.mjs",
+    "newTests": [
+      "R3 hotfix: advisor budget survives >50 history eviction and pending requests are never evicted",
+      "R3 hotfix: concurrent Pi-Web and Gateway requests share one locked budget and never lose accepted requests",
+      "R3 hotfix: registration failure and corrupt registry fail closed with no false success",
+      "R3 hotfix: registry write failure after a successful read neither admits nor reports success",
+      "R3 hotfix: gateway restart preserves the durable budget and pending requests",
+      "R3 hotfix: legacy registry without ledger materializes budget before first history trim",
+      "R3 hotfix: concurrent replay of one requestId registers and consumes budget once",
+      "R3 hotfix: retry after crash before receipt snapshot reuses the registered request once",
+      "R3 hotfix: dead-holder lock is reclaimed while a live holder is never stolen",
+      "R3 hotfix: trimmed history keeps requestId idempotency without recharging budget",
+      "R3 hotfix: idempotency fingerprint keeps __proto__ keys distinct",
+      "R3 hotfix: requestId ledger handles constructor and __proto__ keys as own entries",
+      "R3 hotfix: inherited grant names are rejected for advisor answer authorization",
+      "R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of registering dead bindings",
+      "R3 hotfix: stale cached queued receipt reconciles with answered registry after restart",
+      "R3 hotfix: Pi-Web re-verifies live binding inside registration when snapshot is stale"
+    ],
+    "existingCounterexamples": [
+      "R3 advisor closed loop（任务/attempt/session/角色/回答授权/幂等/预算）",
+      "P1-01 advisor call budget survives restart；P1-06 advisor answer without grant；P1-07 exact pending binding"
+    ],
+    "fullSuite": {
+      "tests": 474,
+      "pass": 474,
+      "fail": 0,
+      "skipped": 0
+    }
+  },
+  "gates": {
+    "verify.mjs": {
+      "result": "PASS (31/31)",
+      "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
+    },
+    "node --test tests/*.test.mjs": {
+      "result": "PASS (474/474)",
+      "detail": "exit 0；tests 474 / pass 474 / fail 0 / skipped 0"
+    },
+    "check-plugin.mjs": {
+      "result": "PASS",
+      "detail": "OK plugin manifests=3 skills=14 route_cases=10"
+    },
+    "offline-bench.mjs": {
+      "result": "PASS",
+      "detail": "exit 0"
+    },
+    "git diff --check": {
+      "result": "PASS",
+      "detail": "exit 0"
+    }
+  },
+  "artifact": {
+    "name": "@ly-aios/deepstack",
+    "version": "0.3.13",
+    "filename": "ly-aios-deepstack-0.3.13.tgz",
+    "entryCount": 115,
+    "sizeBytes": 299641,
+    "unpackedSizeBytes": 1104346,
+    "shasumSha1": "faf58e645db2e7e092794fa46e3cb2fe0c4472cd",
+    "integrity": "sha512-K2bprOUqq5DL4a6TYToBpmEFMLGKI+XcBagp++G/2tECP+Fel4aFAVCjmUhAqIOV010osgAGZiC+8/qIk4WPhg==",
+    "tarballSha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
+    "packedFrom": "clean tree at 6955353836158638e0f6818334b14239eff86c4f (runtime closure)",
+    "sensitiveFilenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
+    "sensitiveContentScan": "仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量 deepstack-local、Access Token 表单标签、脚本报错文案及 sk- 子串误报），无真实凭据/私钥/令牌；新增登记模块仅包含错误原因字符串。",
+    "includesNewModule": "lib/advisor-request-registry.mjs 在制品中"
+  },
+  "realHostRecheck": {
+    "scope": "仅复验受影响的顾问请求登记/预算链路，不重复完整八页 UI 验收。",
+    "environment": "全新临时隔离实验目录（/tmp 下），未触碰生产 .90/.93，未修改 ~/.minimax，未重启用户生产服务；脚本结束后停止全部临时进程。",
+    "piWeb": "真实 pi-web 0.22.2 / pi 1.10.0 以最终 NPM 解包制品为 DEEPSTACK_ROOT 启动就绪；task_submit 经真实 Pi-Web 宿主成功创建会话并触发 extension session_start 派发。",
+    "miniAppServer": "最终仓库暂存（stageMiniMaxPackage）的真实 Mini App 服务端进程通过 HTTP /api/bridge 对接真实 serve-gateway CLI。",
+    "results": {
+      "taskSubmit": "status=200 taskId=task-hotfix-host attempt=1",
+      "queuedStatuses": "3 次 advisor_consult 均 200 ok=true PENDING_ADVISOR",
+      "fourth": "403 advisor-budget-exhausted",
+      "eventsPoll": "200 callsUsed=3 pendingRequests=3",
+      "registry": "advisorCallsByTask['task-hotfix-host']=3，requests=3，PENDING_ADVISOR=3",
+      "afterGatewayRestart": "events_poll 200 callsUsed=3 pendingRequests=3；第 5 次咨询仍 403 advisor-budget-exhausted"
+    },
+    "notExecuted": "未在真实 Pi-Web 浏览器面板内重复点击八页/顾问表单（既有 r3-real-host-acceptance.json 保持有效）；未重新 npm publish。",
+    "finalArtifactRecheck": {
+      "tarballSha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
+      "result": "用最终制品重新执行同一隔离真实宿主复验，结果一致（3 次 200 PENDING_ADVISOR、第 4 次 403 advisor-budget-exhausted、events_poll callsUsed=3/pending=3、账本/请求/待处理均=3；网关重启后仍 3/3 且拒绝；Pi-Web 扩展派发正常且无扩展错误，error=null）。"
+    }
+  },
+  "ci": {
+    "status": "passed",
+    "exactSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "runtimeClosureCandidateSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "pushRunId": 49566688723,
+    "pullRequestRunId": 49566703713,
+    "jobs": [
+      "validate-windows",
+      "validate (ubuntu-latest, 22)",
+      "validate (ubuntu-latest, 20)",
+      "validate (macos-latest, 20)"
+    ],
+    "result": "push 与 pull_request 两次运行四作业全部 success（GitHub Actions exact-SHA a5910e6）"
+  },
+  "independentReview": {
+    "firstPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 2,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review-out.txt）",
+      "reviewedHeadSha": "bf0527f6bff3b839126ed4baa1c2a404addbe2fe",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "升级后的首次历史淘汰可以重置旧任务预算（旧版无 advisorCallsByTask 文件）",
+          "resolution": "写入前在 materializeLedger 中把历史未拒绝 advisor_consult 折算进账本再裁剪；新增判别测试先在修复前代码失败、修复后通过"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "并发重放同一 requestId 会重复登记、重复扣减预算",
+          "resolution": "网关 inflightRequests 合并同 requestId 进行中执行，指纹冲突仍 409；新增判别测试先在修复前代码失败、修复后通过"
+        },
+        {
+          "id": "P2-1",
+          "severity": "P2",
+          "status": "fixed",
+          "summary": "Pi-Web 登记文件读取失败时把未知用量显示为 0 / 3",
+          "resolution": "快照记录 advisorRegistryError，callsUsed=null/callsKnown=false，工作台显示 UNKNOWN/未知；失败态测试断言更新"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未独立执行离线门禁、故障注入与浏览器验收"
+    },
+    "secondPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 2,
+      "p2": 1,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review2-out.txt）",
+      "reviewedHeadSha": "e9a7f469a21514b139e7c44bcb4c1652beb5cdb4",
+      "findings": [
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "登记成功与幂等回执快照持久化之间的崩溃窗口重试可重复登记并扣预算",
+          "resolution": "登记层增加 requestId+binding 幂等并返回已有登记；冲突映射 409 idempotency-key-conflict；新增崩溃窗口判别测试先在修复前代码失败、修复后通过"
+        },
+        {
+          "id": "P2-1",
+          "severity": "P2",
+          "status": "fixed",
+          "summary": "合法 JSON 但 advisorCallsByTask 为非法类型时 Pi-Web 仍显示 0/3",
+          "resolution": "Pi-Web 校验与网关一致，requests 元素与账本类型/非负整数非法即视为损坏并显示未知；测试断言快照 advisorRegistryError=advisor-registry-corrupt"
+        },
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "out_of_scope_unreleased",
+          "summary": "旧实现升级前已裁剪掉的历史无法恢复（含旧 bridge-state.json advisorCalls 未迁移）",
+          "resolution": "主证据：已发布 v0.3.12 不含 advisor_consult/advisor-contract（git show v0.3.12:adapters/mcp-bridge/ops-piweb-gateway.mjs | grep -c advisor_consult = 0），不存在持有旧登记文件的已发布版本；对现存未拒绝记录已在首次裁剪前折算入账本，已被旧代码删除的数据无持久来源可恢复，不新增第二数据源。"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或崩溃注入"
+    },
+    "thirdPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 3,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review3-out.txt）",
+      "reviewedHeadSha": "4b10644b4a30f2891aa0e17e9e11654f3bc44ab1",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "进程强杀后残锁使重启后持续 503 advisor-registry-busy",
+          "resolution": "锁身份成员+本地死亡 pid 证明后按成员原子回收，活锁不抢占；新增死锁回收/活锁不抢占判别测试"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "回执缺失时仅改 evidence 或截断部分差异被登记层误判为同一请求",
+          "resolution": "网关写入完整请求指纹 SHA-256，登记层按指纹比对，差异返回 409 idempotency-key-conflict；测试覆盖 evidence 差异"
+        },
+        {
+          "id": "P1-3",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "展示历史裁剪后丢失幂等记录，重试同 requestId 重复登记扣预算",
+          "resolution": "新增独立有界 requestId 账本 advisorRequestsByRequestId（1000），裁剪后仍幂等；新增裁剪后重试判别测试"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或强杀进程复现"
+    },
+    "fourthPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 4,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review4-out.txt）",
+      "reviewedHeadSha": "511feb9a2b7d1e0d4062bf0b92b945155fae8521",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "空锁目录自动回收存在按路径 rmdir 的 ABA 双持有竞态",
+          "resolution": "移除空锁目录自动回收；仅唯一身份成员且本地 pid 已证明死亡才回收；空目录/多成员/跨主机 fail-closed"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "指纹规范化丢弃 __proto__ 键导致 evidence 差异碰撞",
+          "resolution": "canonicalize 改用 Object.create(null)；新增 __proto__ 指纹判别测试先失败后通过"
+        },
+        {
+          "id": "P1-3",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "已回答请求裁剪后重放仍返回 queued:true",
+          "resolution": "回答时同步更新 requestId 账本状态；裁剪测试断言 queued=false/status=ANSWERED"
+        },
+        {
+          "id": "P1-4",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "确定未提交的 503 被缓存阻断同 requestId 重试",
+          "resolution": "未提交 503 标记 retryable 不写回执缓存；写失败测试改为同 requestId 重试成功"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
+    },
+    "fifthPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 4,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review5-out.txt）",
+      "reviewedHeadSha": "8bdd8d69dc97a7ede080751ce30476df4e54df05",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "requestId 账本把继承属性当已有登记（constructor 误报 409）且 __proto__ 条目丢失",
+          "resolution": "账本改用 null-prototype Map 与自有属性查找/克隆；新增 constructor/__proto__ 键判别测试"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "回答后命中网关回执缓存仍返回 queued:true/PENDING_ADVISOR",
+          "resolution": "回答成功同步更新缓存回执为 queued:false/ANSWERED；裁剪测试增加缓存命中重放断言"
+        },
+        {
+          "id": "P1-3",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "grant 校验接受继承属性名（如 constructor）绕过回答授权",
+          "resolution": "validateGrant 仅接受 grants 自有属性；新增继承属性名拒绝测试先失败后通过"
+        },
+        {
+          "id": "P1-4",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "Pi-Web 在信封 attempt 与会话 attempt 不一致时登记无法回答的跨 attempt 请求",
+          "resolution": "Pi-Web 检测不一致本地拒绝并提示重新绑定；新增跨 attempt 判别测试"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
+    },
+    "sixthPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 2,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review6-out.txt）",
+      "reviewedHeadSha": "891745719d438b9c07170cb8c9fd3eb648c70303",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "回答已落盘但回执快照仍旧时重启命中缓存返回待处理",
+          "resolution": "缓存重放前对 PENDING 顾问回执按持久化 registry/requestId 账本核对并校准状态；新增重启后陈旧回执判别测试"
+        },
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "工作台旧快照可绕过 attempt 一致性检查并登记请求",
+          "resolution": "登记在 registry 锁内调用实时绑定校验（会话文件与任务信封 attempt）；新增旧快照绕过判别测试"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
+    },
+    "seventhPass": {
+      "status": "passed",
+      "verdict": "PASS_WITH_COMMENTS",
+      "p0": 0,
+      "p1": 0,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，模型 auto/glm-5.4；前一轮 GPT 配额 429 后切换，/tmp/ds-review7b-out.txt）",
+      "reviewedHeadSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+      "verified": [
+        "缓存 PENDING 顾问回执重放前按持久化 registry/requestId 账本核对并校准 ANSWERED，读失败 fail-closed",
+        "Pi-Web 登记在 registry 锁内调用 verifyAdvisorBindingAsync 实时校验桥接会话与任务信封 attempt，旧快照/跨 attempt 均本地拒绝",
+        "预算不依赖最近 50 条展示历史；待处理不淘汰；读写/登记失败 fail-closed；并发/崩溃窗口幂等与预算一致；授权与绑定反例无回归",
+        "无新增数据库/调度器/第三方依赖（gateway 新增 node:crypto 为内置模块）"
+      ],
+      "nonBlockingComments": [
+        "回执校准只更新 status/queued，不携带回答正文（符合回执≠回答设计）",
+        "Pi-Web 登记的 task-bound 请求若 task 不在 gateway tasks 中，回答返回 404 unknown-task（功能限制，非安全/数据错误）",
+        "Pi-Web 内存 advisorCallsByTask 仅用于展示，真实预算以持久化账本为准",
+        "verify 在持锁期间做异步文件读取，竞争方最多等待 3s 后 fail-closed（有界取舍）"
+      ],
+      "notVerifiedByReviewer": "未运行 verify/tests 或真实宿主，未逐条审阅全部测试实现与 docs/evidence 内容"
+    }
+  }
+}

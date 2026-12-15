@@ -2,6 +2,39 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.13] — 2026-12-14
+
+### Added
+
+- **G1-B Pi-Web 独立 NPM 插件与 `/deepstack` 右侧工作台**：完善根包 `pi-package` 清单与 `files` 闭包（`npm pack` 99 文件自包含），在 `extensions/deepstack-pi/` 新增 `/deepstack` 命令（通过 ADR 0008 `pi-web/v1/claim-ui` `placement: "panel"` 打开右侧独立工作台，兼容 Pi CLI TUI 回退）与只读 `deepstack_status` 工具（`pi-web/v1/tool-card`），提供 `web/workbench.js`（概览、任务/租约、质量/验收、恢复诊断、性能/搜索、顾问/Hive、远程连接、设置；中英双语与主题变量跟随）。在隔离 `@agegr/pi-web@0.22.2` 中完成干净安装与 Playwright 无头 Chromium 端到端交互验证。
+- **G1-C / G1-D / G1-E 契约与适配**：新增 `lib/advisor-contract.mjs`（只读、凭据脱敏、预算与递归限制，默认关闭 `proactive`）、`lib/agent-bridge.mjs`（跨宿主 MCP 最小工具集与乱序/过期事件对账）及 `adapters/minimax-code/`（复用单一 `skills/` 与只读控制台模型）。
+- **G2 三态恢复诊断与 G3/G3-B 性能及搜索优化**：新增 `lib/recovery-diagnostics.mjs`（`stateReadable` / `executionReconciled` / `storageSettled` 分离与基于证据的 `next` 恢复建议，不自动删锁）、`lib/perf-metrics.mjs`（p50/p95/p99 分位数与有界采集，接入 `scripts/bench-chain.mjs`）及默认关闭的保守搜索改写 `lib/search-rewrite.mjs`（`grep`/`find` → `rg`/`fd`）。
+- **R2-05 可靠性补验与搜索八项核验**：新增 `tests/v0313-r2-05-reliability-verification.test.mjs`（5/5）——真实持租执行者中断、真实写入中断、真实 Bridge 进程崩溃重启重放（回执去重）、零删锁的合法释放/handoff/redispatch/重新领取链、真实 v0.3.12 制品跨版本读写与外来 schema 明确拒绝；新增 `tests/v0313-r2-05-search-verification.test.mjs`（8/8）——非递归、stdin、输出格式、隐藏文件、符号链接、find 根目录、退出码、工具可用性。搜索耗时/输出量一次性实测记录于 `docs/evidence/v0.3.13/r2-05-search-verification.r2.json`；自动转换保持默认关闭。
+- **R3-FINAL 技术顾问真实闭环**：`advisor_consult` 请求现在真实登记到 `.git/deepstack/bridge-requests.json`（`PENDING_ADVISOR`，绑定 `taskId`/`attempt`/`sessionId`/请求者）并返回真实 `bridgeRequestId`、追加 `advisor_requested` 事件；Advisor 回答严格绑定同一请求并追加 `advisor_answered` 事件；`events_poll` 返回 `pendingRequests`、`advisorRequests`（含已回答结果）与 `advisorBudget`。请求与回答均纳入写权限边界（需授权 `advisor_consult`），请求方必须为 Worker、回答方必须为 Advisor。
+- **R3-FINAL 跨宿主网关配置入口**：`serve-gateway.mjs` 改为显式 `--config` 多客户端配置（Worker/Advisor/Reviewer 角色、token/tokenEnv、按角色最小权限校验的 grants），仅允许 `isolated-experimental-lab` 环境并固定监听 `127.0.0.1`，启动日志不回显令牌；新增中文配置指南 `docs/AGENT-BRIDGE-CONFIG.md`。
+- **R3-FINAL 八页真实投影与双语界面**：MiniMax Code Mini App 八个页签分别调用 `project_query` / `claimable_tasks` / `task_status` / `events_poll` / `evidence_query` 展示真实任务、租约、恢复、性能指标、技术顾问请求与回答、远程会话及设置；Pi-Web 工作台展示候选树、独立评审记录（评审者/会话/绑定/证据引用）与证据等级，且实验隔离证据永不显示为正式生产接收。默认简体中文，保留 English 切换与语言偏好持久化（Pi-Web 写入 `.git/deepstack/workbench-prefs.json`，Mini App 写入浏览器本地存储）。
+
+### Fixed
+
+- **R2-01D §2D 双派发缺陷**：`task_submit` 曾在信封重放（`envRes.replayed`）时无条件重派发 pi-web，可能让主机在未确认状态下重复执行；现按信封重放门控——重放且任务快照存在时返回既有状态（`deduplicated:true`），快照丢失时 fail-closed 409 `task-already-dispatched-unconfirmed` 并给出对账提示（`1ce3479`；反例 `3988855`/`df894c6`）。
+- **R2-01B/C 证据与会话绑定**：reviewer 证据绑定候选 sha+tree（`ef61ae6`）；workbench 任务绑定真实 bridge 会话并强制 review 证据合同（`6c056e1`）。
+- **R2-05 搜索改写保守修正**：`lib/search-rewrite.mjs` —— `grep -h` 映射 `rg --no-filename`（rg 的 `-h` 是 --help）；无路径参数（stdin）与无 `-r`（非递归）的 grep 一律 DECLINE；find 改写收窄至字面 `-name` + `-type f`（glob/`*` 形态按 shell 元字符拒绝）；rg 补 `-H` 保持 `grep -r` 文件名输出语义（两工具实测验证）。`extensions/deepstack-pi` 接入 rg/fd 可用性探测，无工具宿主 fail-closed。
+- **R2-05 恢复诊断误报修复**：`lib/recovery-diagnostics.mjs` 的 `diagnoseRecoveryState` 曾以不存在的 `ok` 字段判读 `showEnvelope` 结果，健康信封被误报 `stateReadable=false` + `envelope-unreadable`；改为以 `status === 'PASS'` 判读可读性。
+- **R3-FINAL 顾问结构化输出与 UTF-8 字节边界**：`lib/advisor-contract.mjs` 对输入按 UTF-8 字节精确截断（不切分多字节字符，硬保证序列化 ≤ `maxContextBytes`），并严格校验响应类型/长度（`recommendation` ≤4096 字节、列表项 ≤1000 字节且最多 20 项、整体 ≤16 KiB，拒绝非字符串项与未声明字段）；`advisor-runner.mjs` 不再把任意非空 stdout 当作顾问结果（`advisor-response-not-structured`），并拒绝不支持的运行器。
+- **R3-FINAL 工作台 attempt≥10 事件排序**：`extensions/deepstack-pi/lib/workbench-state.js` 将事件文件按数值 attempt 与规范类别顺序折叠，修复字典序下 `10.*` 排在 `2.*` 之前导致的错误状态；同时投影候选树与评审记录。
+- **R3-FINAL MINIAPP_BUSY 宿主取证与运行时资源释放**：MiniApp 代理请求增加可中止超时（默认 10s，超时 504 `bridge-timeout`），`dispose()` 统一中止在途上游请求并在 1.5s 内强制关闭连接，保证宿主 2s 释放预算；宿主日志显示 `MINIAPP_BUSY` 来自 `LocalRuntimeUtility` 的 `openForAgent` 返回 `code:'busy'`（发生在宿主重载插件连接期间），未对生产宿主服务做任何重启或配置修改。
+
+### Changed
+
+- **G0 发布后真值收口（Issue #33）**：对齐 `docs/reviews/2026-12-11-v0312-release-qualification.md`、`docs/V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md`、`AGENTS.md`（补全 `scripts/` 与 `caller-declared` / `authority-authorized` 语义）并归档 `docs/V0.3.13-CHARTER.md`；全部版本清单、`evals/hosts.json` 与 K01–K04 运行时闭包证据同步更新至 `0.3.13`。
+- **R2-01E 构建清单闭包扩展**：将已发布产品面 `adapters/`（MCP bridge / advisor runner / SDK client / MiniApp console）并入构建 manifest 闭包（70→82 制品，manifest `6dc27c6…`），K01–K04 闭包证据重绑至候选 `a6419b1`（`a6419b1`/`b7af91d`）。manifest 仍为运行时闭包，非 NPM 整包。
+- **R3-FINAL 全面中文化**：用户展示层默认简体中文并保留 English 切换——Pi-Web 工作台、MiniMax Code Mini App、插件配置/设置页、MCP 工具说明、主要 CLI 用法帮助、README 与 `docs/AGENT-BRIDGE-CONFIG.md` 均已中文化；API/MCP 工具名、JSON 字段、枚举值、路径、配置键与协议原文保持不变。
+- **R3-FINAL NPM 发布准备**：候选包名 `@ly-aios/deepstack@0.3.13`，工作树 `npm pack` 闭包与哈希记录于 `docs/evidence/v0.3.13/r3-npm-package-readiness.json`；**未执行 npm publish**，分发阻塞为当前 npm 账户未认证（`ENEEDAUTH`）且 `@ly-aios` scope 未注册/未获授权（registry 404）。
+
+### 资格边界
+
+- 四级资格边界不变：OPS 生产消费与正式 Managed 生产运行仍为 `NOT_QUALIFIED` 且默认关闭；UI 不得绕过 `deepstack.config.json`、Writer Lease 或 OPS 权威。
+
 ## [0.3.12] — 2026-12-12
 
 ### Added

@@ -1,5 +1,7 @@
 # v0.3.12 发布资格对账与裁决（2026-12-11，2026-12-12 复核更新）
 
+> **后续状态索引（2026-12-12/13 已发布对账，Issue #33）**：本文件下文保留 2026-12-11/12 阻塞期原始裁决，不篡改历史事实。此后 D4/D5 12/12 `formalAcceptance`（local + strong-coding，Managed/Traditional，T1/T2/T3）、独立 Reviewer `APPROVE` 与 exact-SHA CI 8/8（`48922571228` / `48922577386`）补齐，**`v0.3.12` 已于基线 `c7034a1a2c1247e0f57a3a9f450b0e8d9f27b2a9`（PR #31）正式发布**。四级资格当前真值：① 软件发布（`v0.3.12`）：**已完成**；② OPS 固定版本实验消费：**合格**；③ OPS 固定版本生产消费：**NOT_QUALIFIED**；④ 正式 Managed 生产运行：**NOT_QUALIFIED**（默认关闭）。当前宿主 `0.3.12` 实测证据仅 `pi-web` 为 `PARTIAL_CURRENT`，其余宿主为 `HISTORICAL_ONLY`，不得宣称广泛宿主支持。
+
 > 范围：只读核验 AIOS-OPS `main@311e5708` 的 R5/R4-FIX 证据，复核 DeepStack `main@2e20cf1` 的发布合同、宿主证据边界与 PR #29 文档差异。
 > 结论：**四级资格分开裁决（2026-12-12 用户批准）：DeepStack 软件发布 `BLOCKED`；OPS 固定版本实验消费合格；OPS 固定版本生产消费不合格；正式 Managed 生产运行 `NOT_QUALIFIED`。**
 > 边界：未打 Tag、未创建 Release、未合并研究分支、未修改运行时、未启用正式 Managed；`v0.3.11` 仍为 Latest。

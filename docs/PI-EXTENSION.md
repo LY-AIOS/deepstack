@@ -56,6 +56,17 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 
 安装器若发现未托管同名目录会拒绝覆盖或移除（除非显式 `--force`）。
 
+### 2.1 npm 分发状态（截至 2026-12-14）
+
+DeepStack 当前**未发布到 npm**，`npm install deepstack` 不可用。已验证的安装路径即上文所述：取得源码（git clone 或官方 tarball）后运行 `install.mjs`。
+
+npm 产品化就绪但发布阻塞（证据：`docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`）：
+
+- `npm pack --dry-run` 通过：113 个文件、解压约 944 KB，不含 tests/docs/凭据；完整清单、哈希与内容级敏感扫描结果见 `docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`。
+- 发布身份（2026-12-15 用户决策）：npm 包名为 `@ly-aios/deepstack`；`private: true` 已移除，`publishConfig.access` 设为 `public`。插件身份仍为无作用域的 `deepstack`（`plugin.json`、`.claude-plugin`、`.zcode-plugin` 三处一致），`check-plugin` 比较 npm 名时剥离 scope，并有测试覆盖「允许 scope、禁止 basename 不一致」。
+- 仍阻塞项：**发布需显式授权** —— 未执行任何 `npm publish`；另外发布前需该 scope 的 npm 权限。
+- pi-web 包源解析已验证支持 `npm:` 前缀与绝对路径；官方安装为路径式（`install.mjs` → `<agent-dir>/extensions/`，已实测被 Pi-Web 0.22.2 加载），不依赖 npm 名称解析，名称占用不影响上述安装路径。
+
 ---
 
 ## 3. 配置与工具守卫策略
@@ -146,3 +157,12 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 - **审阅**：独立会话、与双方 grant 的 `hostSessionId` 一致、绑定候选 SHA/tree/task/attempt/grantId，且时间位于 reviewer grant 窗口内。
 - **CI 与外部验收门**：CI 必须 PASS 且绑定候选 SHA/tree/project；验收门必须 `ACCEPTED` 且携带候选 SHA/tree、`taskId`、`attempt`、`project`。
 - `lab-experimental` 保留既有宽松输入契约，但**永远不得**产生 `formalAcceptance: true`。
+
+---
+
+## 8. 工程工作台（/deepstack）界面说明
+
+- **默认简体中文，可切换 English**：TUI 回退与 Pi-Web 右侧面板均默认中文；语言偏好通过界面消息 `set-locale` 持久化到 `.git/deepstack/workbench-prefs.json`（仅接受 `zh` / `en`），并随属性投影在下次打开时恢复。
+- **任务/候选/评审投影**：工作台展示当前任务信封状态、attempt（事件文件按数值 attempt 与规范类别顺序折叠，attempt≥10 不再受字典序影响）、候选提交与候选树、CI 证据绑定、独立评审记录（评审者、评审会话、绑定任务/attempt/候选 SHA/候选树、独立性、身份信任、证据引用与摘要）以及证据等级。
+- **证据等级不越权展示**：`experimental-isolated-lab` 或未授予正式接收的评审只显示为“实验隔离证据（不构成正式生产接收）”；未绑定/无法验证的评审显示为 UNKNOWN/未验证；`formalAcceptance` 始终为 `NOT_QUALIFIED`。
+- **技术顾问请求必须绑定**：工作台发起的咨询请求会绑定当前任务的 `taskId`、`attempt` 与桥接会话 `sessionId`；缺少任一绑定或任务信封 attempt 与桥接会话 attempt 不一致即拒绝并记录本地拒绝原因，不再写出无法回答的悬空请求。请求通过共享加锁登记事务写入 `.git/deepstack/bridge-requests.json`，以持久化账本执行每任务预算准入，并在登记成功后才展示为待回答；登记失败（锁忙、读写失败、文件损坏）显示本地拒绝原因，不显示虚假成功；登记文件不可读或损坏时用量显示为未知，不显示为 0/3。请求与回答经该登记文件与顾问闭环同步，工作台展示待回答/已回答结果、建议、风险与建议验证项。

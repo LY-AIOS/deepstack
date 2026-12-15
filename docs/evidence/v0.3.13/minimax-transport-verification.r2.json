@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-15T05:28:29.522Z",
+  "transport": "McpStdioClient (transport integration, not real-host validation — see R2-03)",
+  "pluginId": "deepstack-console",
+  "skillsStagedFromSingleAuthority": 14,
+  "miniAppStartVerified": true,
+  "miniAppRemoteQueryMatchedTask": true,
+  "liveHomeDirMutated": false,
+  "realHostValidation": "NOT_RUN (R2-03 scope)"
+}

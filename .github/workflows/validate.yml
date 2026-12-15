@@ -61,8 +61,8 @@ jobs:
       - name: suites (v0.3.8 concurrency)
         if: always()
         timeout-minutes: 16
-        run: node --test --test-timeout=180000 tests/ds-par.test.mjs tests/envelope-security-concurrency.test.mjs tests/synthetic-acceptance.test.mjs tests/task-envelope.test.mjs tests/writer-lease.test.mjs
+        run: node --test --test-timeout=180000 tests/ds-par.test.mjs tests/envelope-security-concurrency.test.mjs tests/synthetic-acceptance.test.mjs tests/task-envelope.test.mjs tests/v0313-r2-05-reliability-verification.test.mjs tests/writer-lease.test.mjs
       - name: suites (v0.3.8 contracts)
         if: always()
         timeout-minutes: 16
-        run: node --test --test-timeout=180000 tests/check-plugin.test.mjs tests/envelope-evidence-consumption.test.mjs tests/evidence-baselines.test.mjs tests/goal-state.test.mjs tests/review-evidence-cli.test.mjs
+        run: node --test --test-timeout=180000 tests/check-plugin.test.mjs tests/envelope-evidence-consumption.test.mjs tests/evidence-baselines.test.mjs tests/goal-state.test.mjs tests/review-evidence-cli.test.mjs tests/v0313-readiness.test.mjs tests/v0313-joint-bridge-and-drills.test.mjs tests/r1-bridge-p0.test.mjs tests/r1-p1-remediation.test.mjs tests/v0313-r2-01c-workbench-binding.test.mjs tests/v0313-r2-01d-gateway-lifecycle.test.mjs tests/v0313-r2-05-search-verification.test.mjs tests/v0313-r3-final.test.mjs

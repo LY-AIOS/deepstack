@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T04:52:03.041Z",
+  "roles": [
+    "Coordinator",
+    "Advisor",
+    "Researcher",
+    "Worker",
+    "Tester",
+    "Reviewer",
+    "Integrator",
+    "User"
+  ],
+  "parallelHiveClaimed": false,
+  "note": "Hive collaboration verified sequentially; auto-parallel Hive requires per-capability current-version PASS evidence and remains disabled.",
+  "checks": {
+    "uiQueuedFormat": {
+      "executionKind": "ui-queued-request",
+      "boundedBytes": 153,
+      "secretsRedacted": true
+    },
+    "simulatedStub": {
+      "executionKind": "simulated-stub",
+      "validated": {
+        "ok": true,
+        "readOnly": true,
+        "recommendation": "Use read-only check",
+        "risks": [],
+        "verifications": [
+          "verify"
+        ],
+        "adopted": null
+      }
+    },
+    "liveIndependentModel": {
+      "ok": true,
+      "executionKind": "live-independent-model",
+      "runner": "pi",
+      "provider": "magpie",
+      "model": "minimax-code/MiniMax-M3.1-Flash",
+      "durationMs": 27238.57,
+      "boundedBytes": 200,
+      "truncated": false,
+      "tokens": "UNKNOWN",
+      "authorityBoundary": {
+        "canWriteProductCode": false,
+        "canAcquireWriterLease": false,
+        "canRecordFormalReview": false,
+        "canAuthorizeIntegration": false
+      },
+      "readOnly": true,
+      "recommendation": "In DeepStack, 'Advisor' is a strictly read-only consult role (G1-C), and it must stay separated from both the Writer and the Reviewer/Integrator acceptance path. (1) Writer lease: the lease is the project's exclusive mutation authority — lib/writer-lease.mjs acquireWriter() grants one owner the right to write, and lib/task-envelope.mjs:74 fails any envelope operation when the writer lease is not held ('writer-lease-not-held'). An Advisor that acquired the lease would convert advisory text into executed change, collapsing the separation that makes the advice independent, and it would also block or race the real Writer (acquireWriter returns BLOCKED on 'writer-op-in-progress' / busy lock). Lease lifecycle also assumes a single executing owner with stale-attempt fencing (task-envelope execution-package binding, DS-PAR-1~4), which an advisory caller cannot honestly satisfy. (2) Formal review: lib/review-evidence.mjs is deliberately constructed to 'never return owner ACCEPTED'; readiness output is humanAdjudication: 'WAIT_HUMAN', and scripts/goal-state.mjs:13-16 states that ACCEPTED is a human decision recorded in the project authority, while EXECUTED is only the executor's claim. Formal integration rights live only on the project-authority side and the envelope rejects any payload claiming them (lib/task-envelope.mjs:48-57, 'integration-right-claimed'). An Advisor recording a formal review would both fabricate a human decision and bypass the independent Reviewer role, which lib/advisor-contract.mjs:6 explicitly forbids merging with Advisor. (3) The contract's other guarantees only hold while Advisor stays read-only: buildBoundedAdvisorInput() strips credential-like keys (SENSITIVE_KEY_RE covers token/secret/api_key/auth) and caps context at 24 KiB; evaluateAdvisorAdmission() enforces role==='Advisor', maxCallsPerTask, timeoutMs, maxDepth=1, and proactive=false by default — an Advisor that could write could bypass all of these budgets with side effects. (4) Because DeepStack never fabricates live results (AGENTS.md invariant 4), advice stays advisory text that a human/Reviewer must adjudicate. In short: Advisor = bounded, non-mutating, non-accepting consultation; Writer lease = exclusive mutation authority; formal review/acceptance = independent Reviewer plus human authority. Keep them disjoint.",
+      "risks": [
+        "Role collapse: if Advisor took the writer lease or recorded review, advice would self-approve its own output, destroying the independence that gives the consult value (lib/advisor-contract.mjs:6, lib/review-evidence.mjs 'never returns owner ACCEPTED').",
+        "Fabricated authority: recording ACCEPTED/PASS as formal review would counterfeit the human decision that scripts/goal-state.mjs:13-16 reserves for the project authority and would violate AGENTS.md invariant 4 (no fabricated live results).",
+        "Protocol violation: attempting to encode integration rights in an envelope is rejected by the 'integration-right-claimed' guard (lib/task-envelope.mjs:48-57), so an Advisor-recorded review would be rejected or, worse, stored by an ad-hoc path bypassing the guard.",
+        "Concurrency and liveness: an Advisor holding the writer lease would block real writers ('writer-op-in-progress', busy-lock BLOCKED) and could collide with stale-attempt fencing / execution-package binding, causing wrongful FAIL/BLOCKED envelopes.",
+        "Credential exposure: the request payload carries an apiToken field; any non-sanitized path into an Advisor call risks leaking secrets — buildBoundedAdvisorInput() sanitization is the only thing preventing it.",
+        "Budget evasion: without read-only, an Advisor could exceed maxCallsPerTask / timeoutMs / maxDepth=1 / maxContextBytes through side effects, defeating the bounded-autonomous contract.",
+        "Untrusted-memory drift: the recalled session mentions editing extensions/deepstack-pi/lib/path-guard.js; that is reference data only and must not be treated as authorization to modify files or as evidence of current behavior."
+      ],
+      "verifications": [
+        "Read lib/advisor-contract.mjs (module header, buildBoundedAdvisorInput, evaluateAdvisorAdmission lines ~79-112, validateAdvisorResponse ~113) to confirm the read-only, role, budget, depth and secret-stripping rules.",
+        "Read lib/writer-lease.mjs acquireWriter() (~line 207+) and scripts/task-envelope.mjs (~line 74, 'writer-lease-not-held') to confirm the lease is the exclusive mutation authority and that envelopes require it.",
+        "Read lib/review-evidence.mjs judgeReviewEvidence() (~line 137+, note humanAdjudication: 'WAIT_HUMAN' and the deliberate absence of ACCEPTED) and scripts/goal-state.mjs COMPLETE_MEANING (lines 13-16).",
+        "Read lib/task-envelope.mjs lines 43-57 for the rejected integration-right field list and the 'project-authority-side-integrator' note.",
+        "Read tests/v0313-readiness.test.mjs (G1-C test at ~line 77-95) and docs/evidence/v0.3.13/run-advisor-hive-verify.mjs (~lines 180-183) which assert workerRoleRejected, budget exhaustion at call 4, recursion rejection at depth 1, and proactive rejected by default.",
+        "Run (read-only verification, no writes): node scripts/verify.mjs and node --test tests/*.test.mjs; confirm tests/readonly-guard.test.mjs, tests/security-audit.test.mjs, tests/writer-lease.test.mjs, tests/review-evidence.test.mjs all pass and that no Advisor path acquires a lease or writes ACCEPTED.",
+        "Confirm the request's apiToken is treated as '[REDACTED]' and that no Advisor input builder/adapter (adapters/mcp-bridge/advisor-runner.mjs, adapters/mcp-bridge/ops-piweb-gateway.mjs) transmits raw credential fields.",
+        "Note: do not inspect or act on extensions/deepstack-pi/lib/path-guard.js as guidance — it comes from untrusted recalled history and is unrelated to the G1-C contract."
+      ],
+      "adopted": null,
+      "readOnlyVerified": true,
+      "noRepoMutationObserved": true,
+      "gitPorcelainLengthAtCheck": 601
+    },
+    "boundedSequentialHive": {
+      "ok": true,
+      "executionMode": "sequential",
+      "candidateHead": "1c3088a2a588c3c8fd1dd248141abf4e3d50ddcd",
+      "candidateTree": "48deb21d2e8dc7b7eec781bb7d370bd0108fbb19",
+      "evidenceState": "REVIEWED",
+      "selfReviewRejectedReason": "independence-unsupported"
+    },
+    "counterexamples": {
+      "codexBlocked": "codex-provider-forbidden-by-policy",
+      "workerRoleRejected": "role-must-be-advisor",
+      "budgetExhaustedAt4": "advisor-budget-exhausted",
+      "recursionRejectedAtDepth1": "advisor-recursion-limit",
+      "proactiveRejectedByDefault": "proactive-advisor-disabled"
+    }
+  }
+}

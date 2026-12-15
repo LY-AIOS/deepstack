@@ -17,7 +17,7 @@ function output(result, checkPayload = null) {
   if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 }
 if (!repoInput || !['inspect', 'run'].includes(command)) {
-  console.error('Usage: node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...] [--pathspec-limited] [--compact]');
+  console.error('用法：node scripts/staged-check.mjs <inspect|run> <repo> [--manifest ... --component ... --category ...] [--pathspec-limited] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoInput);

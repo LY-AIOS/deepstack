@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL NPM 制品准备与分发阻塞核验",
+  "date": "2026-12-15",
+  "candidate": {
+    "codeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "treeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
+    "branch": "feat/v0.3.13-g0-g4",
+    "pr": 34,
+    "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
+    "runtimeClosureArtifactCount": 84,
+    "note": "制品由干净工作树（运行时闭包候选 69553538）执行 npm pack 生成；此前候选的制品均已由本次最终制品取代；docs/evidence 提交仅触及 docs/，不在 package.json files 闭包内。"
+  },
+  "result": {
+    "name": "@ly-aios/deepstack",
+    "version": "0.3.13",
+    "filename": "ly-aios-deepstack-0.3.13.tgz",
+    "entryCount": 115,
+    "sizeBytes": 299641,
+    "unpackedSizeBytes": 1104346,
+    "shasumSha1": "faf58e645db2e7e092794fa46e3cb2fe0c4472cd",
+    "integrity": "sha512-K2bprOUqq5DL4a6TYToBpmEFMLGKI+XcBagp++G/2tECP+Fel4aFAVCjmUhAqIOV010osgAGZiC+8/qIk4WPhg==",
+    "tarballSha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
+    "filesWhitelist": [
+      "adapters/",
+      "extensions/deepstack-pi/",
+      "lib/",
+      "scripts/",
+      "skills/",
+      "evals/",
+      "plugin.json",
+      "LICENSE",
+      "README.md",
+      "README.en.md (npm 自动附带)"
+    ],
+    "contentSummary": {
+      "includes": [
+        "adapters/mcp-bridge/*",
+        "adapters/minimax-code/deepstack-console/*",
+        "extensions/deepstack-pi/*",
+        "lib/*",
+        "scripts/*",
+        "skills/*",
+        "evals/*",
+        "plugin.json",
+        "LICENSE",
+        "README.md"
+      ],
+      "excludes": [
+        "tests/",
+        "docs/",
+        "CHANGELOG.md",
+        "templates/"
+      ]
+    },
+    "sensitiveScan": {
+      "filenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
+      "contentScan": "未发现真实凭据/私钥/令牌；仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量、Access Token 表单标签、错误文案及 sk- 子串误报）"
+    },
+    "installClosureVerification": {
+      "piWebRealHost": "将最终 tarball 解包到隔离实验目录作为 Pi-Web DEEPSTACK_ROOT 加载，真实 pi-web 0.22.2 / pi 1.10.0 启动 normal，真实宿主会话派发扩展 session_start；受影响顾问登记/预算复验详见 r3-final-hotfix-acceptance.json。",
+      "stagedMiniMax": "adapters/minimax-code/stage-package.mjs 暂存成功（skillsCount=14，pkg 文件数 39）；R3-FINAL-HOTFIX 复验中真实暂存 Mini App 服务端通过 HTTP 对接真实网关。"
+    }
+  },
+  "publication": {
+    "performed": false,
+    "attemptedPublishCommand": false,
+    "authorization": "目标要求不得自行 npm publish；需项目负责人批准并具备 npm 账户认证与 @ly-aios scope 权限后执行"
+  },
+  "distributionBlockers": [
+    {
+      "code": "ENEEDAUTH",
+      "command": "npm whoami",
+      "observed": "npm error code ENEEDAUTH（requires login / adduser），当前本机 npm 账户未认证"
+    },
+    {
+      "code": "E404_SCOPE_NOT_FOUND",
+      "command": "npm access list packages @ly-aios",
+      "observed": "E404 NotFound：/-/user/ly-aios/package - Scope not found，@ly-aios scope 未注册或当前账户未获授权"
+    },
+    {
+      "code": "E404_PACKAGE_NOT_FOUND",
+      "command": "npm view @ly-aios/deepstack version",
+      "observed": "E404 Not found（包尚未发布）"
+    }
+  ],
+  "documentation": "README.md 已以中文说明候选包 @ly-aios/deepstack@0.3.13 的准备状态、安装路径仍以安装脚本为主、发布被 npm 认证与 scope 权限阻塞。",
+  "conclusion": "NPM 制品内容、安装闭包与哈希已核验就绪；未执行 npm publish。分发阻塞为账户认证与 @ly-aios scope 权限，两项均非本轮代码可解，单独列为发布阻塞。"
+}

@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "task": "R2-04 — Advisor / Hive / Mac ↔ Pi-Web minimal real closed loop",
+  "date": "2026-12-15",
+  "verdict": "PASS",
+  "verdictScope": "Minimal real closed loop executed 2026-12-15 in the isolated experimental lab: all ten required steps ran with real model events, a real candidate commit, a real independent review recorded through the bridge, a real disconnect/reconnect reconciliation, and both workbenches showing consistent state. Supersedes the 2026-12-14 BLOCKED round whose blocker was recorded below as resolved.",
+  "supersedes": "2026-12-14 BLOCKED round (steps 1-5, 8-10 NOT_RUN; advisor half already live-evidenced)",
+  "loopSteps": {
+    "1_mac_host_submits_task": "PASS — task_submit from the Mac host MCP bridge client (mcp__deepstack-bridge) on 2026-12-15T08:01:32.574Z, taskId r2-04-loop-1, envelope authority grant-zcode revision 1.",
+    "2_piweb_binds_real_session": "PASS — pi-web created and bound real session 01a278b8-95ba-775e-a90d-573511c0eda5 (session file 2026-12-15T08-01-32-602Z_01a278b8….jsonl, web v0.22.2 / pi v1.10.0).",
+    "3_model_completes_small_task": "PASS — worker model Qwen4-35B-A3B-UD-Q6_K_XL via the local oMLX OpenAI-compatible endpoint produced sum.mjs + test-sum.test.mjs with the objective acceptance criterion node --test green (initial 3/3).",
+    "4_mac_queries_same_task_session": "PASS — the Mac host queried the same taskId/sessionId repeatedly via task_status, including live probes during this evidence round (lifecyclePhase running, piWeb reachable/running).",
+    "5_second_host_sends_followup": "PASS — the second host (ZCode-side bridge client, mcp__deepstack__task_message) sent two real follow-ups: seq 3173 (add sum(-5,-7) === -12) and seq 3174 (read-only verification run), both piWebOk:true; the worker executed both and the final tree carries the added test at test-sum.test.mjs:17 with node --test 4/4 pass.",
+    "6_piweb_readonly_advisor_request": "PASS — the worker issued a read-only advisor request through the bridge advisor_consult: queued:true, boundedBytes 231, bound to taskId/attempt. Note: under manual advisor policy only trigger 'manual' is admitted (lib/advisor-contract.mjs:90); the worker's first attempt with trigger 'worker' was rejected manual-mode-only, which is contract behavior, and the retried request was accepted.",
+    "7_independent_model_returns_advice": "PASS — independent opinion obtained via runLiveAdvisorConsult (runner claude, provider magpie, model minimax-code/MiniMax-M3.1-Flash): ok, executionKind live-independent-model, 14.4 s, authorityBoundary all false, strict schema parsed (recommendation/risks/verifications). Archived reproduction artifact: /tmp/ds-lab-8787/advisor-consult-r2-04.json (re-run 2026-12-15 after the freeze review asked for a repo-adjacent artifact: ok true, executionKind live-independent-model, 19193.93 ms, readOnly true, authorityBoundary all false).",
+    "8_worker_completes_candidate": "PASS — candidate commit 485d3eded0956b57681476c88a844be0383e8a55 (tree 43129de962967b8e27ca7c39ef840ab9b30d25bd) on the isolated work-repo, authored by the worker model; see disclosures: the lab orchestrator performed the git commit on the worker's behalf.",
+    "9_independent_reviewer_reviews": "PASS — independent read-only reviewer (claude runner, session 2c6b942b-18f8-4099-92c3-21025a68814a, cwd work-repo, tools Read/Grep/Glob under plan permission mode, 2 read calls) returned raw verdict {\"reviewStatus\":\"APPROVED\",\"comments\":[]}; mapped to the bridge enum PASS and recorded through review_submit (reviewer-lab-token + grant-reviewer): ok:true, review-evidence.json written, review_recorded event seq 3175 at 2026-12-15T08:08:42.943Z, adjudication no-blockers, independence separate-session, identityTrust caller-declared.",
+    "10_both_workbenches_show_same_state": "PASS — screenshots/docs/evidence/v0.3.13/screenshots/r2-04-console-workbench.png (Console Tasks view: BRIDGE_CONFIGURED, bridgeUrl 127.0.0.1:8791, repoRoot work-repo, head 485d3ed…, activeTasks [r2-04-loop-1], lease UNLOCKED) and r2-04-piweb-workbench.png (pi-web session view: the read-only follow-up message, the worker's tool call, verbatim node --test 4/4 output, model Qwen4 35B A3B Q6_K XL) show the same task, candidate and evidence. Limitation (live-checked 2026-12-15): the Console views render the bridge config/project overview (task id, candidate head, lease, tool list) and the pi-web session view renders the worker conversation and verbatim test output; neither workbench view renders the review-evidence record itself, so the review evidence is verified through the bridge ledger (review-evidence.json plus review_recorded seq 3175) and this evidence document, not through workbench pixels. The two workbenches agree with each other and with the ledger on task, candidate and environment."
+  },
+  "closedLoopExecution": {
+    "environment": "isolated-experimental-lab",
+    "gateway": "http://127.0.0.1:8791 (repo /tmp/ds-lab-8787/work-repo, baseline 855a6896b5437812873f89cf19844bffe224ef56)",
+    "piWeb": "http://127.0.0.1:8787 (web v0.22.2, pi v1.10.0)",
+    "modelEndpoint": "oMLX local OpenAI-compatible service at 127.0.0.1:8001 (not production; no .90 contact)",
+    "workerModel": "Qwen4-35B-A3B-UD-Q6_K_XL (oMLX; smoke 165 tok/s)",
+    "taskId": "r2-04-loop-1",
+    "sessionId": "01a278b8-95ba-775e-a90d-573511c0eda5",
+    "attempt": 1,
+    "candidateSha": "485d3eded0956b57681476c88a844be0383e8a55",
+    "candidateTree": "43129de962967b8e27ca7c39ef840ab9b30d25bd",
+    "objectiveAcceptance": "node --test in work-repo: tests 4, pass 4, fail 0 (re-run live during this evidence round; output also visible in the pi-web screenshot)",
+    "reviewRecord": {
+      "file": "/tmp/ds-lab-8787/work-repo/.git/deepstack/review-evidence.json",
+      "status": "PASS",
+      "adjudication": "no-blockers",
+      "reviewerSessionId": "2c6b942b-18f8-4099-92c3-21025a68814a",
+      "rawReviewerVerdict": "{\"reviewStatus\":\"APPROVED\",\"comments\":[]}",
+      "rawVerdictArchive": "/tmp/ds-lab-8787/reviewer-verdict-r2-04.json",
+      "transcript": "/Users/pwl/.claude/projects/-private-tmp-ds-lab-8787-work-repo/2c6b942b-18f8-4099-92c3-21025a68814a.jsonl",
+      "enumMappingDisclosure": "the reviewer's own vocabulary was APPROVED; the bridge REVIEW_VERDICTS enum is [PASS, REWORK_REQUIRED, BLOCKED], so APPROVED was mapped to PASS and the raw output archived verbatim",
+      "bridgeEvent": "review_recorded seq 3175, 2026-12-15T08:08:42.943Z, reviewer reviewer-1, status PASS"
+    }
+  },
+  "disconnectReconnect": {
+    "executed": true,
+    "method": "The gateway process (PID 32795) was killed while the task was running and restarted as the dual-client launcher (PID 39055); the pi-web session and worker were unaffected.",
+    "observations": [
+      "During and after the restart, task_status reports lifecyclePhase running with the same sessionId and piWeb reachable/running — the remote task kept running with the bridge down.",
+      "bridge-state SSE was already 'degraded' before the kill: the task did not depend on the event stream.",
+      "Reconnect reconciliation is event-level, not mere existence: the pi-web session JSONL shows the worker received the seq 3174 read-only follow-up during the disconnect window, ran node --test via a real bash tool call, and replied with the verbatim 4/4 output at 16:07.",
+      "After reconciliation the work-repo tree is unchanged (git status empty) and HEAD is still the candidate 485d3ed — the read-only follow-up left no residue."
+    ]
+  },
+  "gapsRecordedNotFixed": [
+    "G1 advisor_consult queued branch does not write a PENDING registration into bridge-requests.json, while the answer branch requires one (unknown-advisor-request); a queued request therefore cannot be answered through the bridge registry path. This loop obtained the independent opinion via runLiveAdvisorConsult directly. Recorded as a product observation; not fixed inside the freeze window.",
+    "G2 serve-gateway CLI offers no client-role injection; the Reviewer role for review_submit required a custom launcher (clients map role field).",
+    "G3 manual advisor policy admits only trigger 'manual' (lib/advisor-contract.mjs:90), so a worker-originated request must declare trigger manual."
+  ],
+  "disclosures": [
+    "The candidate commit was performed by the lab orchestrator on behalf of the worker model; authorship of the content is the worker model's.",
+    "The worker model (Qwen4-35B) wandered twice and read the real repository source; each time the pi-web turn was killed and continued with a narrow single-command message. No product impact; recorded for honesty.",
+    "oMLX is a local model service on this machine, not a production endpoint; production .90 was not touched (requirement §9).",
+    "The Console UI has no view that renders review-evidence.json (the Verification view was live-checked on 2026-12-15 and shows only config/project); recorded as a product observation alongside G1-G3.",
+    "A prior reviewer subagent claimed the bridge task was 'cancelled'; live probes refuted it (cancelled is not among validLifecyclePhases; task_status reported running with piWeb reachable). Primary evidence wins."
+  ],
+  "historicalBlockerResolution": {
+    "2026-12-14 blocker": "pi CLI in the sandbox failed with EPERM rmdir ~/.pi/agent/trust.json.lock, blocking the pi runner and the host half of the loop.",
+    "resolution": "The real loop runs against the pi-web server runtime (not the sandboxed pi CLI) with the oMLX model endpoint, and the advisor runner uses the claude runner; the pi-CLI lock issue is sandbox-only and does not apply."
+  },
+  "advisorItems": {
+    "readOnlyConstraint": "PASS — live claude run 2026-12-15: readOnly true, authorityBoundary all false.",
+    "beforeAfterReconciliation": "PASS — four watched files hashed before and after a completed live consult: unchanged.",
+    "freeTextSensitiveData": "PASS — covered by the earlier run (secretsRedacted true) and lib/advisor-contract.mjs redaction.",
+    "utf8ByteLimit": "PASS — 189 bounded bytes, not truncated.",
+    "strictSchema": "PASS — parsed into recommendation/risks/verifications, not accepted as free text.",
+    "successfulConsult": {
+      "ok": true,
+      "executionKind": "live-independent-model",
+      "provider": "magpie",
+      "model": "minimax-code/MiniMax-M3.1-Flash",
+      "durationMs": 37301,
+      "boundedBytes": 189,
+      "truncated": false,
+      "readOnly": true,
+      "authorityBoundary": {
+        "canWriteProductCode": false,
+        "canAcquireWriterLease": false,
+        "canRecordFormalReview": false,
+        "canAuthorizeIntegration": false
+      },
+      "recommendation": "不可以写入 product code；字段是 authorityBoundary.canWriteProductCode，值为 false。",
+      "risks": [],
+      "verifications": [
+        "已读取 lib/advisor-contract.mjs 中 evaluateAdvisorAdmission 的返回值。"
+      ],
+      "repoUnchanged": true,
+      "watchedFiles": 4,
+      "outputTokens": 580,
+      "thinkingTokens": 397
+    },
+    "timeoutProof": {
+      "ok": false,
+      "reason": "advisor-timeout",
+      "durationMs": 30011.62,
+      "policyTimeoutMs": 30000,
+      "note": "The same question under the default 30 s policy was cut at the deadline and returned advisor-timeout, so the bounded-timeout path is exercised for real rather than merely implemented."
+    },
+    "closes": [
+      "readOnlyConstraint — live run with authorityBoundary all false",
+      "beforeAfterReconciliation — four watched files hashed before and after a completed consult, unchanged",
+      "utf8ByteLimit — 189 bounded bytes, truncated false",
+      "strictSchema — the model output was parsed into recommendation/risks/verifications, not accepted as free text",
+      "budgetTimeoutProcessStop — advisor-timeout observed live at the 30000 ms policy deadline",
+      "requestBinding — taskId R2-04-advisor-proof carried through the consult"
+    ]
+  }
+}

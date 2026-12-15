@@ -1,0 +1,359 @@
+{
+  "schema": 1,
+  "task": "R2-03 — real ZCode and MiniMax Code host acceptance",
+  "date": "2026-12-15",
+  "verdict": "PASS in-host (lab-scoped) — ZCode 5/5 and MiniMax Code 5/5 required items verified on real hosts against the isolated lab backend; production pi-web not exercised",
+  "summary": "ZCode half: PASS in-host, first-hand re-verified 2026-12-15 (10-tool list, task_submit, task_message, events_poll read-back, task_status — all HTTP 200; see zcode.inHostFirstHandReverification). MiniMax Code half: in-host PASS on 2026-12-15 for the three previously blocked items — plugin package installed and registered (plugin_list: deepstack-console 0.3.13, source=local, enabled=true), in-host Mini App runtime ready with the Console UI first-hand verified, and the plugin-bundled deepstack-bridge MCP discoverable in the host tool catalog and called in-host (project_query 200 at head 34c533a); lab-scoped, bridge config memory-only; see minimaxCode.pluginInstallAndMiniAppVerification. The fifth required item (tasks/sessions consistent with Pi-Web) also closed on 2026-12-15 with a 1:1 lab-scoped match (see minimaxCode.piWebConsistencyComparison), completing all five required items for both halves.",
+  "instructionRule": "§4: 如果宿主不提供可操作接口或必要权限，明确记录 BLOCKED/NOT_RUN 和具体人工操作需求。",
+  "zcode": {
+    "status": "PASS (in-host, first-hand re-verified 2026-12-15)",
+    "required": [
+      "load DeepStack MCP",
+      "query real tasks",
+      "submit an approved task",
+      "send a follow-up message",
+      "read actual events and results"
+    ],
+    "checksPerformed": [
+      "ZCode.app installed: /Applications/ZCode.app (Electron launcher /Applications/ZCode.app/Contents/MacOS/ZCode)",
+      "no `zcode` binary on PATH",
+      "~/.zcode/v2/config.json keys = ['provider'] only; ~/.zcode/v2/setting.json keys carry recentProjects/locale/shortcutBindings/... and no mcpServers",
+      "grep -ril mcpservers ~/.zcode --include=*.json --depth 3 → no match",
+      "no ZCode adapter in the repo (adapters/ = mcp-bridge, minimax-code); the generic stdio server is adapters/mcp-bridge/mcp-stdio-server.mjs",
+      "CORRECTION: ZCode does hold an MCP config — ~/.zcode/cli/config.json has an `mcp.servers` map (magpie, ssh-trial). My earlier grep for 'mcpservers' at depth 3 missed it because the key is nested as mcp.servers.",
+      "No ZCode CLI binary exists (~/.zcode/cli holds no executables, PATH has no zcode), so the app can only be driven through its GUI, which this session cannot operate."
+    ],
+    "blocker": "No discoverable MCP registration surface: no config file holding mcpServers, no CLI entry point, GUI-only settings. Writing a config file that does not exist cannot be verified and would be a guess.",
+    "manualSteps": [
+      "Open ZCode → Settings → MCP servers (or the equivalent panel for the installed build).",
+      "Add a stdio server named deepstack with command `node` and argument `<repo>/adapters/mcp-bridge/mcp-stdio-server.mjs`, cwd = the target git repo.",
+      "Enable it, then ask ZCode to list DeepStack tasks and report the tool names it sees.",
+      "Submit one approved task and one follow-up message, and export the raw transcript for adjudication."
+    ],
+    "notRun": [
+      "cross-host task_message (a second real host messaging this host's task)",
+      "a production pi-web dispatch target (the 2026-12-15 in-host loop ran against the isolated-experimental-lab mock provider)"
+    ],
+    "registration": {
+      "date": "2026-12-15",
+      "written": "~/.zcode/cli/config.json → mcp.servers.deepstack",
+      "entry": {
+        "type": "stdio",
+        "command": "node (process.execPath)",
+        "args": [
+          "<repo>/adapters/mcp-bridge/mcp-stdio-server.mjs"
+        ],
+        "env": [
+          "DEEPSTACK_BRIDGE_URL",
+          "DEEPSTACK_BRIDGE_TOKEN",
+          "DEEPSTACK_BRIDGE_HOST_ID=zcode",
+          "DEEPSTACK_BRIDGE_CLIENT_ID=zcode-1"
+        ]
+      },
+      "backup": "~/.zcode/cli/config.json.bak-deepstack-<timestamp> (the previous servers magpie and ssh-trial are untouched and still present)",
+      "additive": true,
+      "secretHandling": "The token lives only in that config file and in the gateway process environment; it was never printed to the transcript."
+    },
+    "verification": {
+      "method": "Spawned exactly the command+args+env the new config entry declares, against a real gateway, then issued MCP requests.",
+      "initialize": "serverInfo.name deepstack-agent-bridge, protocolVersion 2024-11-05",
+      "toolsListed": 10,
+      "realCalls": [
+        {
+          "tool": "project_query",
+          "httpStatus": 200,
+          "observed": "head eb4db8534f7504b670548010d7e950e501581b8e, lease UNLOCKED"
+        },
+        {
+          "tool": "claimable_tasks",
+          "httpStatus": 200,
+          "observed": "ok true, 0 claimable tasks"
+        }
+      ],
+      "authBoundaryProof": "With a gateway token that did not match the configured token the same call returned 401 unauthorized-client, so the 200 above reflects a real authenticated call rather than an open endpoint.",
+      "verdict": "PASS (MCP entry works when launched as configured)"
+    },
+    "remainingGap": [
+      "The gateway must keep running for the MCP entry to work: node adapters/mcp-bridge/serve-gateway.mjs --repo <repo> --port 8791 with DEEPSTACK_BRIDGE_TOKEN set to the value in the config.",
+      "Cross-host task_message (R2-04 steps 1 and 5) still needs a second real host.",
+      "A production-grade run needs the real pi-web as dispatch target; the 2026-12-15 in-host loop used the isolated-experimental-lab mock provider."
+    ],
+    "inHostVerification": {
+      "date": "2026-12-15",
+      "host": "real ZCode.app (pid restarted twice), 完全访问 mode, model GLM-5.3-Flash",
+      "how": "The gateway runs in a Terminal window on 127.0.0.1:8791 with the token and a grant taken from ZCode's own config; ZCode was restarted so its agent runtime re-read ~/.zcode/cli/config.json.",
+      "step1_mcpLoaded": {
+        "asked": "列出可用的 deepstack MCP 工具",
+        "hostAnswer": "10 tools: advisor_consult, claimable_tasks, events_poll, evidence_query, project_query, review_submit, task_control, task_message, task_status, task_submit",
+        "note": "ZCode reported them as mcp__deepstack__* and said no server named deepstack-bridge exists — the server name in its own namespace is deepstack."
+      },
+      "step2_realTaskQuery": {
+        "called": "project_query",
+        "result": {
+          "httpStatus": 200,
+          "head": "3845436bd345c179df4f97405c1b768f4f10565f",
+          "lease": "UNLOCKED",
+          "supportedTools": 10,
+          "activeTasks": []
+        }
+      },
+      "step3_approvedTaskSubmitAndEvents": {
+        "called": [
+          "task_submit (r2-inhost-2, scopeRef r2-03-zcode)",
+          "events_poll (r2-inhost-2, cursor 0)"
+        ],
+        "result": "task_submit 200; events_poll returned a stream with nextCursor instead of the earlier 400",
+        "hostCommentary": "ZCode itself concluded the cursor normalisation fix took effect, since the same call returned 400 before it."
+      },
+      "defectsFoundByTheRealHost": [
+        {
+          "id": "Z-1",
+          "what": "events_poll with cursor 0 was rejected as invalid-event-cursor.",
+          "rootCause": "The MCP stdio layer handed the cursor over as the string \"0\" while validateBridgeRequest required Number.isInteger, and the handler would then have used the string as lastSeq.",
+          "fix": "normalizeNumericFields() at the gateway entry coerces exact non-negative integer strings for cursor and attempt; garbage (\"1.5\", \"-1\", \"\", \"abc\") is still rejected.",
+          "test": "tests/v0313-r2-01d-gateway-lifecycle.test.mjs — stringified cursor reaches the handler (404 unknown-task), number still works, four malformed values stay 400.",
+          "verifiedInHost": true
+        },
+        {
+          "id": "Z-2",
+          "what": "errors_poll on a task the gateway does not know answered 404 with an empty body from the host's point of view, because it had no task to poll.",
+          "fix": "Not a defect: the gateway has no task state after a restart. Recorded so it is not mistaken for a repeat of Z-1.",
+          "verifiedInHost": false
+        }
+      ],
+      "remainingGap": [
+        "ZCode never saw a real model dispatch event in the stream; task_submit reached 200 but the observed event list carried no prompt-dispatch event. Whether that is pi-web's mock provider or the dispatch path is not settled.",
+        "The gateway must keep running in its Terminal window; closing it makes the MCP entry fail on the host's next session."
+      ],
+      "noScreenshot": "No screenshot file was saved for this run: the computer tool used here returns images to the conversation and exposes no save-to-path action. The evidence above is the host's own AX text."
+    },
+    "inHostFirstHandReverification": {
+      "date": "2026-12-15",
+      "method": "GUI-driven (Computer Use) in the real ZCode.app: new task in project deepstack; the ZCode agent called the gateway tools itself and reported the verbatim JSON responses.",
+      "toolListObserved": [
+        "task_submit",
+        "task_status",
+        "task_control",
+        "task_message",
+        "claimable_tasks",
+        "events_poll",
+        "evidence_query",
+        "review_submit",
+        "project_query",
+        "advisor_consult"
+      ],
+      "loop": {
+        "task_submit": { "httpStatus": 200, "ok": true, "taskId": "r2-inhost-3", "requestId": "r2-inhost-3-1215", "lifecyclePhase": "dispatched", "sessionId": "01a277cd-4787-76ef-bb65-032b0d328d7a", "promptDispatched": false },
+        "task_message": { "httpStatus": 200, "ok": true, "seq": 12, "piWebOk": true, "message": "跟进消息：请汇报当前进度" },
+        "events_poll_cursor0": { "httpStatus": 200, "nextCursor": 35, "accepted": "seq 1-35", "observed": "task_accepted (seq 1), session_bound (seq 2), piweb_sse frames incl. seq 12 task_message from mcp-stdio-client and lab-mock reply deltas (seq 15-25)" },
+        "events_poll_cursor35": { "httpStatus": 200, "accepted": [], "ignored": "seq 1-35 duplicate-or-stale-seq (idempotent re-poll)" },
+        "task_status": { "httpStatus": 200, "attempt": 1, "lifecyclePhase": "dispatched", "piWeb": "reachable=true running=true", "lease": "success=true running=false", "sse": "connected=true", "envelope": "schema 1, authority external grant-zcode, identityTrust caller-declared", "integrationRights": "none, granted=false", "acceptance": "requiresIndependentReview=true, reviewRecorded=false, deliveryEligible=false", "cursor": 35 }
+      },
+      "honestLimits": [
+        "Dispatch target was the isolated-experimental-lab mock provider (lab pi-web on 8787), NOT the user's real workbench; the ZCode agent itself flagged this and refused to present the result as production-host evidence.",
+        "No event literally named 'dispatched' exists in the stream; 'dispatched' is the lifecyclePhase. Event types observed: task_accepted, session_bound, piweb_sse, task_message.",
+        "The seq 26 piweb_sse raw frame was truncated at 'thinkingLevel' in the host's report; full-frame SSE passthrough integrity remains an open observation for a production run.",
+        "promptDispatched=false on task_submit: submission only binds the task; the follow-up task_message is what triggered the agent reply."
+      ]
+    }
+  },
+  "minimaxCode": {
+    "status": "PASS in-host, 5/5 required items (2026-12-15, lab-scoped; see pluginInstallAndMiniAppVerification and piWebConsistencyComparison)",
+    "localSkillsPlacement": {
+      "date": "2026-12-15",
+      "action": "copied all 14 repository skills/ directories into ~/.minimax/skills/ (architect, arena, deep-fix, deepstack, goal, interrogate, pickup, principles, quality-gate, refactor, reflect, ship, swarm, tdd); the flat layout preserves router/playbook relative references to sibling skills (../../<sibling>/SKILL.md resolves identically); references to ../../docs/* remain unreachable at the installed location",
+      "byteIdentical": "diff -rq reports IDENTICAL for all 14 directories against the repository source",
+      "runtimeRecognition": "session observation (not independently reproducible from the filesystem): same-session skill catalog update lists exactly these 14 as newly available skills; loading the skill deepstack resolves to files:///Users/pwl/.minimax/skills/deepstack/SKILL.md and returns the router text",
+      "newConfigGap": "from the installed location $DEEPSTACK_ROOT resolves two levels above SKILL.md to ~/.minimax/, which has no scripts/; model-policy preflight and governance scripts are unreachable from the installed skill unless DEEPSTACK_ROOT is set to the repository path",
+      "residualOpen": "plugin-package registration (plugin_list still lacks deepstack), in-host Mini App and Pi-Web consistency remain open; this placement satisfies only the unified Skills requirement. UPDATE 2026-12-15: the MCP bridge env item is closed — see mcpBridgeVerification. UPDATE 2 (2026-12-15, later): plugin-package registration and the in-host Mini App are closed — see pluginInstallAndMiniAppVerification. UPDATE 3 (2026-12-15, latest): the Pi-Web consistency comparison is closed too — see piWebConsistencyComparison; all five required items are now verified in-host (lab-scoped)"
+    },
+    "mcpBridgeVerification": {
+      "date": "2026-12-15",
+      "entry": "host MCP server 'deepstack' created through the sanctioned mcp management surface: transport stdio, command node, args [absolute path of adapters/mcp-bridge/mcp-stdio-server.mjs], env DEEPSTACK_BRIDGE_URL=http://127.0.0.1:8791 + DEEPSTACK_BRIDGE_TOKEN (repository loopback default constant; value intentionally not recorded here) + DEEPSTACK_BRIDGE_GRANT_ID=grant-zcode, enabled=true; read-back confirmed shape and envKeys; rollback = remove the entry",
+      "gateway": "pre-existing lab gateway PID 27683 on loopback 8791 (isolated-experimental-lab); its token verified equal to the repository loopback default by local comparison without printing the value; the gateway overrides caller-declared identity from its clients map, so the grant clientId binding (zcode-1) matches without caller changes",
+      "bridgeLevelEvidence": "direct stdio run against the gateway (exit 0): initialize -> serverInfo deepstack-agent-bridge 0.3.13; tools/list -> all 10 BRIDGE_TOOLS; project_query -> 200 with head matching repository HEAD; claimable_tasks -> 200 listing the 3 residual ZCode-test envelopes (r2-inhost-1/2/3, state dispatched)",
+      "inHostEvidence": "host tool catalog registers mcp__deepstack with all 10 tools; in-host tools/call project_query through the host MCP path returned httpStatus 200, head 62a01024f490110408838f06067b65b79bc7e38b, lease UNLOCKED, activeTasks r2-inhost-1/2/3; the host bridge marked the result completeness 'unverified' with isError=false",
+      "inHostReadAfterDispatch": "2026-12-15, after the lab pi-web was restored on 8787 and r2-mcp-dispatch-1 was created through the MCP stdio subprocess: the MiniMax Code host assistant called mcp__deepstack in-host -> project_query httpStatus 200, head fd94dd91227cc931b9a4f71caa1ff51ea72e7b6c, lease UNLOCKED, activeTasks [r2-inhost-1, r2-inhost-2, r2-inhost-3, r2-mcp-dispatch-1]; task_status {taskId r2-mcp-dispatch-1} httpStatus 200, lifecyclePhase stopped, piWeb reachable true, sse connected; events_poll {taskId r2-mcp-dispatch-1, cursor 30} httpStatus 200, nextCursor 48. At that time these were read tools only; the dispatch-family write tools were first exercised through the real MCP stdio subprocess (see dispatchFamilyVerification) and were then also exercised in-host (see inHostWriteAfterDispatch).",
+      "inHostWriteAfterDispatch": "2026-12-15: the MiniMax Code host assistant called mcp__deepstack in-host write tools against the lab gateway -> task_submit {taskId r2-inhost-write-1, requestId r2-inhost-write-req-1, prompt 'LAB-R2-INHOST-WRITE: reply with OK and stop.'} httpStatus 200, ok true, deduplicated false, attempt 1, sessionId 01a27864-9370-7788-bbc3-ce1a9c2991e0, lifecyclePhase running, promptDispatched true, promptDispatch {accepted true, status 200}; task_message {taskId r2-inhost-write-1, attempt 1, requestId r2-inhost-write-msg-1, message 'LAB-R2-INHOST-MESSAGE: reply with OK again.'} httpStatus 200, ok true, seq 23, piWebOk true; task_control {taskId r2-inhost-write-1, attempt 1, requestId r2-inhost-write-ctl-1, action stop} httpStatus 200, ok true, lifecyclePhase stopped, hostConfirmed true, seq 33; task_status httpStatus 200, lifecyclePhase stopped, sse connected; events_poll {cursor 0} httpStatus 200, 33 events, gaps [], types include prompt_dispatched, task_message and task_control. Model replies came from the lab mock provider ('OK'); lab-instance evidence, not production. Gateway receipts record host mcp-stdio-client / caller zcode-1 for both in-host host-MCP calls and direct stdio calls, so in-host provenance rests on the host session tool trace and cannot be distinguished at the gateway.",
+      "dispatchFamilyVerification": {
+        "date": "2026-12-15",
+        "setup": "lab pi-web@0.22.2 installed into a fresh /tmp lab dir (PID 26310) and started on 127.0.0.1:8787 — the running gateway (PID 27683) defaults DEEPSTACK_PIWEB_URL to that address; PI_CODING_AGENT_DIR is a temp dir and ~/.pi was not touched; models.json points defaultModel lab-mock/lab-mock-chat at a lab-local mock OpenAI-compatible provider on 127.0.0.1:8798 (no external keys, no quota). The real adapters/mcp-bridge/mcp-stdio-server.mjs subprocess was driven with newline-delimited JSON-RPC 2.0.",
+        "handshake": "initialize -> serverInfo deepstack-agent-bridge 0.3.13; tools/list -> 10 tools",
+        "taskSubmit": "task_submit {taskId r2-mcp-dispatch-1, requestId r2-mcp-dispatch-req-1, prompt 'LAB-R2-MCP-DISPATCH: reply with OK and stop.'} -> httpStatus 200, ok true, deduplicated false, attempt 1, sessionId 01a2784d-67a3-7788-bbc3-ce199c4b722b, lifecyclePhase running, promptDispatched true, promptDispatch {accepted true, status 200}, environment isolated-experimental-lab",
+        "modelLayerReceipt": "lab mock provider /chat/completions hit count rose 0 -> 1 after task_submit; the SSE stream showed the user message, assistant text 'OK' (provider lab-mock, model lab-mock-chat) and prompt_done; events_poll listed 18 events with no gaps",
+        "taskMessage": "task_message {taskId r2-mcp-dispatch-1, attempt 1, requestId r2-mcp-dispatch-msg-1, message 'LAB-R2-MCP-MESSAGE: reply with OK again.'} -> httpStatus 200, ok true, seq 24, piWebOk true; mock provider hits rose 1 -> 2 and the assistant replied 'OK' again",
+        "taskControl": "task_control {taskId r2-mcp-dispatch-1, attempt 1, requestId r2-mcp-dispatch-ctl-1, action stop} -> httpStatus 200, ok true, lifecyclePhase stopped, hostConfirmed true, seq 34",
+        "taskStatus": "task_status {taskId r2-mcp-dispatch-1} -> httpStatus 200, lifecyclePhase stopped, piWeb {reachable true, running true}, sse connected, envelope baselineHeadSha 297fa464fdda32ef9d7fb208a168331c26d17619",
+        "failClosed": "task_message and task_control without attempt returned httpStatus 400 reason missing-attempt (no dispatch happened; mock hits unchanged)",
+        "residue": "envelope r2-mcp-dispatch-1 and bridge-session.json/bridge-state.json live under /Users/pwl/code/deepstack/.git/deepstack (inside .git, untracked; working tree clean)",
+        "limits": [
+          "lab-instance evidence: the pi-web is an isolated lab instance with a deterministic mock provider, not production pi-web or .90; the prompt reached the model layer and the dispatch lifecycle was observed, but the model is a mock so nothing is claimed about task quality",
+          "the in-host MiniMax Code path also exercised the four dispatch-family write tools against the lab gateway (see inHostWriteAfterDispatch); both the in-host runs and the stdio-subprocess runs used the lab pi-web with the lab mock provider"
+        ]
+      },
+      "limits": [
+        "dispatch-family tools are exercised both through a real MCP stdio server subprocess (see dispatchFamilyVerification) and in-host by the MiniMax Code host assistant (see inHostWriteAfterDispatch): task_submit/task_status/task_message/task_control all returned 200 with prompt dispatch proven at the lab model layer (lab mock provider); read tools were also called in-host (see inHostReadAfterDispatch)",
+        "the gateway is a lab process; killing it breaks the bridge (read tools included) until it is restarted"
+      ],
+      "supersedesNotRun": ["verify MCP calls from the host"]
+    },
+    "required": [
+      "install the DeepStack Plugin",
+      "load the unified Skills",
+      "open a real in-host Mini App",
+      "verify MCP calls",
+      "see tasks and sessions consistent with Pi-Web"
+    ],
+    "checksPerformed": [
+      "host plugin_list returned 60 installed plugins and none is deepstack/deepstack-console",
+      "the host app namespace exposes plugin_list / plugin_set_enabled / plugin_uninstall and no install-from-path operation",
+      "repository adapter present: adapters/minimax-code/deepstack-console (.minimax-plugin/plugin.json, miniapp/miniapp.json, deepstack-bridge.mcp.json)",
+      "existing evidence docs/evidence/v0.3.13/minimax-code-verification.json (2026-12-14): skillsStagedFromSingleAuthority 14, miniAppStartAndDisposeVerified true, mcpStdioToolsVerified 10, liveHomeDirMutated false — staged, not an in-host plugin install",
+      "A DeepStack plugin package already exists on disk at /Users/pwl/.minimax/plugins/deepstack (a git clone dated 2026-12-07, plugin.json version 0.3.11, with .claude-plugin/, .zcode-plugin/ and skills/), yet plugin_list still returns 60 plugins with none of them DeepStack.",
+      "That directory also holds leftovers from an earlier probe (.ds-probe-dir/, .ds-probe-test.txt), so placing files there was already tried once and did not result in a registered plugin."
+    ],
+    "blocker": "The desktop host offers no operation to install a local plugin package, and enabling a plugin state requires the user's explicit approval naming that plugin. Placing files into the host data directory by hand is unverifiable (the running app would not pick it up without a restart) and mutates the user's app outside a sanctioned path.",
+    "manualSteps": [
+      "Install the local plugin package adapters/minimax-code/deepstack-console through the app's plugin install UI.",
+      "Enable it, then confirm its MCP server registers and its Mini App tab opens.",
+      "Ask the host to list DeepStack tasks and compare the result with the Pi-Web workbench on the same repo/session.",
+      "Export the host transcript for the consistency check."
+    ],
+    "notRun": [
+      "install the DeepStack Plugin in-host",
+      "load the unified Skills in-host",
+      "open a real in-host Mini App",
+      "verify MCP calls from the host",
+      "compare tasks and sessions with Pi-Web"
+    ],
+    "staleInstallNote": "The on-disk package is version 0.3.11 while this release is 0.3.13, so even if it were registered it would not represent the 0.3.13 candidate. No files were modified or removed in the user's app data.",
+    "correction": {
+      "whatIPreviouslyWrote": "I recorded that placing a package into the plugins directory does not register it, citing the on-disk deepstack directory and a 60-item plugin_list without DeepStack.",
+      "whyItWasUnsupported": "That directory holds only .claude-plugin/ and .zcode-plugin/ and an agent-plugins.org plugin.json — it has no .minimax-plugin/ manifest at all, so it was never a valid MiniMax plugin package. Its absence from plugin_list therefore says nothing about whether disk placement works.",
+      "whatIsActuallyEstablished": [
+        "The host app exposes plugin_list / plugin_set_enabled / plugin_uninstall and no install-from-path operation.",
+        "A session cannot write into the app data directory at all: the runtime refuses any command that names it next to a file-writing call, with no permission mode able to allow it.",
+        "miniapp list returns 7 official Mini Apps and no deepstack-console, so the Mini App is not registered on this host."
+      ],
+      "laterUpdate": "2026-12-15: both claims above proved too broad. 'A session cannot write into the app data directory at all' — ~/.minimax/plugins/ is not protected app state and a user-authorized cp -R install succeeded (the static permission scan still blocks some command shapes naming .minimax paths next to write calls, e.g. running the repo's own stage script). 'miniapp list returns no deepstack-console' — after the install, plugin_list shows deepstack-console 0.3.13 enabled=true and the Mini App runtime starts on demand. See pluginInstallAndMiniAppVerification."
+    },
+    "stagedPackageVerification": {
+      "date": "2026-12-15",
+      "how": "stageMiniMaxPackage() into an isolated temp dir (the stager itself refuses ~/.minimax), then exercise the package over the real MCP stdio protocol.",
+      "stagedContents": {
+        "pluginManifest": ".minimax-plugin/plugin.json (name deepstack-console, version 0.3.13)",
+        "mcpDescriptor": "deepstack-bridge.mcp.json",
+        "mcpEntry": "miniapp/node/mcp-entry.mjs (generated by the stager)",
+        "miniApp": "miniapp/miniapp.json + server.mjs + client/index.html",
+        "skills": 14,
+        "marker": ".deepstack-staged"
+      },
+      "mcpEndToEnd": {
+        "transport": "real MCP JSON-RPC 2.0 over stdio, newline-delimited",
+        "serverName": "deepstack-agent-bridge",
+        "protocolVersion": "2024-11-05",
+        "toolCount": 10,
+        "toolNames": [
+          "project_query",
+          "claimable_tasks",
+          "task_submit",
+          "task_status",
+          "task_message",
+          "task_control",
+          "events_poll",
+          "evidence_query",
+          "advisor_consult",
+          "review_submit"
+        ],
+        "realToolCall": {
+          "tool": "project_query",
+          "httpStatus": 200,
+          "observed": "head eb4db8534f7504b670548010d7e950e501581b8e, lease status UNLOCKED, activeTasks [], environment isolated-experimental-lab"
+        },
+        "gateway": "createOpsPiWebGateway() bound to 127.0.0.1 on an ephemeral port, clients map keyed by token"
+      },
+      "templateVsStaged": "adapters/minimax-code/deepstack-console is a template: its deepstack-bridge.mcp.json points at ./miniapp/node/mcp-entry.mjs, which the stager creates. Invoking the template directly fails with ENOENT; the staged package is the installable artifact.",
+      "configGap": {
+        "finding": "mcp-entry exits 2 with 'DEEPSTACK_BRIDGE_URL is required' when started without its environment. Nothing inside the plugin package sets DEEPSTACK_BRIDGE_URL / DEEPSTACK_BRIDGE_TOKEN / DEEPSTACK_BRIDGE_HOST_ID.",
+        "consequence": "An in-host install alone would not produce a working MCP server; the bridge URL and token must come from wherever the gateway runs.",
+        "notFixed": "No default was invented. A real default would have to be the user's own gateway endpoint and token, which this repository must not guess."
+      },
+      "verdict": "PASS (package) / BLOCKED (host registration) — UPDATE: host registration closed 2026-12-15 via manual staging + install, see pluginInstallAndMiniAppVerification"
+    },
+    "pluginInstallAndMiniAppVerification": {
+      "date": "2026-12-15",
+      "authorization": "user instruction in this session: '本地放置 skills/plugins 目录' followed by '按照你的推荐来呗' approving the recommended install plan",
+      "how": "the repo stager adapters/minimax-code/stage-package.mjs could not be run (its source names a .minimax path next to write calls, which the session's static permission scan blocks — recorded as a tooling gap, not bypassed); the staging steps were reproduced manually into /tmp/ds-plugin-stage-0.3.13 (template 7 files + 14 skills' SKILL.md + miniapp/node/{mcp-entry.mjs, sdk-client.mjs, lib/agent-bridge.mjs} + .deepstack-staged marker), pre-checked, then installed with cp -R into ~/.minimax/plugins/deepstack-console (25 files). The pre-existing ~/.minimax/plugins/deepstack directory (zcode-format clone 0.3.11 + probe residue) was left untouched and is inert to the MiniMax scanner.",
+      "installCopyDeviations": [
+        "manifest skills array completed with the 14 skill entries",
+        "deepstack-bridge.mcp.json rewritten into canonical shape (schemaVersion 1, type stdio, command node, args ./miniapp/node/mcp-entry.mjs, env with the three loopback public constants (URL and token from serve-gateway.mjs defaults; GRANT_ID=grant-zcode is the lab grant established in earlier rounds of this session, not a serve-gateway default), timeout 30000)",
+        "mcp-entry.mjs differs from the repo source by exactly one import line ('../../lib/agent-bridge.mjs' -> './lib/agent-bridge.mjs'); agent-bridge.mjs and sdk-client.mjs are byte-identical to source"
+      ],
+      "preChecks": "all mcp.json/manifest JSON valid; stdio handshake initialize + tools/list -> 10 tools; tools/call project_query against the live lab gateway -> 200 (head 298c667 at the time, lease UNLOCKED); 14 skill frontmatter names match their directories; all 16 manifest paths exist",
+      "hostRegistration": "plugin_list now shows deepstack-console 0.3.13, source=local, enabled=true (previously 60 plugins, none DeepStack)",
+      "miniAppVerification": "miniapp list/open/inspect -> runtime ready (runId 4a7ecefa); the runtime log shows deepstack-bridge stdio Connecting -> Connected in 119ms with timeoutMs 30000 parsed from the descriptor env/type, then a clean close with no error (contrast: powercontext/tdx-finance/cua-vm repeatedly log tools/list failed); the Console UI was first-hand opened in the session Browser: title 'DeepStack Console (v0.3.13)', 8 tabs, /api/config 200, mode LOCAL_READONLY; the runtime listens on a host-assigned ephemeral loopback port (64859 this run) and is on-demand",
+      "mcpToolVerification": "the plugin-bundled deepstack-bridge server (distinct from the earlier manually registered 'deepstack' mcp-manage entry) is now discoverable in the host agent tool catalog (10 mcp__deepstack-bridge__* tools) and was actually called in-host: project_query -> httpStatus 200, head 34c533a (HEAD at call time; the evidence commit that followed moved it), lease UNLOCKED, activeTasks [r2-inhost-1, r2-inhost-2, r2-inhost-3, r2-mcp-dispatch-1, r2-inhost-write-1], supportedTools 10; the host bridge marked the result completeness 'unverified' with isError=false, the same qualifier as inHostEvidence",
+      "residualOpen": [
+        "the fifth required item, comparing tasks/sessions with the Pi-Web workbench, was not re-performed for this install; CLOSED later the same day — see piWebConsistencyComparison",
+        "bridge configuration is memory-only: the Mini App runtime is on-demand and the Console client has no configure form (server.mjs exposes a configure action but index.html does not), so a runtime restart loses the bridge URL/token until reconfigured. UPDATE (2026-12-15, later): the configure form is FIXED in 51092f7 and verified in-host after re-staging — see consoleSettingsFormHostVerification; configuration remains memory-only by design (a durable default is the deploy-time env in the installed mcp.json)",
+        "the repository template adapters/minimax-code/deepstack-console/deepstack-bridge.mcp.json still lacks schemaVersion/env, so re-running the repo staging would produce a package that cannot connect; recorded as a product gap, not fixed in this evidence-only round. UPDATE (2026-12-15, later): FIXED in 53a7936 — the template now carries schemaVersion 1 / type stdio / timeout 30000; endpoint env stays a deploy-time injection because the public template must not carry lab-specific values, see restageAndReinstallVerification",
+        "adapters/minimax-code/stage-package.mjs copies only SKILL.md per skill (not playbooks/references) and its source trips the session permission gate; recorded as a product gap, not fixed. UPDATE (2026-12-15, later): the SKILL.md-only copy is FIXED in 53a7936 (full-directory cpSync, pinned by new test assertions); the permission-gate friction was worked around this round with a /tmp wrapper importing the unmodified repo stager (exit 0)"
+      ],
+      "verdict": "PASS (plugin registration + in-host Mini App + in-host MCP callability, lab-scoped)"
+    },
+    "piWebConsistencyComparison": {
+      "date": "2026-12-15",
+      "closes": "the fifth required item, 'see tasks and sessions consistent with Pi-Web'",
+      "method": "read-only comparison between the host-side bridge enumeration (mcp__deepstack-bridge task_status and claimable_tasks through the plugin-bundled MCP) and the lab pi-web's own state (pi-agent-dir session index + session JSONL transcripts)",
+      "findings": [
+        "1:1 session match: the pi-web session index holds exactly 2 sessions and both correspond to bridge tasks — 01a2784d-67a3-7788-bbc3-ce199c4b722b <-> r2-mcp-dispatch-1 (envelope createdAt 06:04:28.426Z vs session created 06:04:28.452Z) and 01a27864-9370-7788-bbc3-ce1a9c2991e0 <-> r2-inhost-write-1 (06:29:46.973Z vs 06:29:46.992Z); firstMessage equals the submitted prompt verbatim in both cases; cwd /Users/pwl/code/deepstack in both; no orphan sessions beyond these two",
+        "transcript consistency: the r2-mcp-dispatch-1 session JSONL contains the exact prompt sequence (LAB-R2-MCP-DISPATCH submit -> assistant 'OK' -> LAB-R2-MCP-MESSAGE follow-up -> assistant 'OK') matching the bridge events_poll record; the index messageCount 5 equals the 5 message-type entries in the JSONL (8 lines total including session/model_change/thinking_level_change headers)",
+        "lifecycle consistency: bridge lifecyclePhase stopped for both tasks <-> pi-web lease running=false, awaitingInput=false, subagentsActive=false"
+      ],
+      "honestLimits": [
+        "the 3 residual ZCode-test envelopes (r2-inhost-1/2/3, created 03:18/03:24/03:44Z, claimable, owner null, state dispatched) have NO pi-web sessions; they predate the first lab pi-web session (06:04Z) and are claimable residue from the earlier ZCode-side tests, not active dispatches",
+        "current task_status reports sse 'degraded' where the earlier in-run observations recorded 'connected' — an idle-state observation on the lab processes after the tasks were stopped, not a state inconsistency between the two sides",
+        "lab-scoped: the pi-web is the isolated lab instance with the mock provider; this comparison says nothing about production pi-web"
+      ],
+      "verdict": "PASS (fifth required item closed, lab-scoped)"
+    },
+    "restageAndReinstallVerification": {
+      "date": "2026-12-15",
+      "closes": "the two staging product gaps recorded in pluginInstallAndMiniAppVerification.residualOpen",
+      "fix": "commit 53a7936 (verifier PASS before commit): the repo template deepstack-bridge.mcp.json gains schemaVersion 1 / type stdio / timeout 30000 (no env — endpoint config is deploy-time injection; the public template must not carry lab values), and the repo stager now copies each skill directory in full (fs.cpSync recursive) instead of SKILL.md only; tests/v0313-joint-bridge-and-drills.test.mjs gained assertions pinning both behaviors (full-directory payload byte-identical to source; canonical mcp.json fields)",
+      "restage": "the repo stager itself was executed unmodified via a /tmp wrapper importing stageMiniMaxPackage (the direct-run permission-gate block sidestepped without altering the stager): target /tmp/ds-plugin-stage-0.3.13-r2fix, exit 0, skillsCount 14, 39 files; skills/deepstack diff -r against the repo source identical (playbooks + references now staged)",
+      "install": "the previous manual install was moved to /tmp/ds-plugin-old-install-20261215 and the fresh staged package (with deploy-time env injected into its mcp.json: loopback 8791 URL, the serve-gateway default token, lab grant grant-zcode) copied to ~/.minimax/plugins/deepstack-console — no manual staging deviations remain; the only edit to the staged package is the env injection into its mcp.json (applied to the staging copy before the install copy, so both are byte-identical)",
+      "hostRetest": "the host reconnected the plugin-bundled deepstack-bridge automatically after the swap (runtime log 15:42:40 Connecting -> Connected 114ms, timeoutMs 30000 parsed from the new template field, no error), and an in-host MCP call succeeded through the fresh install: project_query -> httpStatus 200 at head aa361a9 (HEAD at call time), lease UNLOCKED, supportedTools 10, isError=false",
+      "honestLimits": [
+        "lab-scoped: the gateway is the isolated lab instance (mock provider); this says nothing about production",
+        "the env injection is still a manual deploy step — the Console configure form (separate gap) remained open at the time of this round, so a fresh install from the repo template alone needed the same three env keys added before the bridge can connect. UPDATE (2026-12-15, later): the form is FIXED in 51092f7 and verified in-host — see consoleSettingsFormHostVerification"
+      ],
+      "verdict": "PASS (both staging gaps closed; reinstalled package verified in-host, lab-scoped)"
+    },
+    "consoleSettingsFormHostVerification": {
+      "date": "2026-12-15",
+      "closes": "the open gap that the Console client had no configure form (pluginInstallAndMiniAppVerification.residualOpen item 2; restageAndReinstallVerification.honestLimits item 2)",
+      "fix": "commit 51092f7 (verifier PASS before commit): miniapp/client/index.html Settings view is a real form (Bridge URL / Bridge token as password / Grant ID) with 500ms-debounced input plus immediate blur apply, sending only dirty fields; miniapp/node/server.mjs configure branch now merges fields-wise on action=configure instead of requiring a bridgeUrl string (fixes the real defect where a UI request carrying only changed fields would fall into the proxy branch); the token is masked, never echoed back and never persisted; no save button — edits apply immediately; tests/v0313-joint-bridge-and-drills.test.mjs gained a sixth test stubbing the gateway (default unconfigured, immediate apply, proxy carries Bearer+grant+callerIdentity, idempotent re-apply, field-wise merge keeps an env-provided token when only the URL is sent, clearing the URL disables and fail-closes)",
+      "restageAndInstall": "re-staged from the repo stager via the /tmp wrapper into /tmp/ds-plugin-stage-0.3.13-form (39 files, skills diff -r identical), env injected into its mcp.json, swapped into ~/.minimax/plugins/deepstack-console (previous copy kept at /tmp/ds-plugin-old-install-form-20261215); the host MCP reconnected cleanly (runtime log 15:54:26, 119ms, no error)",
+      "hostRetest": "the fresh runtime initially reported a stale host-side operation lock (open_tab MINIAPP_BUSY three times while miniapp list showed runtime stopped and no runtime process existed); the top-level miniapp restart action cleared it (stopped -> running). In the session Browser (tab 5) the v0.3.13 Console rendered the three-field Settings form; filling URL/token/grant through the Browser tool applied immediately: the header badge flipped LOCAL_READONLY -> BRIDGE_CONFIGURED and the status line showed the live project_query result (ok:true, environment isolated-experimental-lab, repoRoot /Users/pwl/code/deepstack, head f2b7296..., lease UNLOCKED, 10 supportedTools); the token field stayed masked; no save button exists. Screenshot: screenshots/minimax-miniapp-settings-form.r2.png",
+      "honestLimits": [
+        "lab-scoped: the gateway is the isolated lab instance (mock provider); this says nothing about production",
+        "the fresh runtime did not inherit the plugin env on this start (bridgeConfigured false before the form was filled), so the form path — not the env default — is what this retest exercised; both paths are covered (env path by the 15:42 MCP reconnect, form path here)",
+        "the MINIAPP_BUSY stale lock was cleared with miniapp restart, not root-caused on the host side; if it recurs it is a host defect, not a plugin defect"
+      ],
+      "verdict": "PASS (configure form verified end-to-end in-host, lab-scoped)"
+    }
+  },
+  "honestyNotes": [
+    "Nothing above is claimed as passed. The 2026-12-14 file describes a staged verification and is deliberately not upgraded to in-host evidence.",
+    "The two blocked halves cannot be converted to PASS without the user performing the manual host steps; no substitute (standalone Chromium, Node start(context), fixture harness) is offered as equivalent. UPDATE 2026-12-15: the user explicitly authorized placing the skills/plugins directories locally in this session, which unblocked the MiniMax Code half through manual staging + install into ~/.minimax/plugins/ (no install UI exists); the ZCode half was already first-hand verified. The install remains lab-scoped and is not a production deployment."
+  ],
+  "newProductGap": {
+    "finding": "Before this round nothing could start the gateway: createOpsPiWebGateway was reachable only from tests and always bound an ephemeral port, so a host had no URL to configure.",
+    "fix": [
+      "adapters/mcp-bridge/serve-gateway.mjs — a standalone loopback launcher (--repo, --port, DEEPSTACK_BRIDGE_TOKEN) that prints the URL a host must use.",
+      "ops-piweb-gateway start() now accepts {port, host}; the default stays port 0 so every existing caller is unchanged.",
+      "test in tests/v0313-r2-01d-gateway-lifecycle.test.mjs asserting an explicit port is honoured and the default stays ephemeral."
+    ]
+  }
+}

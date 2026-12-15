@@ -37,7 +37,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -178,7 +178,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -272,7 +272,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.11",
         "status": "HISTORICAL_ONLY"
@@ -424,7 +424,7 @@
           "pluginVersion": "0.3.12",
           "hostVersion": "1.9.1 (Pi CLI, macOS 27 arm64)",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PARTIAL",
           "ciAsserts": false,
           "summary": "Pi CLI 1.9.1 with the 0.3.12 DeepStack skill invoked via /deepstack in an isolated /tmp git repo: a route-shaped block was returned, but the exact five-field contract was not reproduced reliably (a second probe returned an English route block). The exact-contract PASS is therefore not claimed; pi-agent stays HISTORICAL_ONLY at 0.3.12.",
@@ -441,7 +441,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -500,9 +500,9 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": true,
-        "latestObservationVersion": "0.3.12",
+        "latestObservationVersion": "0.3.13",
         "status": "PARTIAL_CURRENT"
       },
       "confirmed": [
@@ -592,13 +592,29 @@
           "pluginVersion": "0.3.12",
           "hostVersion": "0.20.0 (pi-web, isolated Linux lab aios-verify-lab-01)",
           "kind": "host-manual",
-          "scope": "current",
+          "scope": "historical",
           "outcome": "PASS",
           "ciAsserts": false,
           "summary": "D4/D5 12-run joint acceptance on the isolated Linux lab against the signed 0.3.12 build: pi-web with the 0.3.12 Extension completed T1/T2/T3 in native-managed and traditional paths for both the local Qwen4 and strong-coding model tiers. Exact-SHA task CI, independent review, formal acceptance, and T3 revoke/abort/zero-write-FD/handoff/lease-release/redispatch evidence were collected by the AIOS-OPS control plane. This observation covers only the listed capabilities; routing/single-entry, hooks and the DeepStack quality-gate CLI were not re-verified here.",
           "capabilities": [
             "session-recovery",
             "external-cli"
+          ]
+        },
+        {
+          "id": "piweb-ds0313-workbench-20261214",
+          "recordedAt": "2026-12-14",
+          "pluginVersion": "0.3.13",
+          "hostVersion": "@agegr/pi-web 0.22.2 (Playwright Chromium headless, macOS arm64)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Clean-room npm pack deepstack-0.3.13.tgz installed into isolated PI_CODING_AGENT_DIR and verified in headless Chromium against @agegr/pi-web 0.22.2: /deepstack opened non-blocking ADR 0008 right-panel tab (DeepStack, Stop agent hidden), rendered real .deepstack/ task/lease/remote/verification state across all 8 tabs, switched zh-CN/EN, rejected forged privileged UI messages, completed UI advisor-consult -> Mac MCP answer -> independent Reviewer review_submit -> Refresh PASS, survived client disconnect/reconnect without duplicate dispatch, and verified external CLIs clean/UNLOCKED. parallel-agents/isolated-workspace remain unknown (SEQUENTIAL_FALLBACK); older pi-web 0.15.0 pre-dates ADR 0008 and falls back to TUI; .90 production VM remains NOT_RUN.",
+          "capabilities": [
+            "readonly-execution",
+            "external-cli",
+            "session-recovery"
           ]
         }
       ]
@@ -611,7 +627,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
@@ -659,7 +675,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.12",
+        "currentPluginVersion": "0.3.13",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
@@ -696,6 +712,21 @@
             "readonly-execution",
             "native-goal",
             "model-policy"
+          ]
+        },
+        {
+          "id": "minimax-ds0313-miniapp-20261214",
+          "recordedAt": "2026-12-14",
+          "pluginVersion": "0.3.13",
+          "hostVersion": "MiniMax Code 3.1.26 (isolated staging & MiniApp Node runtime + MCP stdio)",
+          "kind": "host-manual",
+          "scope": "current",
+          "outcome": "PASS",
+          "ciAsserts": false,
+          "summary": "Verified MiniMax Code 3.1.26 adapter (deepstack-console): staged 14 canonical skills without git duplication, validated start(context) loopback HTTP server + <2s dispose() + Playwright MiniApp console UI + 10-tool MCP stdio client connected to isolated Pi-Web 0.22.2 gateway (task_status/task_message/events_poll/advisor_consult), plus 0.3.13->0.3.12->0.3.13->uninstall in /tmp without mutating live ~/.minimax. Live Desktop GUI click-install and parallel-agents/isolated-workspace remain unverified (SEQUENTIAL_FALLBACK).",
+          "capabilities": [
+            "skill-loading",
+            "readonly-execution"
           ]
         }
       ]

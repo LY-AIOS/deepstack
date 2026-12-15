@@ -27,7 +27,7 @@ function result(data, code = 3) {
   process.exit(code);
 }
 if (!repoArg || !fullSha.test(commitSha || '')) {
-  console.error('Usage: node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--base <ref>] [--remote <configured-name>] [--allow-policy-change] [--compact]');
+  console.error('用法：node scripts/review-evidence.mjs <repo> <full-commit-sha> [--check-report <file>]... [--base <ref>] [--remote <configured-name>] [--allow-policy-change] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoArg);

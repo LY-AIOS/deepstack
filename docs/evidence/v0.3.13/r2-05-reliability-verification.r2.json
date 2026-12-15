@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task": "R2-05 reliability re-verification (instruction section 6)",
+  "date": "2026-12-14",
+  "host": {
+    "platform": "darwin arm64",
+    "node": "v26.13.0",
+    "git": "2.54.0 (Apple Git-157)"
+  },
+  "testFile": "tests/v0313-r2-05-reliability-verification.test.mjs",
+  "result": "5/5 pass (2499ms total; item1 355ms, item2 526ms, item3 461ms, item5 501ms, item6 525ms)",
+  "items": [
+    {
+      "item": "an executor that actually holds the Writer Lease is interrupted",
+      "evidence": "item1: a real child process acquires a real lease through the library, signals readiness, and is SIGKILLed by the parent; stale detection (held=true, acquirePidAlive=false), a wrong expectId break FAILs (lease-changed-reinspect), the named break PASSes, and a fresh acquire+release completes.",
+      "forbiddenPatternCompliance": "the child is a real lease holder running real library calls — not an unrelated setInterval stand-in"
+    },
+    {
+      "item": "an interruption during the actual task-writing process",
+      "evidence": "item2: a real executor claims a real task, writes a real workspace file, and is SIGKILLed before completion. The residue stays as evidence; diagnose reports ACTIVE; the acceptance-path verify fails closed (candidate-not-executed); the thief claim is refused (already-claimed); the only honest coordinator exit is escalation (redispatch of an escalated task is refused with task-escalated). The transaction-lock-level interruption window itself is already proven by H04/R04a in envelope-security-concurrency.test.mjs and was NOT repeated.",
+      "forbiddenPatternCompliance": "no lock is deleted anywhere in this test"
+    },
+    {
+      "item": "Bridge crash and restart",
+      "evidence": "item3: the REAL ops-piweb-gateway runs in a wrapper process; after task_submit returns 200 (the snapshot is persisted synchronously before the response), the process is SIGKILLed; a restarted process on a new port answers task_status from the persisted snapshot (lifecycle recovered, sseState idle) and replays task_submit with deduplicated=true while the Pi-Web stub send count stays 1. The R2-01D crash-loses-receipt fail-closed path is already covered by v0313-r2-01d-gateway-lifecycle.test.mjs and was NOT repeated."
+    },
+    {
+      "item": "external side effects with an unknown outcome",
+      "evidence": "already covered by R2-01D test 'R2-01D a crash that loses the receipt fails closed as unconfirmed and never re-dispatches' (tests/v0313-r2-01d-gateway-lifecycle.test.mjs, verified present 2026-12-14); NOT repeated here. item2/item5 additionally exercise the handoff contract that a not-clean workspace REQUIRES an externalEffectsRef (reconciliation-incomplete otherwise)."
+    },
+    {
+      "item": "legitimate release, handoff, redispatch, re-claim",
+      "evidence": "item5: the full legal chain runs end to end with the executor own real credentials — claim, real workspace write, handoff (workspaceClean=false + externalEffectsRef + leaseReleased=false), lease release, redispatch, a second executor claiming attempt 2, completeTask with real head/tree and tree-bound evidence, verifyTask with verifyGitObjects, release. Zero lock deletion.",
+      "forbiddenPatternCompliance": "this replaces P0 drill 3, whose rmSync(lockDir) simulated the legal path instead of running it (the forbidden pattern); no test in this file deletes a lock"
+    },
+    {
+      "item": "safe cross-version rollback or explicit rejection of in-flight state",
+      "evidence": "item6: the REAL v0.3.12 library (extracted from the git tag via git archive + tar, binary-safe, worktree untouched) reads and completes state written by HEAD; a schema-2-tampered event is invisible to the fold and never verifies. git diff v0.3.12..HEAD over lib/task-envelope.mjs and lib/writer-lease.mjs is empty (the two versions share byte-identical envelope/lease code), which is what makes the rollback safe; the writer-lease schema-2 pollution fail-closed is already covered by writer-lease.test.mjs and NOT repeated."
+    }
+  ],
+  "defectFoundAndFixed": {
+    "file": "lib/recovery-diagnostics.mjs",
+    "symptom": "diagnoseRecoveryState checked shown?.ok, but showEnvelope returns {status, view} with no ok field — every healthy envelope was misreported as stateReadable=false with problemCodes [envelope-unreadable].",
+    "proof": "node probe on a healthy claimed envelope before the fix: stateReadable=false, viewState=dispatched; no existing test asserted the old behavior and no scripts/ consumer reads envelope.ok.",
+    "fix": "readability now derived from shown?.status === 'PASS' (one-line fix with comment); anchored by item2 assertion stateReadable===true."
+  },
+  "preservedResults": "R1 nine red-green tests and the real version upgrade/rollback evidence (g2-real-upgrade-rollback) are untouched; this file adds new coverage only.",
+  "suiteStatus": "full local suite 2026-12-14: all failures are the 8 known sandbox pseudo-failures (npm cache EPERM / hooks path permissions) plus the expected K01-K04 binding trigger caused by this change set, resolved by the evidence rebind commit that follows."
+}

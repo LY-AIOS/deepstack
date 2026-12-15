@@ -16,7 +16,7 @@ let compact = false;
 let uninstall = false;
 
 const usage =
-  'Usage: node scripts/install-hooks.mjs <target-repo> [--claude] [--git] [--uninstall] [--dry-run] [--force] [--compact]';
+  '用法：node scripts/install-hooks.mjs <target-repo> [--claude] [--git] [--uninstall] [--dry-run] [--force] [--compact]';
 
 for (const arg of rawArgs) {
   if (arg === '--claude') installClaude = true;

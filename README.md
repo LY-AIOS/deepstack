@@ -46,11 +46,37 @@ https://github.com/LY-AIOS/deepstack.git
 
 在“插件・技能 → 更多创建选项 → 从 Git 仓库导入”粘贴公开 GitHub 仓库地址，安装后在管理页启用插件。
 
+### MiniMax Code 控制台与跨宿主连接（隔离实验）
+
+MiniMax Code 插件包含只读工程控制台 Mini App（`adapters/minimax-code/deepstack-console`）与跨宿主连接 MCP 桥（`adapters/mcp-bridge`）：
+
+```bash
+# 1. 准备含完整 Skills 的隔离插件包（拒绝写入仓库内或 ~/.minimax）
+node adapters/minimax-code/stage-package.mjs /tmp/deepstack-console-lab
+
+# 2. 使用显式配置启动跨宿主网关（无默认令牌；支持 Worker/Advisor/Reviewer 多客户端授权）
+node adapters/mcp-bridge/serve-gateway.mjs --config /path/to/bridge-config.json
+```
+
+控制台默认简体中文，可切换 English；八个页签分别投影真实状态。配置字段、角色权限、顾问请求/回答闭环与错误码见 [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md)。
+
+### Pi / Pi-Web
+
+```text
+node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent 目录> --install --source-root <DeepStack 源码根目录>
+```
+
+默认 `dev-link` 模式（软链到源码目录，适合本地/开发使用）；面向不可变构建源用 `--mode pinned`（附加 git 漂移与构建清单校验）。可先用 `--dry-run` 预览不写盘；完整安装/卸载/回滚与漂移语义见 [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md)。DeepStack 已准备 NPM 候选包 `@ly-aios/deepstack@0.3.13`（制品闭包与哈希见 `docs/evidence/v0.3.13/r3-npm-package-readiness.json`），但**尚未发布到 npm**：当前 npm 账户未认证，且 `@ly-aios` scope 尚未注册/授权；安装器脚本仍是当前可分发的本地路径（安装链路已实测至 Pi-Web 0.22.2 扩展加载）。
+
 ### 其他支持 Agent Skills 的宿主
 
 把 `skills/` 安装到宿主技能目录，用 `/deepstack` 或 `$deepstack` 调用；不支持技能命令的宿主可把 `skills/deepstack/SKILL.md` 作为项目规则入口（自动路由与质量门能力取决于宿主）。
 
 > 清单版本以根目录 [plugin.json](plugin.json) 为准。安装后若显示旧版本，停用并重装；旧缓存的探针结果只能记 `ROUTER_UNVERIFIED`。首次验证建议使用临时或可恢复工作区。
+
+### 界面语言与工程工作台
+
+DeepStack 的用户展示层默认使用**简体中文**，同时保留 English 切换与用户语言偏好（Pi-Web 工作台保存到 `.git/deepstack/workbench-prefs.json`，MiniMax Code Mini App 保存到本地浏览器）。Pi-Web 工作台与 Mini App 均展示任务、候选提交/候选树、独立评审记录与证据等级；实验隔离证据只会标记为“实验隔离证据（不构成正式生产接收）”，不会显示为正式生产验收。API、MCP 工具名、JSON 字段、枚举值、文件路径、配置键与正式签署证据保持原文。
 
 ## 4. 最小使用示例
 
@@ -118,6 +144,7 @@ Hooks 与宿主原生适配全部 opt-in：绝不自动安装，也不修改宿�
 | [docs/GOAL-MODE.md](docs/GOAL-MODE.md) | 目标模式与回退检查点 |
 | [docs/V0.3.12-DESIGN.md](docs/V0.3.12-DESIGN.md) | v0.3.12 原生宿主薄适配设计归档与里程碑路线 |
 | [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) | 可选 Pi / Pi-Web 原生 Extension 安装、配置与回滚指南 |
+| [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md) | 跨宿主连接网关配置、角色授权、Mini App 接入与技术顾问闭环 |
 | [docs/HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md) | 宿主验收流程与证据导入 |
 | [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) | 借鉴来源与实现边界 |
 | [CHANGELOG.md](CHANGELOG.md) | 版本历史 |

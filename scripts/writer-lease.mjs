@@ -3,9 +3,9 @@ import { acquireWriter, verifyWriter, releaseWriter, inspectWriter, breakWriter,
 import { statusExitCode } from '../lib/runtime.mjs';
 const [command, repo, ...rest] = process.argv.slice(2);
 if (!repo || !['acquire', 'verify', 'release', 'status', 'break', 'recover-op-lock'].includes(command)) {
-  console.error('Usage: node scripts/writer-lease.mjs <acquire|verify|release|status|break|recover-op-lock> <repo> [owner|--force --reason <text> [--expect-id <lease-id-from-status>]]');
-  console.error('acquire may bind the lease to an execution package: --package-id <id> [--role <role>] [--workspace <ws>]');
-  console.error('verify/release use DEEPSTACK_WRITER_TOKEN environment variable, not argv');
+  console.error('用法：node scripts/writer-lease.mjs <acquire|verify|release|status|break|recover-op-lock> <repo> [owner|--force --reason <text> [--expect-id <lease-id-from-status>]]');
+  console.error('acquire 可将写入租约绑定到执行包：--package-id <id> [--role <role>] [--workspace <ws>]');
+  console.error('verify/release 通过环境变量 DEEPSTACK_WRITER_TOKEN 提供写入令牌，禁止放在命令行参数中');
   process.exit(2);
 }
 const allowed = command === 'acquire' ? new Set(['--package-id', '--role', '--workspace'])

@@ -10,11 +10,15 @@
  */
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import {
-  DEFAULT_PROTECTED_PATHS,
-  extractCandidatePaths,
-  matchesProtectedRule,
-} from '../../../lib/hook-runner.mjs';
+let hookRunnerMod = null;
+try {
+  hookRunnerMod = await import(new URL('../../../lib/hook-runner.mjs', import.meta.url).href);
+} catch {
+  hookRunnerMod = null;
+}
+const DEFAULT_PROTECTED_PATHS = hookRunnerMod?.DEFAULT_PROTECTED_PATHS || ['.git/**', '.deepstack/**', '.env*'];
+const extractCandidatePaths = hookRunnerMod?.extractCandidatePaths || (() => []);
+const matchesProtectedRule = hookRunnerMod?.matchesProtectedRule || (() => false);
 
 const WRITE_TOOLS = new Set(['write', 'edit', 'multiedit', 'notebookedit']);
 const READ_TOOLS = new Set(['read', 'grep', 'find', 'ls']);

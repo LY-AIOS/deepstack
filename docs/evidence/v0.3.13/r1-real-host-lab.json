@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T05:56:58.571Z",
+  "environment": "real pi-web 0.15.0 (global npm install) on 127.0.0.1:30199, real model magpie/group/gm, live outside the agent sandbox",
+  "note": "Isolated temp repo; nothing in the deepstack repo is mutated by the run. This is a live Pi-Web host, NOT .90 production (.90 remains NOT_RUN / OPS-owned).",
+  "verdict": "ALL_CHECKS_PASSED",
+  "checks": {
+    "taskReachedRealSession": true,
+    "followUpDelivered": true,
+    "followUpAnswered": true,
+    "commandInjectionRejected": true,
+    "staleAttemptRejected": true,
+    "pauseDeclined": true,
+    "resumeDeclined": true,
+    "reviewNeedsEvidence": true,
+    "stopHostConfirmed": true,
+    "reviewVerifiedSeparate": true
+  },
+  "steps": {
+    "submit": {
+      "status": 200,
+      "phase": "running",
+      "dispatched": true
+    },
+    "message": {
+      "status": 200,
+      "ok": true
+    },
+    "commandInjection": {
+      "status": 400,
+      "reason": "client-host-command-forbidden:command"
+    },
+    "staleAttempt": {
+      "status": 409,
+      "reason": "stale-attempt:9!=1"
+    },
+    "pause": {
+      "status": 501,
+      "reason": "pause-unsupported-by-host",
+      "phase": "running"
+    },
+    "resume": {
+      "status": 501,
+      "reason": "resume-requires-ops-redispatch",
+      "phase": "running"
+    },
+    "reviewWithoutEvidence": {
+      "status": 400,
+      "reason": "missing-review-evidence"
+    },
+    "stop": {
+      "status": 200,
+      "phase": "stopped",
+      "hostConfirmed": true
+    },
+    "review": {
+      "status": 200,
+      "independence": "verified-separate-session",
+      "formal": false
+    }
+  },
+  "realSessionTranscript": "/Users/pwl/.pi/agent/sessions/--var-folders-91-x6rvj1896t1f5vj43f158x940000gn-T-ds-r1-v3-EgEx6C--/2026-12-14T05-54-02-746Z_01a2731d-7f79-71a5-b93a-4fd9b2f95f4e.jsonl",
+  "markerHitsPerMark": 2,
+  "reproduce": "pi-web -p 30199 -H 127.0.0.1 --no-open & ; node docs/evidence/v0.3.13/run-r1-real-host-lab.mjs",
+  "boundaries": [
+    "A real ZCode MCP client and the real MiniMax Code Plugin still have not driven this bridge (NOT_RUN).",
+    "No formal acceptance, no merge, no release."
+  ]
+}

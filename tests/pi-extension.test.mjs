@@ -61,6 +61,7 @@ function createMockPiHost({ sessionId = 'sess-1', cwd, mode = 'rpc' } = {}) {
   let currentSessionFile = path.join(cwd, `${sessionId}.jsonl`);
   let currentCwd = cwd;
 
+  const tools = new Map();
   const pi = {
     on(event, fn) {
       if (!handlers.has(event)) handlers.set(event, []);
@@ -69,6 +70,9 @@ function createMockPiHost({ sessionId = 'sess-1', cwd, mode = 'rpc' } = {}) {
     },
     registerCommand(name, opts) {
       commands.set(name, opts);
+    },
+    registerTool(opts) {
+      if (opts && typeof opts.name === 'string' && typeof opts.execute === 'function') tools.set(opts.name, opts);
     },
   };
 
@@ -110,7 +114,13 @@ function createMockPiHost({ sessionId = 'sess-1', cwd, mode = 'rpc' } = {}) {
     currentSessionFile = path.join(nextCwd, `${nextSessionId}.jsonl`);
   }
 
-  return { pi, handlers, commands, statuses, widgets, notices, emit, runCommand, switchSession };
+  async function callTool(name, args = {}) {
+    const tool = tools.get(name);
+    assert.ok(tool, 'tool ' + name + ' must be registered');
+    return tool.execute('tc-status-' + name, args, undefined, undefined, makeCtx());
+  }
+
+  return { pi, handlers, commands, tools, statuses, widgets, notices, emit, runCommand, callTool, switchSession };
 }
 
 test('D2-B automatic preflight: 0 extra LLM calls, 0 writer/envelope writes, Observe not Managed', async () => {
@@ -1287,5 +1297,138 @@ test('P2-5 dev-link install records an UNKNOWN Git probe without refusing a muta
     assert.equal(statusOut.healthy, true);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('R2-05 search-rewrite wiring: enabled prefs drive the availability-probed signal and fail closed without rg on PATH', async (t) => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-ext-sr-'));
+  try {
+    initGitRepo(base, { 'README.md': '# sr wiring\n' });
+    const repo = base;
+    // The workbench persists prefs under <repo>/.git/deepstack/workbench-prefs.json.
+    const dsDir = path.join(repo, '.git', 'deepstack');
+    fs.mkdirSync(dsDir, { recursive: true });
+    fs.writeFileSync(path.join(dsDir, 'workbench-prefs.json'), JSON.stringify({ searchRewriteEnabled: true }), 'utf8');
+
+    const host = createMockPiHost({ sessionId: 'sess-sr', cwd: repo });
+    const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+    ext.register(host.pi);
+    await host.emit('session_start', { reason: 'startup' });
+
+    const haveRg = spawnSync('rg', ['--version'], { encoding: 'utf8', timeout: 5000 }).status === 0;
+    const [allowed] = await host.emit('tool_call', {
+      toolCallId: 'tc-sr-1', toolName: 'bash', input: { command: 'grep -rn foo src/' },
+    });
+    assert.equal(allowed, undefined, 'the guard allows the command; the rewrite signal is advisory');
+    const snap1 = JSON.parse((await host.callTool('deepstack_status')).content[0].text);
+    assert.equal(snap1.searchRewrite.enabled, true, 'the persisted pref actually drives the wiring');
+    assert.equal(snap1.searchRewrite.inspected, 1);
+    assert.equal(snap1.searchRewrite.rewrites, haveRg ? 1 : 0, 'with rg on PATH the rewritable command is counted');
+
+    // Fail-closed: a fresh session probed with a PATH narrowed to exclude rg/fd must not claim a rewrite.
+    const savedPath = process.env.PATH || '';
+    const narrowed = savedPath.split(path.delimiter).filter((entry) => {
+      if (!entry) return true;
+      for (const bin of ['rg', 'fd']) {
+        for (const suffix of ['', '.exe', '.cmd', '.bat']) {
+          try { if (fs.existsSync(path.join(entry, bin + suffix))) return false; } catch { /* keep the entry */ }
+        }
+      }
+      return true;
+    }).join(path.delimiter);
+    process.env.PATH = narrowed;
+    try {
+      const gitOk = spawnSync('git', ['--version'], { encoding: 'utf8', timeout: 5000 }).status === 0;
+      if (!gitOk) {
+        t.skip('git is not reachable after narrowing PATH; fail-closed phase skipped');
+        return;
+      }
+      host.switchSession('sess-sr2');
+      await host.emit('session_start', { reason: 'startup' });
+      await host.emit('tool_call', {
+        toolCallId: 'tc-sr-2', toolName: 'bash', input: { command: 'grep -rn foo src/' },
+      });
+      const snap2 = JSON.parse((await host.callTool('deepstack_status')).content[0].text);
+      assert.equal(snap2.searchRewrite.enabled, true);
+      assert.equal(snap2.searchRewrite.inspected, 1, 'the fresh session probes again (availability is per-state)');
+      assert.equal(snap2.searchRewrite.rewrites, 0, 'without rg on PATH the signal stays honest: no rewrite claimed');
+    } finally {
+      process.env.PATH = savedPath;
+    }
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('D-01 workbench reopens after Pi-Web style panel teardown (custom() promise never settles)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-ext-workbench-reopen-'));
+  const until = async (predicate, message) => {
+    for (let i = 0; i < 200 && !predicate(); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.ok(predicate(), message);
+  };
+  try {
+    initGitRepo(dir, { 'README.md': 'hello\n' });
+    const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+    const handlers = new Map();
+    const cmds = new Map();
+    const notices = [];
+    ext.register({
+      on: (event, fn) => { handlers.set(event, fn); return () => {}; },
+      registerCommand: (name, opts) => cmds.set(name, opts),
+      registerTool: () => {},
+      events: { emit: () => {} },
+    });
+
+    // Pi Web panel semantics: custom() settles only when the extension calls done();
+    // navigating away tears the panel down and leaves the promise pending forever.
+    const customs = [];
+    const ctx = {
+      mode: 'tui',
+      hasUI: true,
+      cwd: dir,
+      sessionManager: {
+        getSessionId: () => 'sess-piweb',
+        getSessionFile: () => path.join(dir, 'sess-piweb.jsonl'),
+      },
+      ui: {
+        setStatus: () => {},
+        setWidget: () => {},
+        notify: (message, level) => notices.push({ message, level }),
+        custom: (factory) => new Promise((resolve) => {
+          const entry = { settled: false };
+          entry.done = (value) => { entry.settled = true; resolve(value); };
+          customs.push(entry);
+          factory({ requestRender: () => {} }, {}, {}, entry.done);
+        }),
+      },
+    };
+
+    await handlers.get('session_start')({ reason: 'startup' }, ctx);
+    const openWorkbench = () => cmds.get('deepstack').handler('', ctx);
+
+    const first = openWorkbench();
+    await until(() => customs.length === 1, 'first /deepstack must claim one UI');
+
+    // Switch away and back: Pi Web never settles the first promise.
+    const second = openWorkbench();
+    await until(() => customs.length === 2, 'reopen must claim a fresh UI instead of refusing');
+    assert.equal(customs[0].settled, true, 'the stale UI must be closed explicitly');
+    assert.equal(notices.some((n) => /already open/i.test(n.message)), false);
+    await first;
+
+    // The first handler settling must not clear the token of the live second UI.
+    const third = openWorkbench();
+    await until(() => customs.length === 3, 'live token must survive the previous handler settling');
+    assert.equal(customs[1].settled, true);
+
+    // A host-side close (Esc / panel close) still releases the token for the next open.
+    customs[2].done();
+    await Promise.all([second, third]);
+    const fourth = openWorkbench();
+    await until(() => customs.length === 4, 'host-side close must clear the token');
+    customs[3].done();
+    await fourth;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

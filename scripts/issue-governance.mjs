@@ -26,7 +26,7 @@ function within(root, file) {
   return rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 if (!command || !repoArg || !['status', 'candidates', 'matrix'].includes(command)) {
-  console.error('Usage: node scripts/issue-governance.mjs <status|candidates|matrix> <repo> [--issue <n>] [--write] [--compact]');
+  console.error('用法：node scripts/issue-governance.mjs <status|candidates|matrix> <repo> [--issue <n>] [--write] [--compact]');
   process.exit(2);
 }
 const repo = path.resolve(repoArg);

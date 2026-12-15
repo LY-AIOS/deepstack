@@ -365,7 +365,7 @@ async function main() {
     console.log(compact ? JSON.stringify(compactHostAcceptance(payload)) : JSON.stringify(payload, null, 2));
   };
   if (!command) {
-    console.error(`usage:
+    console.error(`用法：
   host-acceptance suite [--mode fixture] [--compact]
   host-acceptance probe-live [--compact]
   host-acceptance import --input <evidence.json> [--compact]

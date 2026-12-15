@@ -16,7 +16,7 @@ function emit(payload) {
 
 if (!repoArg || !sha) {
   console.error(
-    'Usage: node scripts/ci-evidence.mjs <repo-path> <full-implementation-sha> --required <workflowName|path> [--required-job [<workflow>=]<jobName>]... [--compact]',
+    '用法：node scripts/ci-evidence.mjs <repo-path> <full-implementation-sha> --required <workflowName|path> [--required-job [<workflow>=]<jobName>]... [--compact]',
   );
   process.exit(2);
 }

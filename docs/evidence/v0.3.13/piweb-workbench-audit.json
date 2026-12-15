@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T04:55:06.572Z",
+  "piWebVersion": "0.22.2",
+  "pluginVersion": "0.3.13",
+  "verifiedTabs": [
+    "overview",
+    "tasks",
+    "verification",
+    "recovery",
+    "performance",
+    "advisor",
+    "remote",
+    "settings"
+  ],
+  "tasksProjected": true,
+  "remoteProjected": true,
+  "reviewReflectedAfterRefresh": true,
+  "screenshots": [
+    "docs/evidence/v0.3.13/screenshots/piweb-workbench-tasks-remote.png",
+    "docs/evidence/v0.3.13/screenshots/minimax-miniapp-console.png"
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "drill": "g2-real-upgrade-rollback",
+  "collectedAt": "2026-12-14T06:42:09.891Z",
+  "method": "real npm pack of main@c7034a1 (v0.3.12) and HEAD (v0.3.13); isolated temp npm cache; git worktree baseline; clean npm install lifecycle",
+  "baselineCommit": "c7034a1a2c1247e0f57a3a9f450b0e8d9f27b2a9",
+  "candidateCommit": "d8fd36c48c086f890446c8e24758e7cfd26e8639",
+  "artifacts": {
+    "baseline": "deepstack-0.3.12.tgz",
+    "candidate": "deepstack-0.3.13.tgz"
+  },
+  "discriminators": {
+    "baseline": {
+      "version": "0.3.12",
+      "hasAgentBridge": false,
+      "hasAdapters": false,
+      "agentBridgeExport": "ABSENT"
+    },
+    "candidate": {
+      "version": "0.3.13",
+      "hasAgentBridge": true,
+      "hasAdapters": true,
+      "agentBridgeExport": "function"
+    }
+  },
+  "lifecycle": {
+    "sequence": [
+      "0.3.12",
+      "0.3.13",
+      "0.3.12"
+    ],
+    "steps": [
+      {
+        "version": "0.3.12",
+        "hasAgentBridge": false,
+        "hasAdapters": false,
+        "agentBridgeExport": "ABSENT"
+      },
+      {
+        "version": "0.3.13",
+        "hasAgentBridge": true,
+        "hasAdapters": true,
+        "agentBridgeExport": "function"
+      },
+      {
+        "version": "0.3.12",
+        "hasAgentBridge": false,
+        "hasAdapters": false,
+        "agentBridgeExport": "ABSENT"
+      }
+    ]
+  },
+  "checks": {
+    "baselineVersion": true,
+    "baselineNoAgentBridge": true,
+    "baselineNoAdapters": true,
+    "baselineImportFails": true,
+    "candidateVersion": true,
+    "candidateAgentBridge": true,
+    "candidateAdapters": true,
+    "candidateImportWorks": true,
+    "lifecycleStep1": true,
+    "lifecycleStep2Upgrade": true,
+    "lifecycleStep3Rollback": true
+  },
+  "ok": true
+}

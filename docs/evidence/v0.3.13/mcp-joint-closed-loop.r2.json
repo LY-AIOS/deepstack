@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-15T05:28:29.522Z",
+  "environment": "isolated-piweb-0.22.2-lab",
+  "piWebVersion": "0.22.2",
+  "contract": "post-R1: attempt-bound review_submit, content-fingerprinted idempotency, grant-bound advisor answers",
+  "note": "Isolated local Mac lab against real @agegr/pi-web + real MCP stdio subprocesses; NOT .90 production VM. McpStdioClient is a transport integration, not real-host validation (R2-03). Prompt dispatch runs against a lab-local mock OpenAI-compatible provider (zero external keys, zero quota); this is the first run where the prompt physically reached the model layer - the historical 04:55Z evidence predates bf984f0 real prompt dispatch.",
+  "promptDispatchReachedModelLayer": true,
+  "mockChatCompletionsRequests": 2,
+  "modelProvider": "lab-local mock OpenAI-compatible provider (zero external keys, zero quota)",
+  "candidateSha": "55db7ff24f7e9bb3c5d891f5fda501fe16eab323",
+  "taskId": "task-joint-0313",
+  "sessionId": "01a2782c-4dd0-719e-af2f-562297a103b2",
+  "zcodeSubmitReplayDeduplicated": true,
+  "zcodeSubmitContentConflictRejected": true,
+  "minimaxQuerySessionMatch": true,
+  "uiAdvisorQueuedAndAnswered": true,
+  "independentReviewRecorded": true,
+  "reviewReviewerTransport": "mcp-stdio caller-declared reviewerSessionId (experimental-isolated-lab)",
+  "reviewReviewerTransportNote": "caller-declared identity is experimental, not a formal independent-review authority",
+  "sessionAliveAfterClientKill": true,
+  "reconnectedCursorResume": true,
+  "stagedMiniAppSkillsCount": 14,
+  "miniAppProjectedTask": true,
+  "piWebRoundtripMs": {
+    "samples": 6,
+    "minMs": 2.84,
+    "p50Ms": 3.51,
+    "p95Ms": 4.14,
+    "p99Ms": 4.19,
+    "maxMs": 4.2,
+    "totalMs": 21.24
+  },
+  "negativeGuards": {
+    "staleAttemptBlocked": true,
+    "arbitraryShellBlocked": true,
+    "grantOverreachBlocked": true,
+    "wrongCandidateBlocked": true,
+    "idempotencyConflictBlocked": true
+  },
+  "historicalEvidencePreserved": [
+    "mcp-joint-closed-loop.json",
+    "piweb-workbench-audit.json",
+    "minimax-code-verification.json",
+    "g3-performance-baseline.json"
+  ]
+}

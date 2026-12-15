@@ -9,16 +9,18 @@
  *   zero extra LLM requests on preflight, zero auto writer lease / envelope writes on read-only tasks.
  * - Uses `deepstack` namespace for status/widget/commands to avoid downstream extension conflicts.
  */
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
+import { loadCoreModulesAsync } from './lib/core-loader.js';
 import {
-  authorizeBatchPlanForGrant,
-  verifyManagedAuthorizationAsync,
-} from '../../lib/managed-auth.mjs';
-import { evaluateModelPolicy } from '../../lib/model-policy.mjs';
+  collectWorkbenchRuntimeSnapshotAsync,
+  loadWorkbenchPrefsAsync,
+  saveWorkbenchPrefsAsync,
+  verifyAdvisorBindingAsync,
+} from './lib/workbench-state.js';
 import {
   createAsyncBridge,
   inspectBatchPlanClaims,
@@ -154,7 +156,11 @@ async function verifyBuildIdentityAsync(deepstackRoot, options = {}, envFallback
     if (!expectedManifest) {
       return { ok: false, reason: 'build-manifest-unreadable', extVersion, coreVersion, immutable: false, manifestSha256: null };
     }
-    const fullCheck = await verifyBuildManifestAsync(deepstackRoot, expectedManifest, {
+    const core = await loadCoreModulesAsync(deepstackRoot);
+    if (!core.buildManifest) {
+      return { ok: false, reason: 'core-lib-missing', extVersion, coreVersion, immutable: false, manifestSha256: null };
+    }
+    const fullCheck = await core.buildManifest.verifyBuildManifestAsync(deepstackRoot, expectedManifest, {
       expectedManifestSha256: expectedManifestSha || undefined,
       loaderDir: options.loaderDir || envFallback.DEEPSTACK_LOADER_DIR || undefined,
       loaderEntryPath: options.loaderEntryPath || envFallback.DEEPSTACK_LOADER_ENTRY || undefined,
@@ -344,8 +350,33 @@ export function createDeepStackExtension(options = {}) {
   let bridgePromise = null;
   let activeBridge = null;
   let unverifiedDrainCount = 0;
+  let cachedExtVersion = options.version || null;
+  let cachedWebBase = null;
   const managedWatermarksByTrust = new Map();
   const store = createSessionStore();
+
+  async function resolveExtMetaAsync() {
+    if (cachedExtVersion && cachedWebBase) {
+      return { version: cachedExtVersion, webBase: cachedWebBase };
+    }
+    const [extPkg, parentPkg] = await Promise.all([
+      readJsonSafeAsync(path.join(EXT_DIR, 'package.json')),
+      readJsonSafeAsync(path.resolve(EXT_DIR, '../..', 'package.json')),
+    ]);
+    if (!cachedExtVersion) {
+      cachedExtVersion = typeof extPkg?.version === 'string' && extPkg.version.trim()
+        ? extPkg.version.trim()
+        : '0.3.13';
+    }
+    // The package may be published under a scope ("@ly-aios/deepstack") while the extension
+    // still belongs to the same root package; only the scope is a registry detail.
+    const rootPkgName = String(parentPkg?.name ?? '').replace(/^@[^/]+\//, '');
+    const isRootPackage = rootPkgName === 'deepstack'
+      && Array.isArray(parentPkg?.pi?.extensions)
+      && parentPkg.pi.extensions.includes('./extensions/deepstack-pi/index.js');
+    cachedWebBase = isRootPackage ? './extensions/deepstack-pi/web' : './web';
+    return { version: cachedExtVersion, webBase: cachedWebBase };
+  }
 
   function getWatermarksForTrust(trustConfigPath) {
     const key = trustConfigPath ? path.resolve(trustConfigPath) : '__default__';
@@ -424,13 +455,14 @@ export function createDeepStackExtension(options = {}) {
     };
 
     const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
+    const core = await loadCoreModulesAsync(bridge.deepstackRoot);
     if (wantsManaged) {
       const trustConfigPath = options.trustConfigPath || envOpts.trustConfigPath;
       const grantPath = options.grantPath || envOpts.grantPath;
       const revocationPath = options.revocationPath || envOpts.revocationPath;
       const nowMs = typeof options.now === 'function' ? options.now() : Date.now();
-      const auth = buildIdentity.ok
-        ? await verifyManagedAuthorizationAsync({
+      const auth = (buildIdentity.ok && core.managedAuth)
+        ? await core.managedAuth.verifyManagedAuthorizationAsync({
             trustConfigPath,
             grantPath,
             revocationPath,
@@ -484,6 +516,42 @@ export function createDeepStackExtension(options = {}) {
           : gitInfo.gitStatus === 'UNKNOWN'
             ? (gitInfo.gitErrorKind || 'git-status-unknown')
             : null;
+
+    if (!bridge.isDraining() && gitInfo.repoRoot) {
+      const callOpts = { sessionId: state.sessionId, signal: state.abortController.signal, timeoutMs: 3000 };
+      const [writerRes, stagedRes] = gitInfo.isGitRepo
+        ? await Promise.all([
+            bridge.queryWriterStatus(gitInfo.repoRoot, callOpts).catch(() => null),
+            bridge.queryStagedInspect(gitInfo.repoRoot, callOpts).catch(() => null),
+          ])
+        : [null, null];
+      if (!store.isCurrent(state)) return state;
+      const writerOut = writerRes ? projectCommandResult(writerRes) : null;
+      const stagedOut = stagedRes ? projectCommandResult(stagedRes) : null;
+      const wbSnap = await collectWorkbenchRuntimeSnapshotAsync({
+        repoRoot: gitInfo.repoRoot,
+        deepstackRoot: bridge.deepstackRoot,
+        writerOut,
+        stagedOut,
+        guardConfig: state.guardConfig,
+        gitStatus: gitInfo.gitStatus,
+      });
+      if (!store.isCurrent(state)) return state;
+      state.readonlySnapshot = {
+        ...state.readonlySnapshot,
+        ...wbSnap,
+        lastBatchStatus: state.readonlySnapshot?.lastBatchStatus ?? null,
+      };
+      const savedPrefs = await loadWorkbenchPrefsAsync(wbSnap.dsDir);
+      if (savedPrefs && store.isCurrent(state)) {
+        state.workbenchPrefs = {
+          ...(state.workbenchPrefs || {}),
+          advisorMode: state.workbenchPrefs?.advisorMode || savedPrefs.advisorMode,
+          searchRewriteEnabled: state.workbenchPrefs?.searchRewriteEnabled ?? savedPrefs.searchRewriteEnabled,
+          ...(savedPrefs.locale ? { locale: savedPrefs.locale } : {}),
+        };
+      }
+    }
     return state;
   }
 
@@ -625,9 +693,10 @@ export function createDeepStackExtension(options = {}) {
           ? (typeof event.message?.content === 'string' ? event.message.content : '')
           : '';
       // Pure CPU in-process preflight: 0 extra LLM calls, 0 writes, 0 prompt bloat.
-      state.preflight = evaluateModelPolicy(prompt || 'read-only check', {
-        independentReview: 'unknown',
-      });
+      const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+      state.preflight = core.modelPolicy
+        ? core.modelPolicy.evaluateModelPolicy(prompt || 'read-only check', { independentReview: 'unknown' })
+        : { riskTier: 'UNKNOWN', route: 'unknown' };
       state.lastAborted = false;
       state.lifecycle = 'running';
       syncUi(ctx, state, store);
@@ -746,6 +815,34 @@ export function createDeepStackExtension(options = {}) {
           state.guardStats.unknownCoverage += 1;
         } else {
           state.guardStats.allowed += 1;
+        }
+        if (toolLower === 'bash' && state.workbenchPrefs?.searchRewriteEnabled === true && typeof event?.input?.command === 'string') {
+          const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+          if (core.searchRewrite?.rewriteSearchCommand) {
+            // R2-05: wire tool availability so the rewrite signal stays honest on
+            // hosts without rg/fd. Cached on state (mirrors the searchStats lazy-init
+            // pattern; no module globals), fail-closed to false on any probe error.
+            state.searchToolAvailability = state.searchToolAvailability || {};
+            const probeTool = (bin) => {
+              if (!state.searchToolAvailability[bin]) {
+                state.searchToolAvailability[bin] = new Promise((resolve) => {
+                  try {
+                    const child = spawn(bin, ['--version'], { shell: false, stdio: 'ignore', timeout: 3000 });
+                    child.on('error', () => resolve(false));
+                    child.on('close', (code) => resolve(code === 0));
+                  } catch {
+                    resolve(false);
+                  }
+                });
+              }
+              return state.searchToolAvailability[bin];
+            };
+            const [hasRg, hasFd] = await Promise.all([probeTool('rg'), probeTool('fd')]);
+            const rw = core.searchRewrite.rewriteSearchCommand(event.input.command, { enabled: true, hasRg, hasFd });
+            state.searchStats = state.searchStats || { inspected: 0, rewrites: 0 };
+            state.searchStats.inspected += 1;
+            if (rw.rewritten) state.searchStats.rewrites += 1;
+          }
         }
         syncUi(ctx, state, store);
         return undefined;
@@ -906,7 +1003,7 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.registerCommand('deepstack-status', {
-      description: 'Read-only DeepStack status, writer lease, staged index, and optional task verification',
+      description: '只读查看 DeepStack 状态、写入租约、暂存区检查与可选任务校验',
       handler: async (args, ctx) => {
         const sessionId = resolveSessionId(ctx);
         if (store.isClosed(sessionId)) {
@@ -966,7 +1063,7 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.registerCommand('deepstack-batch', {
-      description: 'Execute an authorized governance-batch JSON plan file asynchronously',
+      description: '异步执行已授权的治理批处理 JSON 计划文件',
       handler: async (args, ctx) => {
         const sessionId = resolveSessionId(ctx);
         if (store.isClosed(sessionId)) {
@@ -1041,7 +1138,10 @@ export function createDeepStackExtension(options = {}) {
             safeNotify(ctx, `[DeepStack] BLOCKED batch plan: managed authorization failed (${state.managedAuthReason || 'denied'}).`, 'error');
             return;
           }
-          const batchAuthz = authorizeBatchPlanForGrant(plan, state.managedGrant);
+          const coreBatch = await loadCoreModulesAsync(bridge.deepstackRoot);
+          const batchAuthz = coreBatch.managedAuth
+            ? coreBatch.managedAuth.authorizeBatchPlanForGrant(plan, state.managedGrant)
+            : { ok: false, reason: 'core-managed-auth-missing' };
           if (!batchAuthz.ok) {
             state.readonlySnapshot.lastBatchStatus = 'BLOCKED';
             syncUi(ctx, state, store);
@@ -1087,7 +1187,7 @@ export function createDeepStackExtension(options = {}) {
     });
 
     pi.registerCommand('deepstack-rollback-check', {
-      description: 'R12-05/R12-07 rollback preflight: pause bridge, drain children, check sessions, leases & tasks',
+      description: 'R12-05/R12-07 回滚预检：暂停桥接、排空子任务并检查会话、租约与任务',
       handler: async (_args, ctx) => {
         const bridge = await getBridge();
         const sessionId = resolveSessionId(ctx);
@@ -1129,6 +1229,418 @@ export function createDeepStackExtension(options = {}) {
         );
       },
     });
+
+    if (typeof pi.registerTool === 'function') {
+      pi.registerTool({
+        name: 'deepstack_status',
+        description: '只读返回 DeepStack 治理、租约、恢复与性能状态快照。',
+        parameters: { type: 'object', properties: {}, additionalProperties: false },
+        async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
+          const sessionId = resolveSessionId(ctx);
+          const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'tool:deepstack_status');
+          const { version: resolvedVersion } = await resolveExtMetaAsync();
+          const snap = buildWorkbenchProps(state, { ...options, version: resolvedVersion });
+          return {
+            content: [{ type: 'text', text: JSON.stringify(snap, null, 2) }],
+            details: snap,
+          };
+        },
+      });
+      const syncWebBase = !EXT_DIR.includes(`${path.sep}.pi${path.sep}`)
+        && !EXT_DIR.includes(`${path.sep}agent${path.sep}extensions${path.sep}`)
+        && EXT_DIR.endsWith(`${path.sep}extensions${path.sep}deepstack-pi`)
+        ? './extensions/deepstack-pi/web'
+        : './web';
+      pi.events?.emit?.('pi-web/v1/tool-card', {
+        tool: 'deepstack_status',
+        entry: `${syncWebBase}/tool-card.js`,
+      });
+    }
+
+    const VALID_WORKBENCH_TABS = new Set([
+      'overview', 'tasks', 'verification', 'recovery',
+      'performance', 'advisor', 'remote', 'settings',
+    ]);
+
+    pi.registerCommand('deepstack', {
+      description: '打开 DeepStack 工程工作台（Pi-Web 右侧面板或 TUI 回退）',
+      handler: async (args, ctx) => {
+        const sessionId = resolveSessionId(ctx);
+        const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'command:deepstack');
+        if (!state) {
+          safeNotify(ctx, '[DeepStack] Session is closed.', 'warning');
+          return;
+        }
+        const bridge = await getBridge();
+        if (!bridge.isDraining()) {
+          await refreshSessionContextAsync(ctx, state, bridge);
+        }
+        const { version: resolvedVersion, webBase } = await resolveExtMetaAsync();
+        const argTab = typeof args === 'string' ? args.trim().toLowerCase() : '';
+        if (VALID_WORKBENCH_TABS.has(argTab)) {
+          state.workbenchPrefs = state.workbenchPrefs || {};
+          state.workbenchPrefs.initialTab = argTab;
+        }
+        if (ctx?.mode !== 'tui' || typeof ctx?.ui?.custom !== 'function') {
+          safeNotify(ctx, `[DeepStack] ${JSON.stringify(buildWorkbenchProps(state, { ...options, version: resolvedVersion }))}`, 'info');
+          return;
+        }
+        // One UI per session. The custom() promise is what clears this token, and Pi Web
+        // never settles it when the panel is torn down by navigation, so close explicitly.
+        const previousUi = state.workbenchUi;
+        if (previousUi) {
+          state.workbenchUi = null;
+          try { previousUi.close?.(); } catch { /* ignore */ }
+        }
+        const ui = { close: null };
+        state.workbenchUi = ui;
+        try {
+          await ctx.ui.custom((tui, _theme, _kb, done) => {
+            const redraw = () => tui?.requestRender?.();
+            ui.close = () => done();
+            pi.events?.emit?.('pi-web/v1/claim-ui', {
+              entry: `${webBase}/workbench.js`,
+              placement: 'panel',
+              props: () => buildWorkbenchProps(state, { ...options, version: resolvedVersion }),
+              onMessage: (message) => {
+                if (!message || typeof message !== 'object' || typeof message.type !== 'string') {
+                  state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                  redraw();
+                  return;
+                }
+                const dsDir = state.readonlySnapshot?.dsDir || null;
+                const uiLocale = state.workbenchPrefs?.locale === 'en' ? 'en' : 'zh';
+                if (message.type === 'refresh') {
+                  getBridge().then(async (b) => {
+                    await refreshSessionContextAsync(ctx, state, b);
+                    redraw();
+                  }).catch(() => {});
+                } else if (message.type === 'set-locale') {
+                  if (message.locale === 'zh' || message.locale === 'en') {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.locale = message.locale;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                    redraw();
+                  }
+                } else if (message.type === 'set-advisor-mode') {
+                  if (['off', 'manual', 'bounded-auto'].includes(message.mode)) {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.advisorMode = message.mode;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                    redraw();
+                  }
+                } else if (message.type === 'toggle-search-rewrite') {
+                  state.workbenchPrefs = state.workbenchPrefs || {};
+                  state.workbenchPrefs.searchRewriteEnabled = !state.workbenchPrefs.searchRewriteEnabled;
+                  void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                  redraw();
+                } else if (message.type === 'advisor-consult' && typeof message.question === 'string' && message.question.trim()) {
+                  state.workbenchPrefs = state.workbenchPrefs || {};
+                  const mode = state.workbenchPrefs.advisorMode || 'manual';
+                  const q = message.question.trim().slice(0, 500);
+                  const snapNow = state.readonlySnapshot || {};
+                  const boundTaskId = snapNow.bridgeSession?.taskId || snapNow.taskId || null;
+                  const sessionAttempt = Number.isInteger(snapNow.bridgeSession?.attempt) ? snapNow.bridgeSession.attempt : null;
+                  const envelopeAttempt = Number.isInteger(snapNow.attempt) ? snapNow.attempt : null;
+                  const bindingMismatch = sessionAttempt !== null && envelopeAttempt !== null && sessionAttempt !== envelopeAttempt;
+                  const boundAttempt = sessionAttempt ?? envelopeAttempt;
+                  const boundSessionId = snapNow.bridgeSession?.sessionRef || null;
+                  const pushLocalHistory = (entry) => {
+                    state.workbenchPrefs.advisorHistory = [
+                      ...(Array.isArray(state.workbenchPrefs.advisorHistory) ? state.workbenchPrefs.advisorHistory : []),
+                      entry,
+                    ];
+                  };
+                  if (mode === 'off') {
+                    pushLocalHistory({
+                      id: `adv-${Date.now()}`,
+                      question: q,
+                      executionKind: 'ui-queued-request',
+                      status: 'REJECTED',
+                      readOnly: true,
+                      recommendation: uiLocale === 'zh' ? '技术顾问模式已关闭。' : 'Advisor is OFF.',
+                    });
+                    redraw();
+                  } else if (!boundTaskId || !Number.isInteger(boundAttempt) || !boundSessionId || bindingMismatch) {
+                    // Every advisor request must bind task, attempt and session consistently; an
+                    // unbound or cross-attempt ask is rejected instead of registering a request
+                    // nobody can answer within the contract.
+                    pushLocalHistory({
+                      id: `adv-${Date.now()}`,
+                      question: q,
+                      executionKind: 'ui-queued-request',
+                      status: 'REJECTED',
+                      readOnly: true,
+                      recommendation: bindingMismatch
+                        ? (uiLocale === 'zh'
+                          ? '任务尝试次数与会话绑定不一致，请先重新绑定当前尝试与会话。'
+                          : 'Task attempt and session binding disagree; rebind the current attempt and session.')
+                        : (uiLocale === 'zh'
+                          ? '需要先绑定任务、尝试次数与会话，才能发起技术顾问咨询。'
+                          : 'Bind a task, attempt and session before consulting the advisor.'),
+                    });
+                    redraw();
+                  } else {
+                    getBridge().then(async (b) => {
+                      const core = await loadCoreModulesAsync(b.deepstackRoot);
+                      const registry = core.advisorRequestRegistry;
+                      const bounded = core.advisorContract
+                        ? core.advisorContract.buildBoundedAdvisorInput({
+                            taskId: boundTaskId,
+                            attempt: boundAttempt,
+                            sessionId: boundSessionId,
+                            trigger: 'manual',
+                            question: q,
+                            repoRoot: state.repoRoot || null,
+                          })
+                        : { truncated: false, bytes: Buffer.byteLength(q, 'utf8'), payload: { question: q } };
+                      const reqEntry = {
+                        id: `adv-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+                        kind: 'advisor_consult',
+                        executionKind: 'ui-queued-request',
+                        status: 'PENDING_ADVISOR',
+                        readOnly: true,
+                        taskId: boundTaskId,
+                        attempt: boundAttempt,
+                        sessionId: boundSessionId,
+                        requestedBy: { clientId: state.sessionId, hostId: 'pi-web', role: 'Worker' },
+                        question: bounded.payload?.question || q,
+                        boundedBytes: bounded.bytes,
+                        truncated: Boolean(bounded.truncated),
+                        createdAt: new Date().toISOString(),
+                      };
+                      const rejectLocal = (reason) => {
+                        pushLocalHistory({
+                          id: reqEntry.id,
+                          question: q,
+                          executionKind: 'ui-queued-request',
+                          status: 'REJECTED',
+                          readOnly: true,
+                          failureReason: reason,
+                          recommendation: reason === 'advisor-budget-exhausted'
+                            ? (uiLocale === 'zh' ? '技术顾问调用预算（3 次）已用尽。' : 'Advisor call budget (3) exhausted.')
+                            : reason === 'advisor-binding-stale'
+                              ? (uiLocale === 'zh' ? '任务尝试次数与会话绑定已变化，请刷新并重新绑定后再咨询。' : 'Task attempt/session binding changed; refresh and rebind before consulting.')
+                              : (uiLocale === 'zh' ? `顾问请求登记失败：${reason}` : `Advisor request registration failed: ${reason}`),
+                        });
+                        redraw();
+                      };
+                      if (!registry || typeof registry.registerAdvisorRequestAsync !== 'function') {
+                        rejectLocal('advisor-registry-unavailable');
+                        return;
+                      }
+                      // The locked registry transaction is the single admission authority: never
+                      // pre-approve from a possibly stale snapshot or show success before it returns.
+                      const registration = await registry.registerAdvisorRequestAsync(state.readonlySnapshot?.dsDir || dsDir, {
+                        item: reqEntry,
+                        verify: () => verifyAdvisorBindingAsync(state.repoRoot, {
+                          taskId: boundTaskId, attempt: boundAttempt, sessionId: boundSessionId,
+                        }),
+                      });
+                      if (!registration || registration.ok !== true) {
+                        rejectLocal((registration && registration.reason) || 'advisor-registry-unavailable');
+                        return;
+                      }
+                      pushLocalHistory({ ...reqEntry });
+                      if (state.readonlySnapshot) {
+                        state.readonlySnapshot.bridgeRequests = [
+                          ...(Array.isArray(state.readonlySnapshot.bridgeRequests) ? state.readonlySnapshot.bridgeRequests : []),
+                          reqEntry,
+                        ];
+                        state.readonlySnapshot.advisorCallsByTask = {
+                          ...(state.readonlySnapshot.advisorCallsByTask && typeof state.readonlySnapshot.advisorCallsByTask === 'object'
+                            ? state.readonlySnapshot.advisorCallsByTask
+                            : {}),
+                          [boundTaskId]: registration.callsUsed,
+                        };
+                      }
+                      redraw();
+                    }).catch((err) => {
+                      pushLocalHistory({
+                        id: `adv-fail-${Date.now()}`,
+                        question: q,
+                        executionKind: 'ui-queued-request',
+                        status: 'REJECTED',
+                        readOnly: true,
+                        failureReason: 'advisor-registry-error',
+                        recommendation: uiLocale === 'zh'
+                          ? `顾问请求登记失败：${err && err.message ? err.message : String(err)}`
+                          : `Advisor request registration failed: ${err && err.message ? err.message : String(err)}`,
+                      });
+                      redraw();
+                    });
+                  }
+                } else {
+                  state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                  safeNotify(ctx, `[DeepStack] Rejected unauthorized UI message type '${message.type}'.`, 'warning');
+                  redraw();
+                }
+              },
+            });
+            return {
+              render: () => {
+                const p = buildWorkbenchProps(state, { ...options, version: resolvedVersion });
+                if ((state.workbenchPrefs?.locale || 'zh') === 'en') {
+                  return [
+                    'DeepStack Workbench',
+                    `Version: ${p.version} · mode=${p.mode}`,
+                    `Repo: ${p.repoRoot || 'unknown'} | Session: ${p.sessionId || 'unknown'}`,
+                    `Lease: ${p.lease.status} | Risk: ${p.riskLevel} | Advisor: ${p.advisor.mode} (${p.advisor.callsUsed === null ? 'UNKNOWN' : p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
+                    'Open in the Pi-Web right panel for full tabs · Esc or q to close',
+                  ];
+                }
+                return [
+                  'DeepStack 工程工作台',
+                  `版本：${p.version} · 模式=${p.mode}`,
+                  `仓库：${p.repoRoot || '未知'} | 会话：${p.sessionId || '未知'}`,
+                  `写入租约：${p.lease.status} | 风险：${p.riskLevel} | 技术顾问：${p.advisor.mode} (${p.advisor.callsUsed === null ? '未知' : p.advisor.callsUsed}/${p.advisor.maxCallsPerTask})`,
+                  '在 Pi-Web 右侧面板打开完整页签 · Esc 或 q 关闭',
+                ];
+              },
+              handleInput: (key) => {
+                if (key === '\x1b' || key === 'q') done();
+              },
+              invalidate() {},
+            };
+          });
+        } finally {
+          if (state.workbenchUi === ui) state.workbenchUi = null;
+        }
+      },
+    });
+  }
+
+  function buildWorkbenchProps(state, opts = {}) {
+    const snap = state?.readonlySnapshot || {};
+    const prefs = state?.workbenchPrefs || {};
+    const bridgeReqs = Array.isArray(snap.bridgeRequests) ? snap.bridgeRequests : [];
+    const currentTaskIdForAdvisor = snap.taskId || snap.bridgeSession?.taskId || null;
+    const advisorRegistryError = typeof snap.advisorRegistryError === 'string' && snap.advisorRegistryError
+      ? snap.advisorRegistryError
+      : null;
+    const advisorLedger = snap.advisorCallsByTask && typeof snap.advisorCallsByTask === 'object' && !Array.isArray(snap.advisorCallsByTask)
+      ? snap.advisorCallsByTask
+      : {};
+    const ledgerCallsUsed = currentTaskIdForAdvisor
+      && Object.prototype.hasOwnProperty.call(advisorLedger, currentTaskIdForAdvisor)
+      && Number.isInteger(advisorLedger[currentTaskIdForAdvisor])
+      ? advisorLedger[currentTaskIdForAdvisor]
+      : 0;
+    const taskReqs = bridgeReqs.filter((r) => r && r.kind === 'advisor_consult'
+      && (r.taskId === currentTaskIdForAdvisor || !currentTaskIdForAdvisor));
+    const projectedHistory = taskReqs.map((r) => ({
+      id: r.id || null,
+      kind: 'advisor_consult',
+      executionKind: 'bridge-advisor-request',
+      status: r.status || 'PENDING_ADVISOR',
+      question: r.question || '',
+      boundedBytes: r.boundedBytes ?? null,
+      truncated: r.truncated === true,
+      recommendation: r.recommendation || null,
+      risks: Array.isArray(r.risks) ? r.risks : [],
+      verifications: Array.isArray(r.verifications) ? r.verifications : [],
+      answeredBy: r.answeredBy || null,
+      answeredAt: r.answeredAt || null,
+      createdAt: r.createdAt || null,
+      taskId: r.taskId ?? null,
+      attempt: r.attempt ?? null,
+      sessionId: r.sessionId ?? null,
+    }));
+    const localHistory = Array.isArray(prefs.advisorHistory) ? prefs.advisorHistory : [];
+    const mergedAdvisorHistory = [
+      ...projectedHistory,
+      ...localHistory.filter((h) => h && !projectedHistory.some((p) => p.id && p.id === h.id)),
+    ];
+    const guardConfig = state?.guardConfig || {};
+    const guardStats = state?.guardStats || null;
+    const leaseStatus = snap.writerStatus || snap.leaseStatus || 'UNKNOWN';
+    const mode = state?.mode
+      || (state?.managedAdmitted ? 'managed-experimental' : (guardConfig.explicitConfigured ? 'observe-guarded' : 'observe'));
+    const riskLevel = state?.preflight?.riskTier || state?.preflight?.level || state?.preflight?.tier || snap.riskLevel || 'UNKNOWN';
+    const bridgeSess = snap.bridgeSession || null;
+    const rec = snap.recovery || {
+      stateReadable: Boolean(state && !guardConfig.configError && state.gitStatus !== 'UNKNOWN'),
+      executionReconciled: leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN'),
+      storageSettled: snap.stagedStatus !== 'DRIFT' && !guardConfig.configError,
+      problemCodes: [],
+      next: [],
+    };
+    return {
+      version: opts.version || cachedExtVersion || '0.3.13',
+      initialTab: prefs.initialTab || 'overview',
+      locale: prefs.locale === 'en' ? 'en' : 'zh',
+      mode,
+      host: 'pi',
+      hostEvidenceStatus: snap.hostEvidenceStatus || 'UNKNOWN',
+      parallelAdmission: snap.parallelAdmission || 'SEQUENTIAL_FALLBACK',
+      repoRoot: state?.repoRoot || null,
+      sessionId: state?.sessionId || null,
+      riskLevel,
+      rejectedUiMessages: state?.rejectedUiMessages || 0,
+      lease: {
+        status: leaseStatus,
+        held: Boolean(snap.leaseHeld || leaseStatus === 'LOCKED'),
+        owner: snap.leaseOwner || null,
+        id: snap.leaseId || null,
+      },
+      envelope: {
+        taskId: snap.taskId || null,
+        status: snap.envelopeStatus || null,
+        attempt: snap.attempt ?? null,
+        candidateHead: snap.candidateHead || null,
+        candidateTree: snap.candidateTree || null,
+        executionPackageId: snap.executionPackageId || null,
+        taskSessionBound: snap.taskSessionBound === true,
+      },
+      verification: {
+        qualityGate: snap.qualityGateStatus || 'NOT_CONFIGURED',
+        ci: snap.ciStatus || 'UNKNOWN',
+        review: snap.reviewStatus || 'UNKNOWN',
+        hostEvidence: snap.hostEvidenceStatus || 'UNKNOWN',
+        formalAcceptance: 'NOT_QUALIFIED',
+        reviewBinding: snap.reviewEvidenceBinding || null,
+        ciBinding: snap.ciEvidenceBinding || null,
+        reviewIdentityTrust: snap.reviewIdentityTrust || null,
+        reviewEvidenceGrade: snap.reviewEvidenceGrade || null,
+        reviewRecord: snap.reviewRecord || null,
+        ciRecord: snap.ciRecord || null,
+      },
+      recovery: rec,
+      performance: {
+        toolCalls: guardStats ? (guardStats.allowed + guardStats.blocked + guardStats.unknownCoverage) : (state?.toolCalls || 0),
+        blockedWrites: guardStats?.blocked ?? state?.blockedWrites ?? 0,
+        batchP50Ms: snap.batchP50Ms ?? null,
+        batchP95Ms: snap.batchP95Ms ?? null,
+      },
+      searchRewrite: {
+        enabled: prefs.searchRewriteEnabled === true,
+        inspected: state?.searchStats?.inspected || 0,
+        rewrites: state?.searchStats?.rewrites ?? prefs.searchRewrites ?? 0,
+      },
+      advisor: {
+        mode: prefs.advisorMode || 'manual',
+        // Unreadable/corrupt registry is unknown usage, never a fabricated 0/3.
+        callsUsed: advisorRegistryError ? null : Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
+        callsKnown: !advisorRegistryError,
+        registryError: advisorRegistryError,
+        maxCallsPerTask: 3,
+        history: mergedAdvisorHistory,
+      },
+      remote: {
+        status: bridgeSess?.status || 'DISCONNECTED',
+        sessionRef: bridgeSess?.sessionRef || null,
+        taskId: bridgeSess?.taskId || snap.taskId || null,
+        cursor: bridgeSess?.cursor ?? 0,
+        environment: bridgeSess?.environment || null,
+        pendingRequests: bridgeReqs.filter((r) => r && (r.status === 'PENDING_ADVISOR' || r.status === 'PENDING_REVIEW')).length,
+      },
+    };
   }
 
   return {

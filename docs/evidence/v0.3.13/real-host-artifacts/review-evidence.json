@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "taskId": "task-r3-ui",
+  "attempt": 1,
+  "reviewerClientId": "reviewer-1",
+  "reviewerHostId": "pi-web",
+  "reviewerSessionId": "sess-independent-r3",
+  "candidateSha": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+  "candidateTree": "eb47a1c47e37e936d49de00a9b4c60fcfb386da1",
+  "status": "PASS",
+  "adjudication": "no-blockers",
+  "independence": "separate-session",
+  "identityTrust": "caller-declared",
+  "identityNote": "reviewer session ids are supplied by the caller; the gateway cannot attest that the reviewer session is truly independent of the executor session",
+  "evidenceRefs": [
+    "node --test tests/v0313-r3-final.test.mjs"
+  ],
+  "evidenceRefsTrust": "caller-declared-strings",
+  "evidenceRefsNote": "evidence refs are caller-declared strings; a consumer must resolve existence and outcome before treating them as acceptance evidence",
+  "summary": "实验隔离复审通过（不构成正式生产接收）",
+  "evidenceAuthority": "experimental-isolated-lab",
+  "recordedAt": "2026-12-15T09:10:26.921Z",
+  "formalAcceptanceGranted": false
+}

@@ -10,11 +10,15 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-  ENVELOPE_OPS,
-  FORBIDDEN_PLAN_FLAGS,
-  LEASE_OPS,
-} from '../../../lib/flag-schema.mjs';
+let flagSchemaMod = null;
+try {
+  flagSchemaMod = await import(new URL('../../../lib/flag-schema.mjs', import.meta.url).href);
+} catch {
+  flagSchemaMod = null;
+}
+const ENVELOPE_OPS = flagSchemaMod?.ENVELOPE_OPS || {};
+const FORBIDDEN_PLAN_FLAGS = flagSchemaMod?.FORBIDDEN_PLAN_FLAGS || [];
+const LEASE_OPS = flagSchemaMod?.LEASE_OPS || {};
 
 const ALLOWED_INHERITED_ENV_KEYS = [
   'PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
@@ -137,6 +141,7 @@ function checkScalarFlag(schema, raw, ctxLabel) {
 }
 
 export function validateBatchPlan(plan) {
+  if (!flagSchemaMod) return { ok: false, error: 'core-flag-schema-missing' };
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return { ok: false, error: 'plan must be a JSON object' };
   const badTopKey = Object.keys(plan).find((k) => !ALLOWED_PLAN_KEYS.has(k));
   if (badTopKey) return { ok: false, error: `disallowed top-level plan field: ${badTopKey}` };

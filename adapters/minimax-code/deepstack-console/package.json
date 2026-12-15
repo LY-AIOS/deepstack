@@ -1,0 +1,10 @@
+{
+  "name": "deepstack-console",
+  "version": "0.3.13",
+  "private": true,
+  "type": "module",
+  "mcode": {
+    "schemaVersion": 2,
+    "miniApp": "./miniapp/miniapp.json"
+  }
+}

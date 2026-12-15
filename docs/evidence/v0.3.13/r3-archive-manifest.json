@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL 关键验收材料脱敏持久化归档清单",
+  "date": "2026-12-15",
+  "candidateCodeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+  "redaction": "材料已脱敏：不包含 bearer token、npm 凭据、用户主目录状态内容；仅保留角色/clientId/grantId、公开提交 SHA、哈希与验收结论。",
+  "artifacts": [
+    {
+      "path": "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
+      "bytes": 24642,
+      "sha256": "82ead46610c4792bcdfbf1fdf49a5189c72045969e6001ed214d7ea19a47f357"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
+      "bytes": 14206,
+      "sha256": "236bb6f5ac0fdddc0a588fbbbf7f445c5835bac40101c3f700aa013373c5659d"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
+      "bytes": 10139,
+      "sha256": "d35ef8e4179e6e93dc4a98096a1f9a3672d38cc79f0236229930a27d859c76f0"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
+      "bytes": 3946,
+      "sha256": "dd301dbf61f451bb09d289897f8f2986113a10bc5c2db563f606dfcbb0168512"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
+      "bytes": 3832,
+      "sha256": "c9afd5fb41258b7420ced40daf41e8e220c9d989f388775c307013263d62d531"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/screenshots/r3-piweb-light.png",
+      "bytes": 393579,
+      "sha256": "0526f35383987d52e702788771ec2ac85e38eb410ec14082d403547ace5a2e2b"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png",
+      "bytes": 366776,
+      "sha256": "18b9bcd0815fdb6fd52b38982cb7c01607d4fdd2c82d8b2a69fe816539f0b73c"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r2-06-final-acceptance.json",
+      "bytes": 13844,
+      "sha256": "69dc3273f2cf1228cde916ae00ce11010f204caa3e41dba034ae10722a7444cf"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/r2-02-npm-package-readiness.json",
+      "bytes": 16065,
+      "sha256": "45c65aa483040d32c5117b154c2cd328cba56fa630c952865b8b68ab3ab9f786"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/bridge-requests.json",
+      "bytes": 2282,
+      "sha256": "09da334f31b7b81d1abd74ae24121d7bfe283c0c569d19ac557519dc366f021a"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/bridge-session.json",
+      "bytes": 282,
+      "sha256": "0fd5457b2105101e6564c86a57f4da90f300d07b84046516ff4de27dc2214fab"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/review-evidence.json",
+      "bytes": 1080,
+      "sha256": "e529ff838025603325fa2ff1c96503e811122b4fb0c83318834bc35548c7c2c6"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/workbench-prefs.json",
+      "bytes": 139,
+      "sha256": "b0b6d2e830ac12b0bc876b2af74e914dd9da45f0a9bc57030597b3cddd4a0b90"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/e2e-result.json",
+      "bytes": 31661,
+      "sha256": "34af6b7cf4b0f0ae2bda758efec6617bc87937edf0c335365174d30262717574"
+    },
+    {
+      "path": "docs/evidence/v0.3.13/real-host-artifacts/gateway-config.redacted.json",
+      "bytes": 943,
+      "sha256": "62f63a977aaef6ff85b5608e5578172044626c2796618734a0798204ef97fe45"
+    },
+    {
+      "path": "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json",
+      "bytes": 3010,
+      "sha256": "f1f7c89319a2bcd6e36da0ece1a6b15611fa17373f29cfdf5701c6a21dd25551"
+    }
+  ],
+  "binaryArtifactsNotCommitted": [
+    {
+      "name": "@ly-aios/deepstack@0.3.13 ly-aios-deepstack-0.3.13.tgz",
+      "sizeBytes": 299641,
+      "sha256": "bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762",
+      "note": "制品由 npm pack 生成，哈希已记录于 r3-npm-package-readiness.json；未提交二进制到仓库"
+    }
+  ],
+  "archiveNote": "归档文件均位于仓库 docs/evidence/ 持久化目录，不依赖 /tmp 临时路径。",
+  "residualIssue": {
+    "number": 35,
+    "url": "https://github.com/LY-AIOS/deepstack/issues/35"
+  }
+}

@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "task": "R3-FINAL 最终验收与发布资格索引",
+  "date": "2026-12-15",
+  "branch": "feat/v0.3.13-g0-g4",
+  "pr": 34,
+  "candidate": {
+    "codeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
+    "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
+    "runtimeClosureArtifactCount": 84,
+    "closureEvidenceRebindCommit": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "evidenceHeadSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "note": "R3-FINAL-HOTFIX 代码闭包候选为 69553538（含六轮独立复审 P1/P2 修复）；证据重绑/CI/复审记录 HEAD 为 a5910e6。独立复审 P0=0/P1=0 PASS_WITH_COMMENTS。本轮按 R3-FINAL-HOTFIX 指令仅修复顾问预算与请求登记正确性，Issue #35 既有非阻塞残余保留。",
+    "artifactCount": 84
+  },
+  "gatesRun": {
+    "verify.mjs": {
+      "result": "PASS (31/31)",
+      "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
+    },
+    "node --test tests/*.test.mjs": {
+      "result": "PASS (474/474)",
+      "detail": "exit 0；tests 474 / pass 474 / fail 0 / skipped 0"
+    },
+    "check-plugin.mjs": {
+      "result": "PASS",
+      "detail": "exit 0；OK plugin manifests=3 skills=14 route_cases=10；Skills 五字段路由合同与字节预算未变"
+    },
+    "offline-bench.mjs": {
+      "result": "PASS",
+      "detail": "exit 0；ok=true offlineOnly=true"
+    },
+    "git diff --check": {
+      "result": "PASS",
+      "detail": "exit 0，无空白错误"
+    },
+    "npm pack（最终制品闭包）": {
+      "result": "PASS",
+      "detail": "@ly-aios/deepstack@0.3.13；115 文件；299641 B；unpacked 1104346 B；shasum faf58e645db2e7e092794fa46e3cb2fe0c4472cd；integrity sha512-K2bprOUqq5DL4a6TYToBpmEFMLGKI+XcBagp++G/2tECP+Fel4aFAVCjmUhAqIOV010osgAGZiC+8/qIk4WPhg==；sha256 bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762；敏感文件名扫描 0 命中；敏感内容扫描仅既有非凭据文本",
+      "file": "docs/evidence/v0.3.13/r3-npm-package-readiness.json"
+    },
+    "four-environment exact-SHA CI": {
+      "result": "PASS",
+      "detail": "基线 b1bac32 的 exact-SHA CI（49524436371/49524429347）四环境全 success。R3-FINAL-HOTFIX 候选用例另见 fourEnvironmentExactShaCiHotfix。"
+    },
+    "real host acceptance": {
+      "result": "PASS",
+      "detail": "真实 Pi-Web（最终制品解包）与真实 MiniMax Code Mini App 完成八页/双语/绑定/证据等级/顾问闭环/浅色深色布局验收（见 r3-real-host-acceptance.json）。R3-FINAL-HOTFIX 受影响顾问登记/预算链路的新增隔离真实宿主复验见 r3-final-hotfix-acceptance.json（真实 Pi-Web 加载最终制品并派发扩展 + 真实 serve-gateway CLI + 真实暂存 Mini App 服务端：3 次预算、第 4 次 403、重启后 3/3 与 3 条待处理一致）。"
+    },
+    "fourEnvironmentExactShaCiHotfix": {
+      "result": "PASS",
+      "detail": "a5910e6 exact-SHA CI：push 49566688723 与 pull_request 49566703713 的 validate-windows、validate (ubuntu-latest, 22)、validate (ubuntu-latest, 20)、validate (macos-latest, 20) 四作业全 success；运行时闭包候选 69553538。"
+    }
+  },
+  "independentReview": {
+    "firstPass": {
+      "candidateSha": "af6d21e5883333a2f2eb3d8a7e63ef4c746e5041",
+      "verdict": "PASS_WITH_COMMENTS",
+      "reviewer": "独立只读 Reviewer（verifier 子会话 bg_bedb350c-c491-4a1c-8593-465d11e3c51d）",
+      "findings": [
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "summary": "r2-06 引用的 r3-final-acceptance.json 尚不存在（证据链断链）",
+          "status": "fixed",
+          "resolution": "本文件建立并回填 CI run、门禁与独立评审结论，r2-06 引用有效"
+        },
+        {
+          "id": "P2-1",
+          "severity": "P2",
+          "summary": "顾问预算双源：Pi-Web 本地计数与网关内存计数可能各放行 3 次",
+          "status": "fixed",
+          "resolution": "提交 ec4cbeb 让网关与 Pi-Web 都只按持久化 bridge-requests.json 中未拒绝的 advisor_consult 计数；新增回归断言（文件内 2 条本地请求后网关拒绝第 4 次为 advisor-budget-exhausted）；真实宿主两端均显示 2/3"
+        },
+        {
+          "id": "P2-2",
+          "severity": "P2",
+          "summary": "README/PI-EXTENSION/CHANGELOG 状态路径写为 .deepstack/ 与实际 .git/deepstack/ 不一致",
+          "status": "fixed",
+          "resolution": "提交 ec4cbeb 统一修正文档路径"
+        },
+        {
+          "id": "P2-3",
+          "severity": "P2",
+          "summary": "MiniApp 八页测试为静态 HTML 断言；Windows live runner 跳过 POSIX shim；DEEPSTACK_BRIDGE_CONFIG 无独立单测",
+          "status": "residual_non_blocking",
+          "resolution": "记录为残余；真实宿主已人工验证八页与运行时行为，解析器契约由跨平台 validateAdvisorResponse 单测覆盖，env 入口与 --config 共享解析逻辑"
+        },
+        {
+          "id": "P2-4",
+          "severity": "P2",
+          "summary": "createOpsPiWebGateway 库层未强制 127.0.0.1 与 isolated-experimental-lab（仅 serve-gateway 入口强制）",
+          "status": "residual_non_blocking",
+          "resolution": "记录为残余；正式入口 serve-gateway 已强制并测试，库层加固列入后续版本范围之外"
+        }
+      ]
+    },
+    "reReview": {
+      "status": "passed",
+      "verdict": "PASS_WITH_COMMENTS",
+      "noP0P1": true,
+      "reviewedHeadSha": "9be05d1c93965efb2a99938f08763928b01d251d",
+      "reviewer": "同一独立只读 Reviewer（verifier 子会话 bg_7942b646-a841-4104-a3e3-c8df691fd9b1）",
+      "verified": [
+        "P1-1：r3-final-acceptance.json/r3-archive-manifest.json 已存在且 r2-06 引用有效，归档清单 8 项 bytes/sha256 逐项实测一致",
+        "P2-1：网关与 Pi-Web 预算均按持久化 registry 非 REJECTED 计数，回归断言通过；未绑定拒绝不扣预算断言通过",
+        "P2-2：README/PI-EXTENSION/CHANGELOG 路径已统一为 .git/deepstack/...",
+        "最终 NPM 制品 sha256 376ff459… 与打包实测一致；verify 31/31、check-plugin、定向 48/48、git diff --check 通过；CI run 49519969942/49519956020 对 b132d00 四环境全 success"
+      ],
+      "remainingFindings": [
+        {
+          "id": "P2-1-review-note",
+          "severity": "P2",
+          "summary": "本文件 reReview 仍为 pending 且缺顶层 residual 摘要",
+          "status": "fixed",
+          "resolution": "本次提交更新 reReview 为 passed 并增加顶层 residual 摘要；同步重算归档清单哈希"
+        }
+      ],
+      "notes": "复审未重跑真实宿主界面与 npm registry，仅核对证据与代码/哈希一致。"
+    },
+    "hotfixReview": {
+      "firstPass": {
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 2,
+        "p2": 1,
+        "reviewedHeadSha": "bf0527f6bff3b839126ed4baa1c2a404addbe2fe",
+        "status": "fixed_then_superseded"
+      },
+      "secondPass": {
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 2,
+        "p2": 1,
+        "reviewedHeadSha": "e9a7f469a21514b139e7c44bcb4c1652beb5cdb4",
+        "status": "p1_p2_fixed; pre-evicted legacy data out_of_scope_unreleased"
+      },
+      "thirdPass": {
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 3,
+        "reviewedHeadSha": "4b10644b4a30f2891aa0e17e9e11654f3bc44ab1",
+        "status": "fixed_then_superseded"
+      },
+      "fourthPass": {
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 4,
+        "reviewedHeadSha": "511feb9a2b7d1e0d4062bf0b92b945155fae8521",
+        "status": "fixed_in_06f6d39aca7d1ee539e28ae4333be1be34e5a7c5"
+      },
+      "fifthPass": {
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 4,
+        "reviewedHeadSha": "8bdd8d69dc97a7ede080751ce30476df4e54df05",
+        "status": "fixed_in_235b1df2ef2c556b9b9b84cb5d4859ad59d7d0a9"
+      },
+      "sixthPass": {
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 2,
+        "reviewedHeadSha": "891745719d438b9c07170cb8c9fd3eb648c70303",
+        "status": "fixed_in_6955353836158638e0f6818334b14239eff86c4f"
+      },
+      "seventhPass": {
+        "status": "passed",
+        "verdict": "PASS_WITH_COMMENTS",
+        "p0": 0,
+        "p1": 0,
+        "reviewedHeadSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+        "reviewer": "独立只读 Reviewer（本机 pi -p，模型 auto/glm-5.4；/tmp/ds-review7b-out.txt）",
+        "summary": "六轮修复后独立复审确认 P0=0/P1=0；预算独立于展示历史、待处理不淘汰、读写/登记失败 fail-closed、并发/崩溃窗口幂等、授权绑定反例均无回归；无新增数据库/调度器/第三方依赖。"
+      }
+    }
+  },
+  "qualifications": {
+    "softwareRelease": "READY_FOR_RELEASE（具备发布资格，最终需项目负责人批准合并与发布；未执行合并 main、Tag、Release、npm publish 或生产部署）",
+    "opsExperimental": "PASS（仅隔离实验环境 isolated-experimental-lab 的真实 Pi-Web 与 MiniMax Code 宿主验收）",
+    "opsProduction": "NOT_QUALIFIED（未触碰或验收生产 .90/.93）",
+    "formalManaged": "NOT_QUALIFIED（实验证据与调用方声明身份不构成正式生产接收或正式 Managed 资格）"
+  },
+  "distributionBlockers": [
+    {
+      "code": "ENEEDAUTH",
+      "detail": "npm whoami 返回 ENEEDAUTH，账户未认证"
+    },
+    {
+      "code": "E404_SCOPE_NOT_FOUND",
+      "detail": "@ly-aios scope registry 404（未注册或未授权）"
+    },
+    {
+      "code": "E404_PACKAGE_NOT_FOUND",
+      "detail": "@ly-aios/deepstack 尚未发布（npm view 404）"
+    }
+  ],
+  "prohibitedActionsNotPerformed": [
+    "merge to main",
+    "git tag",
+    "GitHub Release",
+    "npm publish",
+    "production deployment (.90/.93)"
+  ],
+  "evidenceIndex": [
+    "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
+    "docs/evidence/v0.3.13/r3-final-acceptance.json",
+    "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
+    "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
+    "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
+    "docs/evidence/v0.3.13/r3-archive-manifest.json",
+    "docs/evidence/v0.3.13/screenshots/r3-piweb-light.png",
+    "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png",
+    "docs/evidence/v0.3.13/r2-06-final-acceptance.json (追加 supersededBy/corrections，保留历史原文)",
+    "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json (重绑至 69553538)"
+  ],
+  "residual": [
+    {
+      "id": "P2-3",
+      "severity": "P2",
+      "summary": "MiniApp 八页自动化测试为静态 HTML 断言而非运行时渲染；Windows live advisor runner 跳过 POSIX shim stdout 路径（解析器单测跨平台覆盖）；DEEPSTACK_BRIDGE_CONFIG 环境变量入口无独立单测",
+      "scope": "非阻塞残余"
+    },
+    {
+      "id": "P2-4",
+      "severity": "P2",
+      "summary": "createOpsPiWebGateway 库层未强制 127.0.0.1 与 isolated-experimental-lab，约束在正式入口 serve-gateway 强制并测试",
+      "scope": "非阻塞残余"
+    }
+  ],
+  "residualIssue": {
+    "number": 35,
+    "url": "https://github.com/LY-AIOS/deepstack/issues/35",
+    "title": "v0.3.13 R3-FINAL 残余非阻塞改进项（P2）：测试覆盖与库层回环约束"
+  },
+  "rawArtifactsArchive": {
+    "directory": "docs/evidence/v0.3.13/real-host-artifacts/",
+    "files": [
+      "bridge-requests.json",
+      "bridge-session.json",
+      "review-evidence.json",
+      "workbench-prefs.json",
+      "e2e-result.json",
+      "gateway-config.redacted.json"
+    ],
+    "redaction": "递归移除 token/secret/password/credential/apiKey 字段并将隔离实验绝对路径替换为 <isolated-lab>；扫描无 Bearer/测试令牌命中",
+    "note": "关键顾问、Reviewer、恢复/真实宿主材料已脱敏持久化归档，不依赖 /tmp 临时路径作为正式验收证据；哈希见 r3-archive-manifest.json"
+  },
+  "realHostAcceptanceScope": {
+    "verifiedInRealHostThisRound": [
+      "Pi-Web 0.22.2/pi 1.10.0 最终 NPM 制品加载与八页中文投影/EN 切换/浅色深色布局",
+      "Mini App 最终暂存包 publish、八页真实投影、中文/English 切换、实验证据等级展示、Mac 表单发起—远端 Advisor 回答闭环",
+      "整改后网关重启与两端顾问预算 2/3 一致性"
+    ],
+    "carriedVerification": [
+      "断线重连、重复请求/幂等重放、旧 attempt 与越权拒绝：本轮 R3 专项测试与隔离网关 HTTP 端到端覆盖；更早的真实宿主重连与插件生命周期证据见 docs/evidence/v0.3.13/r2-03-host-acceptance.json",
+      "插件安装/启动/关闭/重开/卸载：既有证据见 r2-03-host-acceptance.json 与 r2-06；本轮对最终 MiniApp 包执行 publish（启动）与 open（重开），未卸载/修改用户已安装插件以避免干扰宿主状态"
+    ]
+  },
+  "hotfix": {
+    "evidenceFile": "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
+    "baselineHeadSha": "b1bac32ae5b855674725872afae70871c43f48e7",
+    "codeCommitSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
+    "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
+    "runtimeClosureArtifactCount": 84,
+    "summary": "共享加锁登记模块（预算账本、待处理不淘汰、fail-closed、旧文件折算账本、单死锁安全回收、完整请求指纹幂等、独立有界 requestId 账本、未提交失败可重试、null-prototype 键安全）+ Gateway 并发/崩溃窗口重放合并、grant 自有属性校验、回答回执同步与陈旧回执校准 + Pi-Web 校验与网关一致、未知用量、跨 attempt 拒绝与锁内实时绑定复验；旧实现反例与六轮独立复审 P1/P2 均已修复；新增 16 个判别测试；Issue #35 既有残余保留。",
+    "independentReviewVerdict": "PASS_WITH_COMMENTS (P0=0, P1=0)"
+  }
+}

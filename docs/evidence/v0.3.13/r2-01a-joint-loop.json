@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "task": "R2-01A — ten-tool bridge loop against real Pi-Web (post-bf984f0)",
+  "date": "2026-12-15",
+  "why": "run-joint-e2e.mjs drives the UI with Playwright, which cannot start in this sandbox (mach port EPERM), so the loop was exercised through the same bridge protocol with real components instead: real pi-web 0.22.2, the real gateway, and a real MCP stdio client.",
+  "environment": {
+    "piWeb": "0.22.2 on 127.0.0.1:39051",
+    "model": "lab mock provider on 127.0.0.1:39507 (streaming, 10 words)",
+    "transport": "MCP JSON-RPC 2.0 over stdio → gateway (loopback) → pi-web REST/SSE",
+    "client": "mcp-stdio-server.mjs with a worker grant and a reviewer grant",
+    "repo": "isolated lab git repo"
+  },
+  "toolsExercised": {
+    "project_query": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": null,
+      "nextCursor": null,
+      "deduplicated": null
+    },
+    "claimable_tasks": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": null,
+      "nextCursor": null,
+      "deduplicated": null
+    },
+    "task_submit": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": "dispatched",
+      "nextCursor": null,
+      "deduplicated": false
+    },
+    "task_status": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": "dispatched",
+      "nextCursor": null,
+      "deduplicated": null
+    },
+    "task_message": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": null,
+      "nextCursor": null,
+      "deduplicated": null
+    },
+    "task_control": {
+      "pause": {
+        "httpStatus": 501,
+        "ok": false,
+        "reason": "pause-unsupported-by-host",
+        "phase": "dispatched",
+        "nextCursor": null,
+        "deduplicated": null
+      },
+      "resume": {
+        "httpStatus": 501,
+        "ok": false,
+        "reason": "resume-requires-ops-redispatch",
+        "phase": "dispatched",
+        "nextCursor": null,
+        "deduplicated": null
+      },
+      "note": "501 with explicit reasons pause-unsupported-by-host / resume-requires-ops-redispatch — an honest refusal, not a silent success."
+    },
+    "events_poll": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": null,
+      "nextCursor": 35,
+      "deduplicated": null
+    },
+    "evidence_query": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "phase": null,
+      "nextCursor": null,
+      "deduplicated": null
+    },
+    "advisor_consult": {
+      "accepted": {
+        "httpStatus": 200,
+        "ok": true,
+        "queued": true
+      },
+      "thenRejected": {
+        "httpStatus": 403,
+        "ok": false,
+        "reason": "advisor-budget-exhausted",
+        "keys": [
+          "httpStatus",
+          "ok",
+          "reason"
+        ]
+      },
+      "note": "First consult queued and returned boundedBytes plus authorityBoundary; the second was refused with advisor-budget-exhausted, which is the per-task budget working."
+    },
+    "review_submit": {
+      "httpStatus": 200,
+      "ok": true,
+      "reason": null,
+      "keys": [
+        "httpStatus",
+        "ok",
+        "review",
+        "formalAcceptanceGranted"
+      ],
+      "note": "200 with review and formalAcceptanceGranted fields; reached only after satisfying reviewer role, reviewStatus enum, reviewerSessionId + evidenceRefs, and a candidateSha equal to HEAD."
+    }
+  },
+  "failClosedProofs": [
+    {
+      "case": "token not in the gateway clients map",
+      "observed": "401 unauthorized-client"
+    },
+    {
+      "case": "review_submit from a client without the Reviewer role",
+      "observed": "403 reviewer-role-required"
+    },
+    {
+      "case": "task_message without attempt",
+      "observed": "400 missing-attempt"
+    },
+    {
+      "case": "review_submit with a non-enum verdict",
+      "observed": "400 invalid-review-status"
+    },
+    {
+      "case": "review_submit without reviewerSessionId/evidenceRefs",
+      "observed": "400 missing-review-evidence"
+    },
+    {
+      "case": "second advisor consult past the per-task budget",
+      "observed": "403 advisor-budget-exhausted"
+    }
+  ],
+  "verdict": "PASS (protocol loop, 10/10 tools)",
+  "notCovered": [
+    "Browser-side screenshots and clicks: the original script's Playwright steps were not reproduced.",
+    "A real non-mock model behind the dispatch.",
+    "Real ZCode / MiniMax Code host processes initiating these calls: the MCP client was launched by this session, not by the hosts."
+  ],
+  "honestyNotes": [
+    "Every status above came from the JSON-RPC responses of this run; the harness is in the session tmpdir and is not committed as product code.",
+    "Two earlier attempts failed honestly (401 on a token mismatch, 403 on a missing Reviewer role) and were fixed by correcting the harness, not by loosening the gateway."
+  ]
+}

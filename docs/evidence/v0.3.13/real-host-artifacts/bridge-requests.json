@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "requests": [
+    {
+      "id": "adv-1797325826873-bf9bbb",
+      "kind": "advisor_consult",
+      "status": "ANSWERED",
+      "taskId": "task-r3-ui",
+      "attempt": 1,
+      "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+      "requestId": "r3-ui-adv-1",
+      "question": "请只读评估当前改动是否应先修复工作台事件排序？",
+      "boundedBytes": 202,
+      "truncated": false,
+      "requestedBy": {
+        "clientId": "worker-1",
+        "hostId": "minimax-code",
+        "role": "Worker"
+      },
+      "createdAt": "2026-12-15T09:10:26.873Z",
+      "recommendation": "先按数值 attempt 排序事件文件，再复核 attempt>=10 的状态投影。",
+      "risks": [
+        "字典序会让 10.* 排在 2.* 之前"
+      ],
+      "verifications": [
+        "node --test tests/v0313-r3-final.test.mjs"
+      ],
+      "adopted": null,
+      "readOnly": true,
+      "responseBytes": 247,
+      "answeredBy": {
+        "clientId": "advisor-1",
+        "hostId": "advisor-host",
+        "role": "Advisor"
+      },
+      "answeredAt": "2026-12-15T09:10:26.878Z"
+    },
+    {
+      "id": "adv-1797329057249-0aed03",
+      "kind": "advisor_consult",
+      "status": "ANSWERED",
+      "taskId": "task-r3-ui",
+      "attempt": 1,
+      "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+      "requestId": "mapp-1797329057248",
+      "question": "请只读确认实验隔离证据不得作为正式生产接收。",
+      "boundedBytes": 199,
+      "truncated": false,
+      "requestedBy": {
+        "clientId": "worker-1",
+        "hostId": "minimax-code",
+        "role": "Worker"
+      },
+      "createdAt": "2026-12-15T10:04:17.249Z",
+      "recommendation": "确认：本评审为实验隔离环境证据，不得作为正式生产接收；正式 Managed 仍为 NOT_QUALIFIED。",
+      "risks": [
+        "调用方声明身份 caller-declared 无法由系统证明独立"
+      ],
+      "verifications": [
+        "node --test tests/v0313-r3-final.test.mjs"
+      ],
+      "adopted": true,
+      "readOnly": true,
+      "responseBytes": 311,
+      "answeredBy": {
+        "clientId": "advisor-1",
+        "hostId": "advisor-host",
+        "role": "Advisor"
+      },
+      "answeredAt": "2026-12-15T10:04:42.799Z"
+    }
+  ]
+}

@@ -235,11 +235,15 @@ test('hosts registry separates pi-web from pi-agent and distinguishes historical
   assert.ok(historical311, 'the v0.3.11 Pi Web release smoke must remain recorded');
   assert.equal(historical311.scope, 'historical', '0.3.11 evidence is historical once the canonical version moves');
   assert.equal(historical311.pluginVersion, '0.3.11');
+  const historical312 = piWeb.manualObservations.find((obs) => obs.id === 'piweb-d4d5-lab-20261212');
+  assert.ok(historical312, 'the v0.3.12 Pi Web observation must remain recorded');
+  assert.equal(historical312.scope, 'historical', '0.3.12 evidence is historical once the canonical version moves');
+  assert.equal(historical312.pluginVersion, '0.3.12');
   const current = piWeb.manualObservations.find((obs) => obs.scope === 'current' && obs.pluginVersion === canonical);
   assert.ok(current, 'a current-version Pi Web observation must be recorded');
   assert.equal(current.pluginVersion, canonical);
   assert.equal(current.outcome, 'PASS');
-  assert.deepEqual(current.capabilities, ['session-recovery', 'external-cli'],
+  assert.deepEqual(current.capabilities, ['readonly-execution', 'external-cli', 'session-recovery'],
     'only capabilities actually observed on the current candidate version may be named');
   assert.ok(piWeb.unknown.includes('parallel-agents'), 'the parallel pair must remain unknown');
 

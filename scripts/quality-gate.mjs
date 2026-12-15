@@ -13,7 +13,7 @@ const CATEGORIES = ["format", "lint", "type", "test", "security"];
 const REPORT_STATUS = new Set(["PASS", "FAIL", "NOT_CONFIGURED", "SKIPPED", "NOT_RUN", "TIMEOUT", "REJECTED"]);
 
 function usage() {
-  console.error("Usage: node scripts/quality-gate.mjs <plan|validate|run> ...");
+  console.error("用法：node scripts/quality-gate.mjs <plan|validate|run> ...");
   console.error("  plan <repo> [--manifest <file>] [--compact]");
   console.error("  validate <report.json>");
   console.error("  run <repo> --manifest <file> --mode <readonly|write-authorized> [--category <name>] [--component <id>] [--allow-command <cmd>] [--timeout-ms <n>] [--compact]");

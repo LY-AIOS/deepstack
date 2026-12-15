@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "repoRoot": "<isolated-lab>/work-repo",
+  "port": 8792,
+  "piWebBaseUrl": "http://127.0.0.1:8788",
+  "environment": "isolated-experimental-lab",
+  "clients": [
+    {
+      "clientId": "worker-1",
+      "hostId": "minimax-code",
+      "role": "Worker"
+    },
+    {
+      "clientId": "advisor-1",
+      "hostId": "advisor-host",
+      "role": "Advisor"
+    },
+    {
+      "clientId": "reviewer-1",
+      "hostId": "pi-web",
+      "role": "Reviewer"
+    }
+  ],
+  "grants": [
+    {
+      "id": "gWorker",
+      "clientId": "worker-1",
+      "allowedTools": [
+        "task_submit",
+        "task_message",
+        "task_control",
+        "advisor_consult"
+      ]
+    },
+    {
+      "id": "gAdvisor",
+      "clientId": "advisor-1",
+      "allowedTools": [
+        "advisor_consult"
+      ]
+    },
+    {
+      "id": "gReviewer",
+      "clientId": "reviewer-1",
+      "allowedTools": [
+        "review_submit"
+      ]
+    }
+  ]
+}

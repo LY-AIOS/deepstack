@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "collectedAt": "2026-12-14T04:50:13.702Z",
+  "nodeVersion": "v26.13.0",
+  "platform": "darwin",
+  "arch": "arm64",
+  "governanceChain": {
+    "schema": 1,
+    "command": "bench-chain",
+    "ok": true,
+    "repo": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-bench-F46oQz",
+    "n": 5,
+    "cliChain": {
+      "medianMs": 1413,
+      "samples": 5,
+      "minMs": 1380.11,
+      "p50Ms": 1413.05,
+      "p95Ms": 1420.65,
+      "p99Ms": 1421.56,
+      "maxMs": 1421.79,
+      "totalMs": 7021.48,
+      "processes": 10
+    },
+    "batchChain": {
+      "medianMs": 88.6,
+      "samples": 5,
+      "minMs": 85.59,
+      "p50Ms": 88.61,
+      "p95Ms": 91.87,
+      "p99Ms": 91.98,
+      "maxMs": 92.01,
+      "totalMs": 445.66,
+      "processes": 1,
+      "gitResolutions": 1
+    },
+    "localSpeedup": 15.9,
+    "relaxedBatchChain": {
+      "medianMs": 67.7,
+      "samples": 5,
+      "minMs": 64.22,
+      "p50Ms": 67.7,
+      "p95Ms": 72.44,
+      "p99Ms": 73,
+      "maxMs": 73.14,
+      "totalMs": 341.29,
+      "processes": 1,
+      "ok": true
+    },
+    "hostRoundTrips": {
+      "cli": 10,
+      "batch": 1
+    },
+    "failures": [],
+    "batchFailures": [],
+    "note": "localSpeedup compares process-bound local work only; the host also saves one round trip per operation (the host round trip itself is not measured here)"
+  },
+  "searchBenchmark": {
+    "samplesPerMode": 9,
+    "rwGrepExactCommand": "rg --no-config --no-heading --color=never --hidden --no-ignore -n -- DEEPSTACK_NEEDLE .",
+    "rwGrepGitignoreCommand": "rg --no-config --no-heading --color=never --hidden -n -- DEEPSTACK_NEEDLE .",
+    "rwFindExactCommand": "fd --color=never --hidden --no-ignore --glob mod-1.mjs . .",
+    "rewriteOverhead": {
+      "samples": 9,
+      "minMs": 0.02,
+      "p50Ms": 0.03,
+      "p95Ms": 0.04,
+      "p99Ms": 0.04,
+      "maxMs": 0.04,
+      "totalMs": 0.26
+    },
+    "contentSearch": {
+      "grepTraditional": {
+        "samples": 9,
+        "minMs": 6.25,
+        "p50Ms": 7.06,
+        "p95Ms": 8.4,
+        "p99Ms": 9.07,
+        "maxMs": 9.24,
+        "totalMs": 63.95,
+        "outputBytes": 2762,
+        "estimatedContextTokens": 691,
+        "lines": 42,
+        "omissionCountVsTraditional": 0
+      },
+      "rgNativePiEquivalent": {
+        "samples": 9,
+        "minMs": 8.46,
+        "p50Ms": 9.77,
+        "p95Ms": 10.35,
+        "p99Ms": 10.36,
+        "maxMs": 10.36,
+        "totalMs": 86.24,
+        "outputBytes": 2639,
+        "estimatedContextTokens": 660,
+        "lines": 41,
+        "omissionCountVsTraditional": 1
+      },
+      "rgExactRewrite": {
+        "samples": 9,
+        "minMs": 7.03,
+        "p50Ms": 7.41,
+        "p95Ms": 8.73,
+        "p99Ms": 8.81,
+        "maxMs": 8.83,
+        "totalMs": 69.9,
+        "outputBytes": 2762,
+        "estimatedContextTokens": 691,
+        "lines": 42,
+        "omissionCountVsTraditional": 0
+      },
+      "gitGrepTracked": {
+        "samples": 9,
+        "minMs": 13.91,
+        "p50Ms": 15.53,
+        "p95Ms": 16.32,
+        "p99Ms": 16.56,
+        "maxMs": 16.62,
+        "totalMs": 138.38,
+        "outputBytes": 2639,
+        "estimatedContextTokens": 660,
+        "lines": 41,
+        "omissionCountVsTraditional": 1
+      }
+    },
+    "fileSearch": {
+      "findTraditional": {
+        "samples": 9,
+        "minMs": 4.85,
+        "p50Ms": 5.42,
+        "p95Ms": 6.34,
+        "p99Ms": 6.34,
+        "maxMs": 6.34,
+        "totalMs": 50.31,
+        "outputBytes": 16,
+        "estimatedContextTokens": 4,
+        "lines": 1,
+        "omissionCountVsTraditional": 0
+      },
+      "fdNativePiEquivalent": {
+        "samples": 9,
+        "minMs": 9.48,
+        "p50Ms": 9.89,
+        "p95Ms": 11.96,
+        "p99Ms": 12.69,
+        "maxMs": 12.87,
+        "totalMs": 91.75,
+        "outputBytes": 16,
+        "estimatedContextTokens": 4,
+        "lines": 1,
+        "omissionCountVsTraditional": 0
+      },
+      "fdExactRewrite": {
+        "samples": 9,
+        "minMs": 7.16,
+        "p50Ms": 8.33,
+        "p95Ms": 9.55,
+        "p99Ms": 9.56,
+        "maxMs": 9.57,
+        "totalMs": 75.83,
+        "outputBytes": 32,
+        "estimatedContextTokens": 8,
+        "lines": 2,
+        "omissionCountVsTraditional": 0
+      },
+      "gitLsFilesTracked": {
+        "samples": 9,
+        "minMs": 12.77,
+        "p50Ms": 13.59,
+        "p95Ms": 14.36,
+        "p99Ms": 14.39,
+        "maxMs": 14.4,
+        "totalMs": 121.82,
+        "outputBytes": 14,
+        "estimatedContextTokens": 4,
+        "lines": 1,
+        "omissionCountVsTraditional": 0
+      }
+    },
+    "realRepoSample": {
+      "durationMs": 6.875,
+      "exitCode": 0,
+      "outputBytes": 128,
+      "estimatedContextTokens": 32,
+      "lines": 2
+    }
+  },
+  "recoveryChain": {
+    "samples": 5,
+    "minMs": 197.93,
+    "p50Ms": 200.83,
+    "p95Ms": 209.14,
+    "p99Ms": 210.15,
+    "maxMs": 210.4,
+    "totalMs": 1012.21
+  },
+  "liveHostMetrics": {
+    "piWebRoundtripMs": {
+      "samples": 6,
+      "minMs": 1.97,
+      "p50Ms": 2.34,
+      "p95Ms": 2.54,
+      "p99Ms": 2.57,
+      "maxMs": 2.58,
+      "totalMs": 13.65
+    },
+    "osKernelGitProcessCountInOpaqueLlmStream": "UNKNOWN"
+  }
+}
