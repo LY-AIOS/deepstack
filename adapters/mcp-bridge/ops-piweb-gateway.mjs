@@ -6,6 +6,7 @@
  * Does NOT issue production Managed grants or bypass Writer Lease / Task Envelope.
  */
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -963,6 +964,9 @@ export function createOpsPiWebGateway({
         attempt: taskRec.attempt,
         sessionId: taskRec.sessionId,
         requestId: req.requestId,
+        // Hash of the full gateway idempotency fingerprint (includes evidence and pre-truncation
+        // content) so registry-level dedup never conflates bounded/truncated inputs.
+        requestFingerprint: crypto.createHash('sha256').update(idempotencyFingerprint(req, client)).digest('hex'),
         question: typeof bounded.payload.question === 'string' && bounded.payload.question.trim()
           ? bounded.payload.question
           : req.question.trim().slice(0, 1024),

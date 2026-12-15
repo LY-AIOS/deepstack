@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { cleanGitEnv, spawnGit } from '../lib/git-env.mjs';
 import { createOpsPiWebGateway } from '../adapters/mcp-bridge/ops-piweb-gateway.mjs';
@@ -1191,10 +1191,128 @@ test('R3 hotfix: retry after crash before receipt snapshot reuses the registered
     const conflict = await call2('advisor_consult', { ...payload, question: 'different content' });
     assert.equal(conflict.status, 409, JSON.stringify(conflict.body));
     assert.equal(conflict.body.reason, 'idempotency-key-conflict');
+    // Same question but different evidence must also conflict (full fingerprint, not bounded text).
+    const evidenceConflict = await call2('advisor_consult', { ...payload, evidence: { note: 'changed evidence' } });
+    assert.equal(evidenceConflict.status, 409, JSON.stringify(evidenceConflict.body));
+    assert.equal(evidenceConflict.body.reason, 'idempotency-key-conflict');
+    const trimFile = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(trimFile.requests.filter((r) => r.taskId === 'task-crash').length, 1);
+    assert.equal(trimFile.advisorCallsByTask['task-crash'], 1);
     const poll = await call2('events_poll', { ...base, cursor: 0 });
     assert.equal(poll.status, 200);
     assert.equal(poll.body.advisorBudget.callsUsed, 1);
     assert.equal(poll.body.accepted.filter((e) => e.type === 'advisor_requested' && e.taskId === 'task-crash').length, 1);
+  } finally {
+    await restarted?.stop().catch(() => {});
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: dead-holder lock is reclaimed while a live holder is never stolen', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'lock-sub', taskId: 'task-lock', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-lock', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const lockDir = path.join(h.dsDir, 'bridge-requests.lock');
+    fs.mkdirSync(lockDir);
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    assert.throws(() => process.kill(dead, 0), (error) => error.code === 'ESRCH');
+    fs.writeFileSync(path.join(lockDir, `owner-${dead}-dead.json`), JSON.stringify({ pid: dead, host: os.hostname(), token: 'dead' }));
+    const res = await h.call('advisor_consult', {
+      requestId: 'lock-reclaim', ...base, question: 'after crash', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(fs.existsSync(lockDir), false, 'dead holder lock must be reclaimed');
+    fs.mkdirSync(lockDir);
+    try {
+      fs.writeFileSync(path.join(lockDir, 'owner-live.json'), JSON.stringify({ pid: process.pid, host: os.hostname(), token: 'live' }));
+      const blocked = await registerAdvisorRequestAsync(h.dsDir, {
+        item: { id: 'live-blocked', kind: 'advisor_consult', status: 'PENDING_ADVISOR', taskId: 'task-lock-live', attempt: 1, sessionId: 's', question: 'q' },
+        lockTimeoutMs: 100,
+      });
+      assert.equal(blocked.ok, false);
+      assert.equal(blocked.reason, 'advisor-registry-busy');
+      assert.equal(fs.existsSync(lockDir), true, 'live holder lock must never be stolen');
+    } finally {
+      fs.rmSync(lockDir, { recursive: true, force: true });
+    }
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: trimmed history keeps requestId idempotency without recharging budget', async () => {
+  const h = await harness();
+  let restarted = null;
+  const startRestarted = async () => {
+    restarted = createOpsPiWebGateway({
+      repoRoot: h.repo,
+      piWebBaseUrl: 'http://127.0.0.1:' + h.stub.port,
+      clients: CLIENTS,
+      grants: {
+        gWorker: { repo: h.repo, clientId: 'worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
+        gWorkerAdv: { repo: h.repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
+        gAdvisor: { repo: h.repo, clientId: 'advisor-1', role: 'Advisor', allowedTools: ['advisor_consult'] },
+      },
+    });
+    await restarted.start();
+    return (tool, extra, token = 'tokWorker') => restarted.handleToolCall(
+      { tool, requestId: extra.requestId || ('trim-r-' + Math.random()), ...extra }, clientFor(token),
+    );
+  };
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'trim-sub', taskId: 'task-trim-dedup', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-trim-dedup', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const payload = {
+      requestId: 'trim-dedup-q', ...base, question: 'trimmed idempotency', authorization: { grantId: 'gWorkerAdv' },
+    };
+    const first = await h.call('advisor_consult', { ...payload });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const ans = await h.call('advisor_consult', {
+      requestId: 'trim-dedup-a', ...base, bridgeRequestId: first.body.bridgeRequestId,
+      response: { recommendation: 'ok' }, authorization: { grantId: 'gAdvisor' },
+    }, 'tokAdvisor');
+    assert.equal(ans.status, 200, JSON.stringify(ans.body));
+    for (let i = 0; i < 55; i += 1) {
+      const other = await registerAdvisorRequestAsync(h.dsDir, {
+        item: {
+          id: 'trim-filler-' + i, kind: 'advisor_consult', status: 'PENDING_ADVISOR',
+          taskId: 'task-trim-filler-' + i, attempt: 1, sessionId: 's-fill', question: 'fill ' + i,
+        },
+      });
+      assert.equal(other.ok, true, JSON.stringify(other));
+    }
+    const answeredOthers = await withAdvisorRegistryAsync(h.dsDir, (registry) => {
+      for (const request of registry.requests) {
+        if (request && typeof request.taskId === 'string' && request.taskId.startsWith('task-trim-filler-')) request.status = 'ANSWERED';
+      }
+      return { write: true, status: 200, body: { ok: true } };
+    });
+    assert.equal(answeredOthers.ok, true);
+    const regPath = path.join(h.dsDir, 'bridge-requests.json');
+    const trimmed = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    assert.equal(trimmed.requests.some((r) => r.taskId === 'task-trim-dedup'), false, 'display record was trimmed');
+    assert.equal(trimmed.advisorCallsByTask['task-trim-dedup'], 1);
+    assert.ok(trimmed.advisorRequestsByRequestId['trim-dedup-q'], 'requestId ledger survives history trim');
+    await h.gateway.stop();
+    const statePath = path.join(h.dsDir, 'bridge-state.json');
+    const snap = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    snap.requests = [];
+    fs.writeFileSync(statePath, JSON.stringify(snap), 'utf8');
+    const call2 = await startRestarted();
+    const retry = await call2('advisor_consult', { ...payload });
+    assert.equal(retry.status, 200, JSON.stringify(retry.body));
+    assert.equal(retry.body.deduplicated, true, 'trimmed history must still deduplicate by requestId');
+    assert.equal(retry.body.bridgeRequestId, first.body.bridgeRequestId);
+    const after = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    assert.equal(after.advisorCallsByTask['task-trim-dedup'], 1, 'no extra budget charge after trim');
+    assert.equal(after.requests.some((r) => r.taskId === 'task-trim-dedup'), false);
   } finally {
     await restarted?.stop().catch(() => {});
     await h.teardown();
