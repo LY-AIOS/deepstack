@@ -3,11 +3,12 @@
   "task": "R2-06 — final acceptance and independent review",
   "date": "2026-12-15",
   "candidate": {
-    "sha": "bf6a71c0fdf88c983d2b7669ee75575c85beb4ca",
+    "sha": "fa74363abe359e48ea9611e4be4b19dbdfb3be58",
     "tree": "03021f7a2ea468dba966e81347ead1849fe7facd",
     "branch": "feat/v0.3.13-g0-g4",
     "pr": 34,
-    "runtimeClosureCandidate": "331b0e6 (tree 8f210d85…, manifest 4575e3f7…, 82 artifacts, rebound by 543c868)"
+    "runtimeClosureCandidate": "331b0e6 (tree 8f210d85…, manifest 4575e3f7…, 82 artifacts, rebound by 543c868)",
+    "note": "Candidate after the MCP interop fix; K01-K04 rebound to this candidate."
   },
   "gatesRun": {
     "check-plugin.mjs": {
@@ -27,12 +28,12 @@
       "detail": "113 files, 263317 B tarball, 966723 B unpacked, shasum 675a352b...; regenerated after the D-01 fix, so the earlier 8464c1b pack hash is superseded"
     },
     "verify.mjs": {
-      "result": "PASS on real CI (4 environments)",
-      "detail": "Locally 30/31 because the internal node-test-suite aggregate hits sandbox permissions. On the exact-SHA CI run for f50846b, validate.yml's first gate is `node scripts/verify.mjs` (which runs the entire tests/ suite internally) and all four jobs concluded success, so verify.mjs passes in full on real runners."
+      "result": "PASS (31/31)",
+      "detail": "node scripts/verify.mjs exited 0 with passed 31 on 2026-12-15 at candidate fa74363."
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS on real CI (4 environments)",
-      "detail": "Locally 444 tests / 436 pass / 8 fail, all 8 sandbox-permission artifacts. The same suite runs inside verify.mjs in CI and passed on ubuntu-20, ubuntu-22, macos and windows at f50846b."
+      "result": "PASS (447/447)",
+      "detail": "447 tests, 447 pass, 0 fail, exit 0 at candidate fa74363. The 8 failures seen earlier in this session were environment-permission artifacts (install-hooks, readonly-guard, CRLF marker, dual npm pack); in this run the same tests passed."
     },
     "four-environment exact-SHA CI": {
       "result": "PASS",
@@ -101,5 +102,10 @@
     "Four-environment exact-SHA CI on the final head, whose first gate is verify.mjs running the entire suite.",
     "Two independent reviews, including full-delivery scope with no P0/P1.",
     "D-01 fixed with unit red/green and real pi-web host evidence."
+  ],
+  "newFindingsThisRound": [
+    "Real ZCode host loaded the DeepStack MCP (10 tools) and called project_query (200) and task_submit (200) in-host.",
+    "That host exposed an interop defect the mock harness could not: cursor arriving as the string \"0\" was rejected as invalid-event-cursor. Fixed by normalising cursor/attempt at the gateway entry, with a test covering both acceptance and rejection.",
+    "serve-gateway.mjs gained grant support so a host can actually submit tasks."
   ]
 }
