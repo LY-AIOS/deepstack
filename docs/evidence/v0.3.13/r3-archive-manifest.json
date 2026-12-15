@@ -2,18 +2,18 @@
   "schema": 1,
   "task": "R3-FINAL 关键验收材料脱敏持久化归档清单",
   "date": "2026-12-15",
-  "candidateCodeCommitSha": "08d3d10389bb926a0d398668e8efb81c8a0d091a",
+  "candidateCodeCommitSha": "06f6d39aca7d1ee539e28ae4333be1be34e5a7c5",
   "redaction": "材料已脱敏：不包含 bearer token、npm 凭据、用户主目录状态内容；仅保留角色/clientId/grantId、公开提交 SHA、哈希与验收结论。",
   "artifacts": [
     {
       "path": "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
-      "bytes": 15838,
-      "sha256": "84f957d34f4ee4e775918fddf1e8a24e92095ed622e2e2668de5d64a740fb13a"
+      "bytes": 18278,
+      "sha256": "949b868b75fa21d7a5d7a2c390ee2fb326b38bbea5454122bf92ffba2ab4bb6b"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
-      "bytes": 12582,
-      "sha256": "b24f966eafedbbbbf777d54dcc59770475438857d7cadce9728f7f62a5c5283a"
+      "bytes": 12805,
+      "sha256": "a52d550329f5cb3529229e7b6a06e9331c079eeef971fcc01dbcc079484ede5c"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",
@@ -22,8 +22,8 @@
     },
     {
       "path": "docs/evidence/v0.3.13/r3-npm-package-readiness.json",
-      "bytes": 3978,
-      "sha256": "42c2a5a153db12ee285c8e60daa71ca218e878ae5ce48522a026d4dd1da912b4"
+      "bytes": 3989,
+      "sha256": "dd6612f152a585dea8e0d52179f2d6f8eb3a755cc74f762ee5a8b1daaf8143b7"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
@@ -83,14 +83,14 @@
     {
       "path": "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json",
       "bytes": 3010,
-      "sha256": "b8e00bd8f3767b78c249a785c4ee8413e71fc6244a31c435cc231235c91f1267"
+      "sha256": "85e33df08e6b5e750df47177fc7a4c873f4457058c37b15b898830d92636cf23"
     }
   ],
   "binaryArtifactsNotCommitted": [
     {
       "name": "@ly-aios/deepstack@0.3.13 ly-aios-deepstack-0.3.13.tgz",
-      "sizeBytes": 298165,
-      "sha256": "35b3da00002b52575f756bf750bb6dd74a58fbaf620bd83485bc31b30208fd14",
+      "sizeBytes": 298329,
+      "sha256": "23a62f9a4c210940b2058f93f977c577846863d78701f7cf8cd1c645ecb9d460",
       "note": "制品由 npm pack 生成，哈希已记录于 r3-npm-package-readiness.json；未提交二进制到仓库"
     }
   ],
