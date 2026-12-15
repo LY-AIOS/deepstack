@@ -1280,6 +1280,12 @@ test('R3 hotfix: trimmed history keeps requestId idempotency without recharging 
       response: { recommendation: 'ok' }, authorization: { grantId: 'gAdvisor' },
     }, 'tokAdvisor');
     assert.equal(ans.status, 200, JSON.stringify(ans.body));
+    // Replay while the gateway receipt is still cached must not report stale pending status.
+    const cachedReplay = await h.call('advisor_consult', { ...payload });
+    assert.equal(cachedReplay.status, 200, JSON.stringify(cachedReplay.body));
+    assert.equal(cachedReplay.body.deduplicated, true);
+    assert.equal(cachedReplay.body.queued, false, 'cached replay after answer must not report pending');
+    assert.equal(cachedReplay.body.status, 'ANSWERED');
     for (let i = 0; i < 55; i += 1) {
       const other = await registerAdvisorRequestAsync(h.dsDir, {
         item: {
@@ -1347,6 +1353,94 @@ test('R3 hotfix: idempotency fingerprint keeps __proto__ keys distinct', async (
     assert.equal(file.requests.filter((r) => r.taskId === 'task-proto').length, 1);
     assert.equal(file.advisorCallsByTask['task-proto'], 1);
   } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: requestId ledger handles constructor and __proto__ keys as own entries', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'keys-sub', taskId: 'task-keys', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-keys', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const first = await h.call('advisor_consult', {
+      requestId: 'constructor', ...base, question: 'first key', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const second = await h.call('advisor_consult', {
+      requestId: '__proto__', ...base, question: 'second key', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(Object.prototype.hasOwnProperty.call(file.advisorRequestsByRequestId, 'constructor'), true);
+    assert.equal(Object.prototype.hasOwnProperty.call(file.advisorRequestsByRequestId, '__proto__'), true);
+    assert.equal(file.advisorRequestsByRequestId.constructor.id, first.body.bridgeRequestId);
+    assert.equal(file.advisorCallsByTask['task-keys'], 2);
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: inherited grant names are rejected for advisor answer authorization', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'grant-sub', taskId: 'task-grant', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-grant', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const queued = await h.call('advisor_consult', {
+      requestId: 'grant-q', ...base, question: 'needs grant', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(queued.status, 200, JSON.stringify(queued.body));
+    for (const badGrant of ['constructor', '__proto__', 'toString']) {
+      const denied = await h.call('advisor_consult', {
+        requestId: 'grant-bad-' + badGrant, ...base, bridgeRequestId: queued.body.bridgeRequestId,
+        response: { recommendation: 'should not pass' }, authorization: { grantId: badGrant },
+      }, 'tokAdvisor');
+      assert.equal(denied.status, 403, badGrant + ': ' + JSON.stringify(denied.body));
+      assert.equal(denied.body.reason, 'invalid-or-revoked-grant');
+    }
+    const ok = await h.call('advisor_consult', {
+      requestId: 'grant-ok', ...base, bridgeRequestId: queued.body.bridgeRequestId,
+      response: { recommendation: 'legit answer' }, authorization: { grantId: 'gAdvisor' },
+    }, 'tokAdvisor');
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of registering dead bindings', async () => {
+  const h = await harness();
+  let piweb = null;
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'cross-sub', taskId: 'task-cross', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-cross', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    fs.writeFileSync(path.join(h.dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: base.taskId, sessionRef: base.sessionId,
+      attempt: base.attempt, cursor: 1,
+    }), 'utf8');
+    const taskDir = path.join(h.dsDir, 'envelopes', base.taskId);
+    fs.mkdirSync(taskDir, { recursive: true });
+    fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: base.taskId, package: null }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '2.dispatched.json'), JSON.stringify({ attempt: base.attempt + 1, class: 'dispatched' }), 'utf8');
+    piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-cross');
+    piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'cross attempt request' });
+    const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
+    assert.equal(history.length, 1, JSON.stringify(history));
+    assert.equal(history[0].status, 'REJECTED', 'cross-attempt binding must be rejected locally');
+    assert.match(history[0].recommendation, /不一致/);
+    const regPath = path.join(h.dsDir, 'bridge-requests.json');
+    assert.equal(fs.existsSync(regPath), false, 'rejected binding must not write a registry record');
+    assert.equal(piweb.claim.data.props().advisor.callsUsed, 0);
+  } finally {
+    await piweb?.close?.();
     await h.teardown();
   }
 });

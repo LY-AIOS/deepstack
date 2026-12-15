@@ -238,7 +238,9 @@ export function createOpsPiWebGateway({
 
   function validateGrant(req, client) {
     const grantId = req.authorization?.grantId;
-    const grant = grantId ? grants[grantId] : null;
+    const grant = typeof grantId === 'string' && Object.prototype.hasOwnProperty.call(grants, grantId)
+      ? grants[grantId]
+      : null;
     if (!grant || grant.revoked) {
       return { ok: false, reason: 'invalid-or-revoked-grant' };
     }
@@ -836,6 +838,7 @@ export function createOpsPiWebGateway({
         if (!dsDir) {
           return { status: 409, body: { ok: false, reason: 'advisor-registry-unavailable' } };
         }
+        let answeredOriginalRequestId = null;
         const tx = await withAdvisorRegistryAsync(dsDir, (cur) => {
           const item = (cur.requests || []).find((r) => r && r.id === bridgeRequestId);
           if (!item) return { write: false, status: 404, body: { ok: false, reason: 'unknown-advisor-request' } };
@@ -879,12 +882,16 @@ export function createOpsPiWebGateway({
           item.answeredBy = { clientId: client.clientId, hostId: client.hostId, role: client.role || null };
           item.answeredAt = new Date().toISOString();
           if (typeof item.requestId === 'string' && item.requestId.trim()
-            && cur.advisorRequestsByRequestId && cur.advisorRequestsByRequestId[item.requestId]) {
-            cur.advisorRequestsByRequestId = {
-              ...cur.advisorRequestsByRequestId,
-              [item.requestId]: { ...cur.advisorRequestsByRequestId[item.requestId], status: 'ANSWERED' },
+            && cur.advisorRequestsByRequestId
+            && Object.prototype.hasOwnProperty.call(cur.advisorRequestsByRequestId, item.requestId)) {
+            cur.advisorRequestsByRequestId[item.requestId] = {
+              ...cur.advisorRequestsByRequestId[item.requestId],
+              status: 'ANSWERED',
             };
           }
+          answeredOriginalRequestId = typeof item.requestId === 'string' && item.requestId.trim()
+            ? item.requestId
+            : null;
           return {
             write: true,
             status: 200,
@@ -901,6 +908,14 @@ export function createOpsPiWebGateway({
         });
         if (!tx.ok) {
           return { status: 503, body: { ok: false, reason: tx.reason, retryable: true } };
+        }
+        if (tx.write === true && answeredOriginalRequestId) {
+          // The cached queued receipt must not keep reporting a request as pending after it is answered.
+          const cached = requestsById.get(answeredOriginalRequestId);
+          if (cached && cached.body) {
+            cached.body = { ...cached.body, queued: false, status: 'ANSWERED' };
+            persistSnapshot();
+          }
         }
         if (tx.write === true && taskRec) {
           appendTaskEvent(taskRec, 'advisor_answered', {

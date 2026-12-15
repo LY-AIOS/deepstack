@@ -1344,8 +1344,11 @@ export function createDeepStackExtension(options = {}) {
                   const mode = state.workbenchPrefs.advisorMode || 'manual';
                   const q = message.question.trim().slice(0, 500);
                   const snapNow = state.readonlySnapshot || {};
-                  const boundTaskId = snapNow.taskId || snapNow.bridgeSession?.taskId || null;
-                  const boundAttempt = snapNow.attempt ?? snapNow.bridgeSession?.attempt ?? null;
+                  const boundTaskId = snapNow.bridgeSession?.taskId || snapNow.taskId || null;
+                  const sessionAttempt = Number.isInteger(snapNow.bridgeSession?.attempt) ? snapNow.bridgeSession.attempt : null;
+                  const envelopeAttempt = Number.isInteger(snapNow.attempt) ? snapNow.attempt : null;
+                  const bindingMismatch = sessionAttempt !== null && envelopeAttempt !== null && sessionAttempt !== envelopeAttempt;
+                  const boundAttempt = sessionAttempt ?? envelopeAttempt;
                   const boundSessionId = snapNow.bridgeSession?.sessionRef || null;
                   const pushLocalHistory = (entry) => {
                     state.workbenchPrefs.advisorHistory = [
@@ -1363,18 +1366,23 @@ export function createDeepStackExtension(options = {}) {
                       recommendation: uiLocale === 'zh' ? '技术顾问模式已关闭。' : 'Advisor is OFF.',
                     });
                     redraw();
-                  } else if (!boundTaskId || !Number.isInteger(boundAttempt) || !boundSessionId) {
-                    // Every advisor request must bind task, attempt and session; an unbound ask is
-                    // rejected instead of writing a request nobody can answer within the contract.
+                  } else if (!boundTaskId || !Number.isInteger(boundAttempt) || !boundSessionId || bindingMismatch) {
+                    // Every advisor request must bind task, attempt and session consistently; an
+                    // unbound or cross-attempt ask is rejected instead of registering a request
+                    // nobody can answer within the contract.
                     pushLocalHistory({
                       id: `adv-${Date.now()}`,
                       question: q,
                       executionKind: 'ui-queued-request',
                       status: 'REJECTED',
                       readOnly: true,
-                      recommendation: uiLocale === 'zh'
-                        ? '需要先绑定任务、尝试次数与会话，才能发起技术顾问咨询。'
-                        : 'Bind a task, attempt and session before consulting the advisor.',
+                      recommendation: bindingMismatch
+                        ? (uiLocale === 'zh'
+                          ? '任务尝试次数与会话绑定不一致，请先重新绑定当前尝试与会话。'
+                          : 'Task attempt and session binding disagree; rebind the current attempt and session.')
+                        : (uiLocale === 'zh'
+                          ? '需要先绑定任务、尝试次数与会话，才能发起技术顾问咨询。'
+                          : 'Bind a task, attempt and session before consulting the advisor.'),
                     });
                     redraw();
                   } else {
@@ -1511,7 +1519,9 @@ export function createDeepStackExtension(options = {}) {
     const advisorLedger = snap.advisorCallsByTask && typeof snap.advisorCallsByTask === 'object' && !Array.isArray(snap.advisorCallsByTask)
       ? snap.advisorCallsByTask
       : {};
-    const ledgerCallsUsed = currentTaskIdForAdvisor && Number.isInteger(advisorLedger[currentTaskIdForAdvisor])
+    const ledgerCallsUsed = currentTaskIdForAdvisor
+      && Object.prototype.hasOwnProperty.call(advisorLedger, currentTaskIdForAdvisor)
+      && Number.isInteger(advisorLedger[currentTaskIdForAdvisor])
       ? advisorLedger[currentTaskIdForAdvisor]
       : 0;
     const taskReqs = bridgeReqs.filter((r) => r && r.kind === 'advisor_consult'

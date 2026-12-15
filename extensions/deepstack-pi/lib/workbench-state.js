@@ -159,7 +159,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   let activeOps = [];
   let bridgeSession = null;
   let bridgeRequests = [];
-  let advisorCallsByTask = {};
+  let advisorCallsByTask = Object.create(null);
   let advisorRegistryError = null;
   let reviewEvidence = null;
   let ciEvidence = null;
@@ -188,7 +188,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     if (bReqs && typeof bReqs === 'object' && bReqs.advisorCallsByTask
       && typeof bReqs.advisorCallsByTask === 'object' && !Array.isArray(bReqs.advisorCallsByTask)) {
       for (const [taskId, count] of Object.entries(bReqs.advisorCallsByTask)) {
-        if (Number.isInteger(count) && count >= 0) advisorCallsByTask[taskId] = count;
+        if (typeof taskId === 'string' && Number.isInteger(count) && count >= 0) advisorCallsByTask[taskId] = count;
       }
     }
     reviewEvidence = revEv && typeof revEv === 'object' ? revEv : null;
