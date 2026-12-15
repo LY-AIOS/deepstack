@@ -1444,3 +1444,93 @@ test('R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of regist
     await h.teardown();
   }
 });
+
+test('R3 hotfix: stale cached queued receipt reconciles with answered registry after restart', async () => {
+  const h = await harness();
+  let restarted = null;
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'ans-cache-sub', taskId: 'task-ans-cache', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-ans-cache', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const payload = {
+      requestId: 'ans-cache-q', ...base, question: 'cache reconcile', authorization: { grantId: 'gWorkerAdv' },
+    };
+    const first = await h.call('advisor_consult', { ...payload });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const ans = await h.call('advisor_consult', {
+      requestId: 'ans-cache-a', ...base, bridgeRequestId: first.body.bridgeRequestId,
+      response: { recommendation: 'ok' }, authorization: { grantId: 'gAdvisor' },
+    }, 'tokAdvisor');
+    assert.equal(ans.status, 200, JSON.stringify(ans.body));
+    await h.gateway.stop();
+    const statePath = path.join(h.dsDir, 'bridge-state.json');
+    const snap = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const receiptEntry = (snap.requests || []).find((entry) => entry && entry[0] === 'ans-cache-q');
+    assert.ok(receiptEntry, 'queued receipt must exist in snapshot');
+    receiptEntry[1].body = { ...receiptEntry[1].body, queued: true, status: 'PENDING_ADVISOR' };
+    fs.writeFileSync(statePath, JSON.stringify(snap), 'utf8');
+    restarted = createOpsPiWebGateway({
+      repoRoot: h.repo,
+      piWebBaseUrl: 'http://127.0.0.1:' + h.stub.port,
+      clients: CLIENTS,
+      grants: {
+        gWorker: { repo: h.repo, clientId: 'worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
+        gWorkerAdv: { repo: h.repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
+        gAdvisor: { repo: h.repo, clientId: 'advisor-1', role: 'Advisor', allowedTools: ['advisor_consult'] },
+      },
+    });
+    await restarted.start();
+    const call2 = (tool, extra, token = 'tokWorker') => restarted.handleToolCall(
+      { tool, requestId: extra.requestId || ('ans-r-' + Math.random()), ...extra }, clientFor(token),
+    );
+    const replay = await call2('advisor_consult', { ...payload });
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.equal(replay.body.deduplicated, true);
+    assert.equal(replay.body.queued, false, 'stale queued receipt must reconcile with answered registry');
+    assert.equal(replay.body.status, 'ANSWERED');
+    assert.equal(replay.body.bridgeRequestId, first.body.bridgeRequestId);
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(file.advisorCallsByTask['task-ans-cache'], 1);
+    assert.equal(file.requests.find((r) => r.id === first.body.bridgeRequestId).status, 'ANSWERED');
+  } finally {
+    await restarted?.stop().catch(() => {});
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: Pi-Web re-verifies live binding inside registration when snapshot is stale', async () => {
+  const h = await harness();
+  let piweb = null;
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'stale-snap-sub', taskId: 'task-stale-snap', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-stale-snap', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    fs.writeFileSync(path.join(h.dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: base.taskId, sessionRef: base.sessionId,
+      attempt: base.attempt, cursor: 1,
+    }), 'utf8');
+    const taskDir = path.join(h.dsDir, 'envelopes', base.taskId);
+    fs.mkdirSync(taskDir, { recursive: true });
+    fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: base.taskId, package: null }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.dispatched.json'), JSON.stringify({ attempt: base.attempt, class: 'dispatched' }), 'utf8');
+    piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-stale-snap');
+    assert.equal(piweb.claim.data.props().envelope.attempt, base.attempt);
+    // Envelope advances after the workbench snapshot was taken; the session stays on attempt 1.
+    fs.writeFileSync(path.join(taskDir, '2.dispatched.json'), JSON.stringify({ attempt: base.attempt + 1, class: 'dispatched' }), 'utf8');
+    piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'stale snapshot request' });
+    const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
+    assert.equal(history.length, 1, JSON.stringify(history));
+    assert.equal(history[0].status, 'REJECTED', 'live binding re-check must reject a stale snapshot');
+    assert.equal(history[0].failureReason, 'advisor-binding-stale');
+    assert.match(history[0].recommendation, /绑定已变化/);
+    const regPath = path.join(h.dsDir, 'bridge-requests.json');
+    assert.equal(fs.existsSync(regPath), false, 'rejected stale binding must not write a registry record');
+  } finally {
+    await piweb?.close?.();
+    await h.teardown();
+  }
+});

@@ -140,6 +140,39 @@ export async function saveWorkbenchPrefsAsync(dsDir, prefs = {}) {
   }
 }
 
+export async function verifyAdvisorBindingAsync(repoRoot, { taskId, attempt, sessionId } = {}) {
+  if (!repoRoot || typeof taskId !== 'string' || !taskId.trim()
+    || typeof sessionId !== 'string' || !sessionId.trim()) {
+    return { ok: false, reason: 'advisor-binding-stale' };
+  }
+  const dsDir = await resolveDeepstackDirAsync(repoRoot);
+  if (!dsDir) return { ok: false, reason: 'advisor-registry-unavailable' };
+  const session = await readJsonOrNullAsync(path.join(dsDir, 'bridge-session.json'));
+  if (!session || typeof session !== 'object') return { ok: false, reason: 'advisor-binding-stale' };
+  if (session.taskId !== taskId || session.sessionRef !== sessionId) {
+    return { ok: false, reason: 'advisor-binding-stale' };
+  }
+  if (Number.isInteger(session.attempt) && session.attempt !== attempt) {
+    return { ok: false, reason: 'advisor-binding-stale' };
+  }
+  const taskDir = path.join(dsDir, 'envelopes', taskId);
+  const entries = await listDirSafeAsync(taskDir);
+  const hasTaskJson = entries.some((entry) => entry.isFile && entry.isFile() && entry.name === 'task.json');
+  if (hasTaskJson) {
+    let maxAttempt = 1;
+    for (const entry of entries) {
+      if (!entry.isFile || !entry.isFile()) continue;
+      const match = entry.name.match(EVENT_FILE_RE);
+      if (!match) continue;
+      const evData = await readJsonOrNullAsync(path.join(taskDir, entry.name));
+      const eventAttempt = evData && Number.isInteger(evData.attempt) ? evData.attempt : Number(match[1]);
+      maxAttempt = Math.max(maxAttempt, eventAttempt);
+    }
+    if (maxAttempt !== attempt) return { ok: false, reason: 'advisor-binding-stale' };
+  }
+  return { ok: true };
+}
+
 export async function collectWorkbenchRuntimeSnapshotAsync({
   repoRoot,
   deepstackRoot,

@@ -424,7 +424,25 @@ export function createOpsPiWebGateway({
           return { status: 409, body: { ok: false, reason: 'idempotency-key-conflict' } };
         }
         // A replay must not turn a refused dispatch into a success.
-        return { status: cached.httpStatus || 200, body: { ...cached.body, deduplicated: true } };
+        let cachedBody = cached.body;
+        if (req.tool === 'advisor_consult' && cachedBody && cachedBody.status === 'PENDING_ADVISOR' && dsDir) {
+          // A crash between answering the registry and rewriting the receipt snapshot can leave
+          // a stale queued receipt: reconcile it against the durable registry before replay.
+          const registryRead = await readAdvisorRegistryAsync(dsDir);
+          if (!registryRead.ok) {
+            return { status: 503, body: { ok: false, reason: registryRead.reason, retryable: true } };
+          }
+          const current = registryRead.registry.requests.find((r) => r && r.id === cachedBody.bridgeRequestId)
+            || (Object.prototype.hasOwnProperty.call(registryRead.registry.advisorRequestsByRequestId, req.requestId)
+              ? registryRead.registry.advisorRequestsByRequestId[req.requestId]
+              : null);
+          if (current && typeof current.status === 'string' && current.status !== cachedBody.status) {
+            cachedBody = { ...cachedBody, queued: current.status === 'PENDING_ADVISOR', status: current.status };
+            cached.body = cachedBody;
+            persistSnapshot();
+          }
+        }
+        return { status: cached.httpStatus || 200, body: { ...cachedBody, deduplicated: true } };
       }
       // A concurrent replay of the same requestId must join the in-flight execution instead of
       // registering a second pending request and consuming budget before the first receipt exists.

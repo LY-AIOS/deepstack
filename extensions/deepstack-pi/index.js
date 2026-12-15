@@ -19,6 +19,7 @@ import {
   collectWorkbenchRuntimeSnapshotAsync,
   loadWorkbenchPrefsAsync,
   saveWorkbenchPrefsAsync,
+  verifyAdvisorBindingAsync,
 } from './lib/workbench-state.js';
 import {
   createAsyncBridge,
@@ -1424,7 +1425,9 @@ export function createDeepStackExtension(options = {}) {
                           failureReason: reason,
                           recommendation: reason === 'advisor-budget-exhausted'
                             ? (uiLocale === 'zh' ? '技术顾问调用预算（3 次）已用尽。' : 'Advisor call budget (3) exhausted.')
-                            : (uiLocale === 'zh' ? `顾问请求登记失败：${reason}` : `Advisor request registration failed: ${reason}`),
+                            : reason === 'advisor-binding-stale'
+                              ? (uiLocale === 'zh' ? '任务尝试次数与会话绑定已变化，请刷新并重新绑定后再咨询。' : 'Task attempt/session binding changed; refresh and rebind before consulting.')
+                              : (uiLocale === 'zh' ? `顾问请求登记失败：${reason}` : `Advisor request registration failed: ${reason}`),
                         });
                         redraw();
                       };
@@ -1434,7 +1437,12 @@ export function createDeepStackExtension(options = {}) {
                       }
                       // The locked registry transaction is the single admission authority: never
                       // pre-approve from a possibly stale snapshot or show success before it returns.
-                      const registration = await registry.registerAdvisorRequestAsync(state.readonlySnapshot?.dsDir || dsDir, { item: reqEntry });
+                      const registration = await registry.registerAdvisorRequestAsync(state.readonlySnapshot?.dsDir || dsDir, {
+                        item: reqEntry,
+                        verify: () => verifyAdvisorBindingAsync(state.repoRoot, {
+                          taskId: boundTaskId, attempt: boundAttempt, sessionId: boundSessionId,
+                        }),
+                      });
                       if (!registration || registration.ok !== true) {
                         rejectLocal((registration && registration.reason) || 'advisor-registry-unavailable');
                         return;
