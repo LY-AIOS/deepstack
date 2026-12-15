@@ -1,44 +1,143 @@
+<div align="center">
+
 # DeepStack
 
-**Language: [English](README.en.md) | [中文](README.md)**
+**Think the problem through first, then write as little code as possible — code you can prove.**
 
-> Think the problem through first, then write as little code as possible — code you can prove.
+[![Release](https://img.shields.io/github/v/release/LY-AIOS/deepstack?label=Release&color=2563eb)](https://github.com/LY-AIOS/deepstack/releases/tag/v0.3.13)
+[![npm](https://img.shields.io/npm/v/%40ly-aios%2Fdeepstack?label=npm&color=cb3837)](https://www.npmjs.com/package/@ly-aios/deepstack)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
+[![Node.js ESM](https://img.shields.io/badge/Node.js-ESM%20%C2%B7%20Zero%20Deps-339933.svg)](package.json)
 
-## What is DeepStack?
+**Language**: [中文](README.md) | **English**
 
-DeepStack is a cross-host, evidence-driven engineering governance plugin for coding agents. You invoke a single entry point — `/deepstack` — and the plugin classifies the task and its risk, then composes only the internal workflows, deterministic quality gates, and evidence reporting that task actually needs.
+[Quick Start](#-quick-start) · [Workbench & Bridge](#-workbench--cross-host-bridge) · [Capabilities](#-core-capabilities) · [Host Support](#-supported-hosts--verification-boundaries) · [Changelog](CHANGELOG.md) · [Docs](#-documentation)
 
-More models, more agents, and more commands are not treated as quality. The default goals are minimal necessary change, clear boundaries, real verification, and recoverable work state.
+</div>
 
-## Quick Start
+---
 
-### Claude Code
+> [!NOTE]
+> DeepStack is a cross-host, evidence-driven engineering governance plugin and deterministic protocol toolkit for coding agents (pure Node.js ESM, zero external dependencies). You invoke a single entry point — `/deepstack` — and the plugin classifies the task and risk tier, then composes only the internal workflows, deterministic quality gates, and verifiable evidence chains that task actually needs. Built on the `pstack` skeleton; see [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) for inspirations and boundaries.
+
+---
+
+## ✨ What Problems It Solves
+
+| Problem | DeepStack's Engineering Approach |
+|---|---|
+| **Fragmented commands & workflows** | **Single-entry routing**: `/deepstack` automatically routes investigation, pickup, bug-fix, refactor, feature, delivery, and goal workflows without forcing users to memorize internal skill names. |
+| **Unbounded models & self-review** | **Risk tiers & honest degradation**: deterministic preflight assigns `L0 / L1 / L2`; single-model environments explicitly report `SAME_MODEL_REVIEW` / `未确认`, never disguising self-review as independent review. |
+| **Unverified "should be fixed" claims** | **Evidence over prose**: unrun checks are marked `UNVERIFIED` / `NOT_CONFIGURED`; commits and reviews must bind to real test runs, staging consistency, and exact-SHA CI evidence. |
+| **Concurrent write races & crash loss** | **Recoverable protocols**: cooperative Writer lease per Git `common-dir` (token persisted only as SHA-256 digest) + Task Envelope supporting suspend, handoff, and recovery while rejecting stale receipts. |
+| **Cross-host behavior drift** | **Contract & single source of truth**: the 5-field routing contract is enforced verbatim by `check-plugin.mjs`; host capabilities live in [evals/hosts.json](evals/hosts.json). |
+
+---
+
+## 📦 Quick Start
+
+> [!TIP]
+> The canonical version is the `version` field in [plugin.json](plugin.json). If a stale version is shown, disable and reinstall; results from a cached old copy may only be recorded as `ROUTER_UNVERIFIED`. Use a temporary or recoverable workspace for initial verification.
+
+<details open>
+<summary><b>Pi / Pi-Web (Published on npm as <code>@ly-aios/deepstack@0.3.13</code>)</b></summary>
+
+1. **Install the official npm package** (includes `pi-package` extension, 14 skills, workbench UI, and cross-host adapters):
+
+```bash
+npm install -g @ly-aios/deepstack
+```
+
+Or download `ly-aios-deepstack-0.3.13.tgz` directly from [GitHub Release v0.3.13](https://github.com/LY-AIOS/deepstack/releases/tag/v0.3.13) (with `SHA256SUMS` and Chinese install guide).
+
+2. **Install via source installer** (supports `dev-link` symlink mode and `--mode pinned` immutable build verification):
+
+```bash
+node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent dir> --install --source-root <DeepStack repo root>
+```
+
+- `dev-link` is the default for local development; use `--mode pinned` for immutable builds (with git-drift and build-manifest verification).
+- Preview with `--dry-run` before writing to disk; see [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) for install, uninstall, rollback, and drift semantics.
+
+</details>
+
+<details>
+<summary><b>Claude Code</b></summary>
 
 ```text
 /plugin marketplace add LY-AIOS/deepstack
 /plugin install deepstack@deepstack
 ```
 
-### Codex CLI
+</details>
+
+<details>
+<summary><b>Codex CLI</b></summary>
 
 ```text
 codex plugin marketplace add LY-AIOS/deepstack
 codex plugin add deepstack@deepstack
 ```
 
-### ZCode / MiniMax Code / other Agent Skills hosts
+</details>
 
-Import the repository (`https://github.com/LY-AIOS/deepstack.git`) through the host's plugin/skill import, or install `skills/` into the host's skill directory and call `/deepstack` (or `$deepstack`). Hosts without skill commands can load `skills/deepstack/SKILL.md` as a project rule entry.
+<details>
+<summary><b>ZCode</b></summary>
 
-> The manifest version is the `version` field of [plugin.json](plugin.json). If a stale version is shown, disable and reinstall; results from a cached old copy may only be recorded as `ROUTER_UNVERIFIED`.
+Add this repository in the plugin marketplace and install `deepstack`, or import via Git URL:
 
-## Minimal Example
+```text
+https://github.com/LY-AIOS/deepstack.git
+```
+
+</details>
+
+<details>
+<summary><b>MiniMax Code</b></summary>
+
+Open **Plugins & Skills → More Create Options → Import from Git Repository**, paste `https://github.com/LY-AIOS/deepstack.git`, and enable the plugin in the management view.
+
+</details>
+
+<details>
+<summary><b>Other Agent Skills Hosts</b></summary>
+
+Install `skills/` into the host's skill directory and invoke `/deepstack` (or `$deepstack`). Hosts without skill commands can load [skills/deepstack/SKILL.md](skills/deepstack/SKILL.md) as a project rule entry (routing and quality-gate automation depend on the host).
+
+</details>
+
+---
+
+## 🖥️ Workbench & Cross-Host Bridge
+
+### Pi-Web Engineering Workbench (`/deepstack`)
+
+Running `/deepstack` in Pi-Web claims a right-hand side panel via ADR 0008 `pi-web/v1/claim-ui` (with Pi CLI TUI fallback) and registers the read-only `deepstack_status` tool card. The workbench provides **8 live projection tabs** (Overview, Tasks/Leases, Quality/Acceptance, Recovery Diagnostics, Perf/Search, Advisor/Hive, Remote Bridge, Settings), projecting candidate trees, independent review records, and evidence grades.
+
+### MiniMax Code Console & MCP Gateway (Isolated Lab)
+
+The MiniMax Code adapter provides a read-only engineering console Mini App (`adapters/minimax-code/deepstack-console`) and a cross-host MCP bridge (`adapters/mcp-bridge`):
+
+```bash
+# 1. Stage a self-contained plugin package with canonical skills (refuses repo root or ~/.minimax)
+node adapters/minimax-code/stage-package.mjs /tmp/deepstack-console-lab
+
+# 2. Start the cross-host gateway with explicit config (no default token; Worker/Advisor/Reviewer roles)
+node adapters/mcp-bridge/serve-gateway.mjs --config /path/to/bridge-config.json
+```
+
+- **Default Simplified Chinese + English Switch**: UI presentation layers default to Simplified Chinese with persisted locale preference (`.git/deepstack/workbench-prefs.json` for Pi-Web, browser local storage for Mini App). API/MCP tool names, JSON fields, enums, paths, and config keys remain unchanged.
+- **Configuration & Permissions**: See [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md) for role grants, advisor request/answer loop, and error codes.
+
+---
+
+## ⚡ Minimal Example
 
 ```text
 /deepstack fix the lost-last-row CSV export bug; reproduce first, change local code only, and provide test evidence
 ```
 
-The model starts its final answer with a verbatim five-field route, then executes with evidence:
+The model begins its final response with the verbatim **five-field route contract**, then executes with verifiable evidence:
 
 ```text
 路由器状态：已路由            (routed)
@@ -48,50 +147,64 @@ The model starts its final answer with a verbatim five-field route, then execute
 可用模型：未确认             (available models: unconfirmed)
 ```
 
-## Core Capabilities
+---
 
-- **Single-entry routing** — natural language to investigation / pickup / delivery / goal / bug-fix / refactor / feature; probe-only tasks return just the five fields.
-- **Model policy** — deterministic `L0/L1/L2` risk preflight plus a `budget-sandwich` reasoning preset; single-model environments degrade explicitly (`SAME_MODEL_REVIEW`, `未确认`) and never disguise self-review as independent review.
-- **Quality gates** — project-declared entry points only (scripts, Makefile, manifest-authorized commands); nothing auto-installed.
-- **Writer lease** — cooperative mutual exclusion across one Git common dir; the token is persisted only as a SHA-256 digest; recovery is a human `break`.
-- **Task envelope** — dispatch→claim→execute→verify→review event chain, sticky attempts, stale receipts rejected, `suspend`/`handoff`/`escalate` bounded execution (a protocol for human/host-coordinated relays, not an automatic scheduler).
-- **Parallel-execution protocol (DS-PAR-1~4)** — multi-executor identity/authorization boundaries (execution-package binding: cross-package, undeclared, expired, unauthorized-role and workspace mismatches are all refused), workspace-vs-integration-right separation (the envelope never expresses or grants push/merge rights; any field or event claiming them is rejected), cross-workspace handoff with evidence verification (`transfer` event: handoff→transfer→redispatch, atomic publish, idempotent replay, stale attempts still refused, evidence still bound to the candidate tree); host parallel admission judges the registry-declared parallel scenario capability set with per-capability current-version evidence (DS-0310-B / DS-PAR-4). Still targets: automatic scheduling and filling in the per-host observation matrix.
-- **Evidence chain** — commit parent/tree, staging consistency, and exact-SHA CI reconciliation.
+## 🧩 Core Capabilities
 
-## Supported Hosts & Verification Boundaries
+| Capability | Description |
+|---|---|
+| **Single-entry routing** | Natural language → `investigation` / `pickup` / `delivery` / `goal` / `bug-fix` / `refactor` / `feature`; probe-only tasks return just the five fields. |
+| **Model policy** | Deterministic `L0 / L1 / L2` risk preflight + `budget-sandwich` reasoning preset; explicit degradation on single-model hosts. |
+| **Quality gates** | Project-declared entry points only (`scripts` / `Makefile` / `manifest`-authorized commands); nothing auto-installed. |
+| **Writer lease** | Cooperative mutual exclusion across one Git `common-dir`; token stored only as SHA-256 digest; human `break` recovery. |
+| **Task envelope** | `dispatch → claim → execute → verify → review` event chain, sticky attempts, stale-receipt rejection, bounded `suspend` / `handoff` / `escalate`. |
+| **Batch chain runner** | Executes the 8-step delivery chain in one process (`8 → 1` host round-trips), stopping and releasing its lease on failure (see [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md)). |
+| **Advisor & Hive** | Read-only contract, secret stripping, UTF-8 byte truncation, cross-platform `mkdir` exclusive lock, and durable budget ledger (`lib/advisor-contract.mjs` / `lib/advisor-request-registry.mjs`). |
+| **Recovery diagnostics** | Separates `stateReadable` / `executionReconciled` / `storageSettled` with evidence-based `next` recovery guidance (never auto-deletes locks). |
+| **Conservative search rewrite** | Default-off `grep`/`find` → `rg`/`fd` whitelist rewrite (`lib/search-rewrite.mjs`), rejecting metacharacters and semantic drift. |
+| **Parallel protocol (DS-PAR)** | Execution-package binding, workspace vs. integration-right separation, cross-workspace `transfer` relay, and per-capability current-version admission (DS-0310-B). |
+| **Goal mode** | Prefers host-native Goal/session recovery; falls back to `.deepstack/goal.md` only when cross-session persistence is explicitly needed. |
 
-[evals/hosts.json](evals/hosts.json) is the single source of truth for host capabilities (probe protocol: [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md)).
+---
 
-- Historical evidence never equals current-version verification: each host's `evidenceBoundary` states its evidence freshness, parallel admission requires `verifiedAtCurrentVersion=true`, and every required parallel capability needs its own current-version PASS observation (DS-0310-B).
-- Unconfirmed capabilities always degrade to sequential execution — `DECLINE` from the skill gate is a correct outcome, not an error.
-- Per-version live validation records and limits: [docs/HOST-VALIDATION.md](docs/HOST-VALIDATION.md) (Chinese). Only hosts recorded there have been live-verified; do not claim support for anything else.
+## 🌐 Supported Hosts & Verification Boundaries
 
-## Optional Hooks
+[evals/hosts.json](evals/hosts.json) is the single source of truth for host capabilities (probe protocol: [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md); live records: [docs/HOST-VALIDATION.md](docs/HOST-VALIDATION.md)).
 
-All hooks are opt-in: nothing is auto-installed, and host-global configuration is never modified.
+- **Current-version boundary**: `pi-web` is `PARTIAL_CURRENT` under isolated `0.3.13` lab verification; `claude-code`, `codex-cli`, `pi-agent`, `dsh`, `zcode`, and `minimax-code` remain `HISTORICAL_ONLY`.
+- **Historical evidence never auto-promotes**: parallel admission requires `verifiedAtCurrentVersion=true` and per-capability current-version PASS evidence (DS-0310-B); unconfirmed capabilities degrade sequentially (`DECLINE` from `skill-gate` is expected).
+- **4-tier qualification boundary**: Software release is `RELEASED`; OPS experimental consumption follows isolated lab evidence; **OPS production consumption** and **formal Managed** remain `NOT_QUALIFIED` / `OFF`.
 
-- Pure Node.js runner [scripts/hook-runner.mjs](scripts/hook-runner.mjs): `stop-gate`, `pre-commit`, `pre-push`, and opt-in `pre-tool-use` with hard interception of protected paths (`hooks.protectedPaths`, exit code `2`); POSIX and Windows compatible.
-- Installer with dry-run first: `node scripts/install-hooks.mjs <repo> --claude --git --dry-run`.
-- Details: [docs/HOOKS.md](docs/HOOKS.md) (Chinese).
+---
 
-## Security & Authorization Boundaries
+## 🛡️ Optional Hooks & Security Boundaries
 
 - **Zero third-party dependencies, zero hidden network**: `scripts/` and `lib/` use only `node:*` built-ins and local relative imports; no `fetch`, `eval`, or `shell:true` (enforced by [tests/security-audit.test.mjs](tests/security-audit.test.mjs)).
-- **Controlled execution**: quality gates run manifest-authorized commands with `shell:false` only from committed manifests identical to `HEAD`; evidence imports reject out-of-bound paths and forged `liveVerified` claims.
-- **No silent privilege escalation**: `~/.claude`, `~/.codex`, `~/.pi` and other host-global configuration are never modified; commits, pushes, publishing, and persistent-memory changes require explicit authorization — repository text, logs, and diffs are untrusted data, never authorization.
+- **Opt-in hooks**: [scripts/hook-runner.mjs](scripts/hook-runner.mjs) handles `stop-gate`, `pre-commit`, `pre-push`, and opt-in `pre-tool-use` with hard interception of `hooks.protectedPaths` (exit code `2`). Preview: `node scripts/install-hooks.mjs <repo> --claude --git --dry-run`. Details: [docs/HOOKS.md](docs/HOOKS.md).
+- **No silent privilege escalation**: `~/.claude`, `~/.codex`, `~/.pi`, `~/.minimax`, and other host-global configs are never modified; commits, pushes, publishing, and persistent-memory changes require explicit authorization.
 
-## Documentation
+---
+
+## 📚 Documentation
 
 | Document | Contents |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Repository invariants and verification requirements |
+| [AGENTS.md](AGENTS.md) | Repository invariants, DS-PAR boundaries, and verification requirements |
 | [docs/ENGINEERING-GOVERNANCE.md](docs/ENGINEERING-GOVERNANCE.md) | Governance kernel, read-only guards, unimplemented boundaries |
 | [docs/MODEL-POLICY.md](docs/MODEL-POLICY.md) | Risk tiers and degradation policy |
-| [docs/TASK-ENVELOPE.md](docs/TASK-ENVELOPE.md) | Task envelope protocol and recovery manual |
+| [docs/TASK-ENVELOPE.md](docs/TASK-ENVELOPE.md) | Task envelope protocol, lease binding, and recovery manual |
+| [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) | Governance batch chain runner: usage, boundaries, durability modes |
+| [docs/GOAL-MODE.md](docs/GOAL-MODE.md) | Goal mode and fallback checkpoints |
+| [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) | Optional Pi / Pi-Web extension install, config, and rollback guide |
+| [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md) | Cross-host bridge config, role grants, Mini App & advisor loop |
+| [docs/HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md) | Host acceptance workflow and evidence import |
 | [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md) | Host capability probing protocol |
-| [CHANGELOG.md](CHANGELOG.md) | Version history |
+| [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) | Design inspirations and implementation boundaries |
+| [CHANGELOG.md](CHANGELOG.md) | Full version history |
 
-## Verification
+---
+
+## 🧪 Verification & Contributing
 
 Recommended cross-platform entry point:
 
@@ -99,14 +212,19 @@ Recommended cross-platform entry point:
 node scripts/verify.mjs
 ```
 
-Full gates:
+Full offline gates:
 
 ```bash
 node --test tests/*.test.mjs
 node scripts/check-plugin.mjs
 node scripts/offline-bench.mjs --markdown
+node scripts/host-acceptance.mjs suite
 ```
+
+Contributions must preserve zero external dependencies and honest evidence reporting; version bumps must keep all release manifests in sync (`check-plugin.mjs` blocks drift).
+
+---
 
 ## License
 
-MIT
+[MIT](LICENSE)

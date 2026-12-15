@@ -2,7 +2,7 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
-## [0.3.13] — 2026-12-14
+## [0.3.13] — 2026-12-16
 
 ### Added
 
@@ -29,7 +29,7 @@
 - **G0 发布后真值收口（Issue #33）**：对齐 `docs/reviews/2026-12-11-v0312-release-qualification.md`、`docs/V0.3.12-D4-D5-ACCEPTANCE-CONTRACT.md`、`AGENTS.md`（补全 `scripts/` 与 `caller-declared` / `authority-authorized` 语义）并归档 `docs/V0.3.13-CHARTER.md`；全部版本清单、`evals/hosts.json` 与 K01–K04 运行时闭包证据同步更新至 `0.3.13`。
 - **R2-01E 构建清单闭包扩展**：将已发布产品面 `adapters/`（MCP bridge / advisor runner / SDK client / MiniApp console）并入构建 manifest 闭包（70→82 制品，manifest `6dc27c6…`），K01–K04 闭包证据重绑至候选 `a6419b1`（`a6419b1`/`b7af91d`）。manifest 仍为运行时闭包，非 NPM 整包。
 - **R3-FINAL 全面中文化**：用户展示层默认简体中文并保留 English 切换——Pi-Web 工作台、MiniMax Code Mini App、插件配置/设置页、MCP 工具说明、主要 CLI 用法帮助、README 与 `docs/AGENT-BRIDGE-CONFIG.md` 均已中文化；API/MCP 工具名、JSON 字段、枚举值、路径、配置键与协议原文保持不变。
-- **R3-FINAL NPM 发布准备**：候选包名 `@ly-aios/deepstack@0.3.13`，工作树 `npm pack` 闭包与哈希记录于 `docs/evidence/v0.3.13/r3-npm-package-readiness.json`；**未执行 npm publish**，分发阻塞为当前 npm 账户未认证（`ENEEDAUTH`）且 `@ly-aios` scope 未注册/未获授权（registry 404）。
+- **R3-FINAL NPM 与 GitHub 正式发布**：正式包 `@ly-aios/deepstack@0.3.13`（115 文件，`ly-aios-deepstack-0.3.13.tgz` SHA256 `bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762`）已完成 GitHub Release `v0.3.13` 与 npm 公开组织 `ly-aios` 分发；R3-FINAL-HOTFIX 修复了 `lib/advisor-request-registry.mjs` 排他锁、持久化预算账本与 `requestId` 幂等边界。
 
 ### 资格边界
 
