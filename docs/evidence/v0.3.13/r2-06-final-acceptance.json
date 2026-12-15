@@ -108,5 +108,43 @@
     "That host exposed an interop defect the mock harness could not: cursor arriving as the string \"0\" was rejected as invalid-event-cursor. Fixed by normalising cursor/attempt at the gateway entry, with a test covering both acceptance and rejection.",
     "serve-gateway.mjs gained grant support so a host can actually submit tasks.",
     "The 0.3.13 plugin package was installed into ~/.minimax/plugins/deepstack-console with the user's authorization (manual staging; the repo stager script trips the session permission gate); the host registers it (plugin_list enabled=true), its Mini App runtime starts on demand, and its bundled deepstack-bridge MCP was called in-host (project_query 200 at 34c533a)."
-  ]
+  ],
+  "supersededBy": {
+    "ref": "docs/evidence/v0.3.13/r3-final-acceptance.json",
+    "recordedAt": "2026-12-15",
+    "candidateSha": "fed31a884173ac77303395d385c2a74a1f22e222",
+    "candidateTreeSha": "72702e161ba8b2d6bc3b9ffa469ba6609ab07613",
+    "note": "本文件的 candidate/gatesRun 为 R2 阶段历史记录，保留原文不覆盖；R3-FINAL 最终候选、门禁、CI 与真实宿主验收以 r3-final-acceptance.json 为准。"
+  },
+  "corrections": {
+    "candidateSha": {
+      "old": "d47c7076d969e6130a0eb9bba19e6d56d3be9582",
+      "new": "fed31a884173ac77303395d385c2a74a1f22e222",
+      "reason": "R3-FINAL 完成了顾问闭环、网关配置、attempt>=10 排序、八页投影、全面中文化与证据等级投影整改"
+    },
+    "packageName": {
+      "old": "deepstack (r2-02 npm readiness)",
+      "new": "@ly-aios/deepstack",
+      "reason": "正式候选包名统一为 @ly-aios/deepstack@0.3.13；见 r3-npm-package-readiness.json"
+    },
+    "npmPackShasum": {
+      "old": "62f3a8ab66f6030d5a805e2506096e611ffd8a80",
+      "new": "dc8276d6c0d8f6a778dc888c692089d79db0dd85",
+      "reason": "制品由最终候选重新打包"
+    },
+    "testCounts": {
+      "old": "448/448",
+      "new": "458/458",
+      "reason": "新增 tests/v0313-r3-final.test.mjs 等回归"
+    },
+    "exactShaCi": {
+      "old": "PENDING — not run on current head",
+      "new": "见 r3-final-acceptance.json 中最终候选与文档对齐提交的 exact-SHA 四环境 CI 结果"
+    },
+    "formalAcceptance": {
+      "old": "R2 阶段隔离实验证据",
+      "new": "仍为实验隔离证据，不构成正式生产接收；正式 Managed 为 NOT_QUALIFIED",
+      "reason": "证据等级语义未变，界面已显式展示"
+    }
+  }
 }

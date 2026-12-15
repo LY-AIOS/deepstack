@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "task": "R3 真实宿主验收（Pi-Web 与 MiniMax Code，隔离实验环境）",
+  "date": "2026-12-15",
+  "environmentBoundary": {
+    "type": "isolated-experimental-lab",
+    "productionHostsTouched": false,
+    "note": "仅使用本机临时隔离目录、本地回环端口与测试令牌；未修改生产 .90/.93，未写入 ~/.minimax 状态，未重启用户生产服务。"
+  },
+  "servers": {
+    "gateway": {
+      "entry": "adapters/mcp-bridge/serve-gateway.mjs --config <isolated-lab-config>",
+      "environment": "isolated-experimental-lab",
+      "bind": "127.0.0.1:8792",
+      "credentials": "显式环境变量提供测试令牌（不落盘、不在此记录）",
+      "clients": [
+        "worker-1@minimax-code (Worker)",
+        "advisor-1@advisor-host (Advisor)",
+        "reviewer-1@pi-web (Reviewer)"
+      ]
+    },
+    "piWeb": {
+      "host": "pi-web 0.22.2 / pi 1.10.0",
+      "bind": "127.0.0.1:8788",
+      "deepstackRoot": "最终 NPM 制品 @ly-aios/deepstack@0.3.13 解包（sha256 82ccd024…915ff3）",
+      "workRepoHead": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
+      "packageLoad": "packages 指向解包目录，扩展命令与工作台正常加载"
+    },
+    "mockProvider": {
+      "bind": "127.0.0.1:8799",
+      "purpose": "仅提供确定性模型回复用于真实 Pi-Web 宿主交互，不参与 DeepStack 逻辑"
+    }
+  },
+  "closedLoop": {
+    "taskId": "task-r3-ui",
+    "attempt": 1,
+    "sessionId": "01a278f7-a8be-73d3-8806-ceb2941d5f3d",
+    "workerSubmit": "task_submit 200，生成真实会话并派发",
+    "advisorRequest1": {
+      "initiatedBy": "worker-1 (Worker, HTTP 端到端脚本)",
+      "status": "PENDING_ADVISOR -> ANSWERED",
+      "advisor": "advisor-1@advisor-host (Advisor)",
+      "boundedBytes": 202,
+      "storedIn": ".git/deepstack/bridge-requests.json + events_poll.advisorRequests"
+    },
+    "reviewerSubmit": {
+      "reviewer": "reviewer-1@pi-web (Reviewer)",
+      "reviewStatus": "PASS",
+      "formalAcceptanceGranted": false,
+      "evidenceAuthority": "experimental-isolated-lab",
+      "candidateTree": "eb47a1c47e37e936d49de00a9b4c60fcfb386da1",
+      "binding": "bound"
+    },
+    "projectQueryProjection": "recovery.executionReconciled=RECONCILED；metrics 提供真实调用计数与 p50/p95；bridgeSession 状态 CONNECTED"
+  },
+  "realHostChecks": {
+    "piWebWorkbench": {
+      "defaultLocale": "zh",
+      "tabsVerified": [
+        "概览",
+        "任务与租约",
+        "质量验收",
+        "恢复诊断",
+        "性能与搜索",
+        "技术顾问/蜂巢协作",
+        "远程连接",
+        "设置"
+      ],
+      "projections": {
+        "overview": "版本 0.3.13、运行模式 observe、当前仓库路径、会话 ID、写入租约 未锁定 (UNLOCKED)",
+        "tasks": "真实任务 task-r3-ui、信封状态 dispatched、尝试次数 1、候选提交 f0bc224a…、会话已绑定任务 是",
+        "verification": "独立评审 通过 (PASS) binding=bound；评审者 reviewer-1 @ pi-web；评审会话 sess-independent-r3；绑定任务 task-r3-ui / 尝试 1 / 候选提交 f0bc224a… / 候选树 eb47a1c4…；身份信任 caller-declared；证据等级 experimental-isolated-lab；横幅“实验隔离证据（不构成正式生产接收）”；正式接收已授予 否；正式接收状态 不具备资格",
+        "recovery": "stateReadable=true、executionReconciled=RECONCILED、storageSettled=true、问题代码 review-identity-caller-declared",
+        "performance": "工具调用次数、批处理 p50/p95、保守搜索改写默认关闭",
+        "advisor": "预算 1/3 → 2/3（UI 发起真实咨询后）；历史显示问题/建议/风险/建议验证项/回答者/有界字节数；状态 等待技术顾问 (PENDING_ADVISOR) → 已回答 (ANSWERED)",
+        "remote": "桥接状态 已连接 (CONNECTED)、环境 isolated-experimental-lab、会话与任务绑定",
+        "settings": "正式 Managed 状态 不具备资格；语言偏好保存在 .git/deepstack/workbench-prefs.json；界面语言切换按钮中文/English"
+      },
+      "languageToggle": "点击 EN 后全部页签与设置文案切换为英文；点击 中文 切回；“/.git/deepstack/workbench-prefs.json locale=zh”持久化生效；更早一轮已实测 EN 写入 locale=en 并可持久化",
+      "themeAndLayout": {
+        "light": "docs/evidence/v0.3.13/screenshots/r3-piweb-light.png (sha256 0526f353…a2e2b)",
+        "dark": "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png (sha256 18b9bcd0…b73c)",
+        "observation": "浅色/深色主题下中文标签、按钮、状态与换行布局正常，无截断或溢出"
+      }
+    },
+    "miniMaxCodeMiniApp": {
+      "pluginId": "deepstack-console",
+      "artifact": {
+        "stagedPackageFiles": 39,
+        "stagedPackageSha256": "4cfdee1908350a87f6ffc351a5c10df87d8f2ba2444b6be19f859aab0cdb6dd6",
+        "hostAction": "miniapp publish 成功，runtime process running"
+      },
+      "defaultLocale": "zh-CN",
+      "englishToggle": "点击 English 后标题/页签/设置全部英文，按钮变中文；点击 中文 切回，localStorage key deepstack-console-locale",
+      "pagesDistinctProjections": {
+        "overview": "运行环境 isolated-experimental-lab、当前仓库、HEAD f0bc224a…、写入租约 UNLOCKED、活动任务 task-r3-ui、支持工具 10 项、资格边界 NOT_QUALIFIED",
+        "tasks": "task-r3-ui、会话 ID、attempt=1、生命周期 running、事件流 connected、宿主运行中、信封 dispatched、候选提交/树、事件游标与最近事件、可认领/已派发任务表",
+        "verification": "任务信封校验、独立评审记录（实验隔离证据（不构成正式生产接收）· experimental-isolated-lab、评审者 reviewer-1 @ pi-web、绑定 task-r3-ui/attempt 1/候选 f0bc224a…/候选树 eb47a1c4…、身份信任 caller-declared、正式接收已授予 否）、CI 证据空状态、正式接收资格 不具备资格 (NOT_QUALIFIED)",
+        "recovery": "三态恢复诊断 stateReadable=true / RECONCILED / storageSettled=true 与合法恢复建议空状态",
+        "performance": "网关调用指标 总调用 19、失败 0、p50 29ms、p95 691ms、按工具统计表（advisor_consult/project_query 等）",
+        "advisor": "预算 1/3→2/3、待处理请求 0→1、请求与回答记录显示 adv-1797329057249-0aed03 从 等待技术顾问 (PENDING_ADVISOR) 变为 已回答 (ANSWERED) 并展示顾问建议/风险/建议验证项与回答者 advisor-1 @ advisor-host (Advisor)、有界输入字节数 199",
+        "remote": "连接配置（网关地址、令牌已配置、授权编号已配置）、网关环境 isolated-experimental-lab、桥接会话 CONNECTED、任务/会话/游标/宿主状态",
+        "settings": "即时生效表单（修改任一字段 500ms 防抖或失焦应用、仅提交编辑字段）、语言按钮中文/English、正式 Managed 状态 不具备资格 (NOT_QUALIFIED)"
+      },
+      "macInitiatedAdvisorLoop": {
+        "initiatedFrom": "Mini App 技术顾问页真实表单（#adv-q + 发送咨询 按钮）",
+        "question": "请只读确认实验隔离证据不得作为正式生产接收。",
+        "registeredRequestId": "adv-1797329057249-0aed03",
+        "registeredStatus": "PENDING_ADVISOR（写入 .git/deepstack/bridge-requests.json，预算 2/3，UI 待处理请求=1）",
+        "answeredBy": "advisor-1 @ advisor-host (Advisor) via gateway /bridge/call",
+        "answeredStatus": "ANSWERED，responseBytes=311，adopted=true，readOnly=true",
+        "uiAfterRefresh": "Mini App 技术顾问页展示 已回答 (ANSWERED)、顾问建议、风险、建议验证项与回答者；确认本地发起/远端回答闭环"
+      },
+      "miniappBusyEvidence": {
+        "diagnosisFile": "docs/evidence/v0.3.13/r3-miniapp-busy-diagnosis.json",
+        "diagnosisSha256": "c9afd5fb41258b7420ced40daf41e8e220c9d989f388775c307013263d62d531",
+        "summary": "宿主 broker openForAgent busy 属宿主侧瞬态锁，未重启宿主、未修改 ~/.minimax；插件侧已修复上游 fetch 超时（AbortController 10s → HTTP 504 bridge-timeout）与 dispose 中止在途请求/closeAllConnections，避免 MINIAPP_BUSY 场景资源悬挂"
+      }
+    }
+  },
+  "securityAndBoundaryChecks": {
+    "unauthorizedRole": "serve-gateway 启动配置拒绝默认/缺失/过短令牌、重复 clientId、角色越权工具与 grant-role-mismatch（见 tests/v0313-r3-final.test.mjs）",
+    "staleAttemptAndBinding": "顾问请求/回答强制 taskId/attempt/sessionId 精确匹配；幂等 requestId 重放；非 Worker 发起或非 Advisor 回答或同客户端自答被拒绝（单测覆盖）",
+    "reconnectAndReplay": "网关 request 指纹幂等；events_poll 可重连恢复游标与 advisorRequests/budget；R1/R2/R3 测试覆盖"
+  },
+  "conclusion": "真实 Pi-Web 与 MiniMax Code 宿主均完成受影响的默认中文/英文切换、八页真实数据投影、任务/会话/候选/Reviewer 记录绑定、证据等级非正式展示、Mac 发起—远端回答顾问闭环、浅色/深色布局验收。"
+}

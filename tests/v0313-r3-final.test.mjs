@@ -301,21 +301,30 @@ test('R3 advisor runner: arbitrary non-empty stdout is never accepted as a valid
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-advisor-fake-'));
   const binDir = path.join(tmp, 'bin');
   fs.mkdirSync(binDir, { recursive: true });
-  const fakePi = path.join(binDir, 'pi');
-  fs.writeFileSync(fakePi, '#!/bin/sh\necho "this is arbitrary stdout, not JSON"\n', { mode: 0o755 });
   const originalPath = process.env.PATH;
   try {
-    process.env.PATH = `${binDir}:${originalPath}`;
-    const bad = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
-    assert.equal(bad.ok, false);
-    assert.equal(bad.reason, 'advisor-response-not-structured');
+    process.env.PATH = `${binDir}${path.delimiter}${originalPath}`;
+    // Windows CreateProcess cannot run a POSIX #!/bin/sh script shim with shell:false;
+    // the parser contract is covered cross-platform by the validateAdvisorResponse test,
+    // and here Windows still asserts that a missing binary fails closed.
+    if (process.platform !== 'win32') {
+      const fakePi = path.join(binDir, 'pi');
+      fs.writeFileSync(fakePi, '#!/bin/sh\necho "this is arbitrary stdout, not JSON"\n', { mode: 0o755 });
+      const bad = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
+      assert.equal(bad.ok, false);
+      assert.equal(bad.reason, 'advisor-response-not-structured');
 
-    fs.writeFileSync(fakePi, '#!/bin/sh\necho \'{"recommendation":"结构化建议","risks":["r"],"verifications":["v"]}\'\n', { mode: 0o755 });
-    const good = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
-    assert.equal(good.ok, true, JSON.stringify(good));
-    assert.equal(good.structured, true);
-    assert.equal(good.readOnly, true);
-    assert.equal(good.recommendation, '结构化建议');
+      fs.writeFileSync(fakePi, '#!/bin/sh\necho \'{"recommendation":"结构化建议","risks":["r"],"verifications":["v"]}\'\n', { mode: 0o755 });
+      const good = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
+      assert.equal(good.ok, true, JSON.stringify(good));
+      assert.equal(good.structured, true);
+      assert.equal(good.readOnly, true);
+      assert.equal(good.recommendation, '结构化建议');
+    } else {
+      const missing = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
+      assert.equal(missing.ok, false);
+      assert.match(missing.reason, /^advisor-exec-failed/);
+    }
 
     const badRunner = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'sh' });
     assert.equal(badRunner.ok, false);
