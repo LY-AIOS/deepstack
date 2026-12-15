@@ -50,6 +50,18 @@ async function readAdvisorRegistrySafeAsync(filePath) {
       }
     }
   }
+  const byId = parsed.advisorRequestsByRequestId;
+  if (byId !== undefined) {
+    if (!byId || typeof byId !== 'object' || Array.isArray(byId)) {
+      return { ok: false, reason: 'advisor-registry-corrupt' };
+    }
+    for (const [requestId, entry] of Object.entries(byId)) {
+      if (typeof requestId !== 'string' || !requestId.trim()
+        || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return { ok: false, reason: 'advisor-registry-corrupt' };
+      }
+    }
+  }
   return { ok: true, data: parsed };
 }
 

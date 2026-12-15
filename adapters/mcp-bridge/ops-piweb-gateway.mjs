@@ -377,7 +377,8 @@ export function createOpsPiWebGateway({
   function canonicalize(value) {
     if (Array.isArray(value)) return value.map(canonicalize);
     if (value && typeof value === 'object') {
-      const out = {};
+      // Null-prototype map keeps JSON keys such as "__proto__" as own serializable fields.
+      const out = Object.create(null);
       for (const key of Object.keys(value).sort()) out[key] = canonicalize(value[key]);
       return out;
     }
@@ -443,8 +444,8 @@ export function createOpsPiWebGateway({
     const run = (async () => {
       const result = await executeTool(req, client);
       // Only executed outcomes become receipts: 2xx success and 5xx host-side uncertainty.
-      // Boundary rejections (4xx) stay uncached so a corrected retry can still run.
-      if (result.status === 200 || result.status >= 500) {
+      // Boundary rejections (4xx) and definite pre-commit failures (retryable) stay uncached.
+      if (result.status === 200 || (result.status >= 500 && result.body?.retryable !== true)) {
         const receipt = { httpStatus: result.status, body: result.body, fingerprint };
         requestsById.set(req.requestId, receipt);
         if (requestsById.size > MAX_CACHED_REQUESTS) {
@@ -780,7 +781,7 @@ export function createOpsPiWebGateway({
       });
       const registryRead = await readAdvisorRegistryAsync(dsDir);
       if (!registryRead.ok) {
-        return { status: 503, body: { ok: false, reason: registryRead.reason } };
+        return { status: 503, body: { ok: false, reason: registryRead.reason, retryable: true } };
       }
       const allRequests = registryRead.registry.requests;
       const boundRequests = allRequests.filter((r) => r && r.kind === 'advisor_consult'
@@ -877,6 +878,13 @@ export function createOpsPiWebGateway({
           item.responseBytes = val.responseBytes;
           item.answeredBy = { clientId: client.clientId, hostId: client.hostId, role: client.role || null };
           item.answeredAt = new Date().toISOString();
+          if (typeof item.requestId === 'string' && item.requestId.trim()
+            && cur.advisorRequestsByRequestId && cur.advisorRequestsByRequestId[item.requestId]) {
+            cur.advisorRequestsByRequestId = {
+              ...cur.advisorRequestsByRequestId,
+              [item.requestId]: { ...cur.advisorRequestsByRequestId[item.requestId], status: 'ANSWERED' },
+            };
+          }
           return {
             write: true,
             status: 200,
@@ -892,7 +900,7 @@ export function createOpsPiWebGateway({
           };
         });
         if (!tx.ok) {
-          return { status: 503, body: { ok: false, reason: tx.reason } };
+          return { status: 503, body: { ok: false, reason: tx.reason, retryable: true } };
         }
         if (tx.write === true && taskRec) {
           appendTaskEvent(taskRec, 'advisor_answered', {
@@ -994,7 +1002,9 @@ export function createOpsPiWebGateway({
             },
           };
         }
-        return { status: 503, body: { ok: false, reason: registered.reason } };
+        // Definite pre-commit registry failure: not cached as a receipt so a fixed retry with
+        // the same requestId can still register.
+        return { status: 503, body: { ok: false, reason: registered.reason, retryable: true } };
       }
       if (registered.deduplicated === true) {
         // A retry after a crash before the receipt snapshot must reuse the already-registered

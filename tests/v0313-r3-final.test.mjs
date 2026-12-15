@@ -994,8 +994,9 @@ test('R3 hotfix: registry write failure after a successful read neither admits n
     assert.equal(poll.body.accepted.some((e) => e.type === 'advisor_requested'), false);
     assert.equal(poll.body.pendingRequests.length, 0);
     fs.rmdirSync(blockedTmp);
+    // Same requestId must retry successfully: a definite pre-commit 503 is not a cached receipt.
     const retry = await h.call('advisor_consult', {
-      requestId: 'wf-retry', ...base, question: 'retry after failure', authorization: { grantId: 'gWorkerAdv' },
+      requestId: 'wf-gw', ...base, question: 'must fail on write', authorization: { grantId: 'gWorkerAdv' },
     });
     assert.equal(retry.status, 200, JSON.stringify(retry.body));
     assert.equal(retry.body.queued, true);
@@ -1310,11 +1311,42 @@ test('R3 hotfix: trimmed history keeps requestId idempotency without recharging 
     assert.equal(retry.status, 200, JSON.stringify(retry.body));
     assert.equal(retry.body.deduplicated, true, 'trimmed history must still deduplicate by requestId');
     assert.equal(retry.body.bridgeRequestId, first.body.bridgeRequestId);
+    assert.equal(retry.body.queued, false, 'answered request must not be reported as queued/pending');
+    assert.equal(retry.body.status, 'ANSWERED');
     const after = JSON.parse(fs.readFileSync(regPath, 'utf8'));
     assert.equal(after.advisorCallsByTask['task-trim-dedup'], 1, 'no extra budget charge after trim');
     assert.equal(after.requests.some((r) => r.taskId === 'task-trim-dedup'), false);
   } finally {
     await restarted?.stop().catch(() => {});
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: idempotency fingerprint keeps __proto__ keys distinct', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'proto-sub', taskId: 'task-proto', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-proto', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const evidenceA = JSON.parse('{"__proto__":"a"}');
+    const evidenceB = JSON.parse('{"__proto__":"b"}');
+    const first = await h.call('advisor_consult', {
+      requestId: 'proto-adv-1', ...base, question: 'proto question', evidence: evidenceA,
+      authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const changed = await h.call('advisor_consult', {
+      requestId: 'proto-adv-1', ...base, question: 'proto question', evidence: evidenceB,
+      authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(changed.status, 409, JSON.stringify(changed.body));
+    assert.equal(changed.body.reason, 'idempotency-key-conflict');
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(file.requests.filter((r) => r.taskId === 'task-proto').length, 1);
+    assert.equal(file.advisorCallsByTask['task-proto'], 1);
+  } finally {
     await h.teardown();
   }
 });
