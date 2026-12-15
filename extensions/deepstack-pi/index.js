@@ -16,7 +16,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCoreModulesAsync } from './lib/core-loader.js';
 import {
-  appendBridgeRequestAsync,
   collectWorkbenchRuntimeSnapshotAsync,
   loadWorkbenchPrefsAsync,
   saveWorkbenchPrefsAsync,
@@ -1342,32 +1341,32 @@ export function createDeepStackExtension(options = {}) {
                   redraw();
                 } else if (message.type === 'advisor-consult' && typeof message.question === 'string' && message.question.trim()) {
                   state.workbenchPrefs = state.workbenchPrefs || {};
-                  const history = state.workbenchPrefs.advisorHistory || [];
                   const mode = state.workbenchPrefs.advisorMode || 'manual';
                   const q = message.question.trim().slice(0, 500);
                   const snapNow = state.readonlySnapshot || {};
                   const boundTaskId = snapNow.taskId || snapNow.bridgeSession?.taskId || null;
                   const boundAttempt = snapNow.attempt ?? snapNow.bridgeSession?.attempt ?? null;
                   const boundSessionId = snapNow.bridgeSession?.sessionRef || null;
-                  const bridgeReqs = Array.isArray(snapNow.bridgeRequests) ? snapNow.bridgeRequests : [];
-                  const used = bridgeReqs.filter((r) => r && r.kind === 'advisor_consult' && r.taskId === boundTaskId && r.status !== 'REJECTED').length;
-                  if (mode === 'off' || used >= 3) {
-                    history.push({
+                  const pushLocalHistory = (entry) => {
+                    state.workbenchPrefs.advisorHistory = [
+                      ...(Array.isArray(state.workbenchPrefs.advisorHistory) ? state.workbenchPrefs.advisorHistory : []),
+                      entry,
+                    ];
+                  };
+                  if (mode === 'off') {
+                    pushLocalHistory({
                       id: `adv-${Date.now()}`,
                       question: q,
                       executionKind: 'ui-queued-request',
                       status: 'REJECTED',
                       readOnly: true,
-                      recommendation: mode === 'off'
-                        ? (uiLocale === 'zh' ? '技术顾问模式已关闭。' : 'Advisor is OFF.')
-                        : (uiLocale === 'zh' ? '技术顾问调用预算（3 次）已用尽。' : 'Advisor call budget (3) exhausted.'),
+                      recommendation: uiLocale === 'zh' ? '技术顾问模式已关闭。' : 'Advisor is OFF.',
                     });
-                    state.workbenchPrefs.advisorHistory = history;
                     redraw();
                   } else if (!boundTaskId || !Number.isInteger(boundAttempt) || !boundSessionId) {
                     // Every advisor request must bind task, attempt and session; an unbound ask is
                     // rejected instead of writing a request nobody can answer within the contract.
-                    history.push({
+                    pushLocalHistory({
                       id: `adv-${Date.now()}`,
                       question: q,
                       executionKind: 'ui-queued-request',
@@ -1377,11 +1376,11 @@ export function createDeepStackExtension(options = {}) {
                         ? '需要先绑定任务、尝试次数与会话，才能发起技术顾问咨询。'
                         : 'Bind a task, attempt and session before consulting the advisor.',
                     });
-                    state.workbenchPrefs.advisorHistory = history;
                     redraw();
                   } else {
                     getBridge().then(async (b) => {
                       const core = await loadCoreModulesAsync(b.deepstackRoot);
+                      const registry = core.advisorRequestRegistry;
                       const bounded = core.advisorContract
                         ? core.advisorContract.buildBoundedAdvisorInput({
                             taskId: boundTaskId,
@@ -1407,16 +1406,59 @@ export function createDeepStackExtension(options = {}) {
                         truncated: Boolean(bounded.truncated),
                         createdAt: new Date().toISOString(),
                       };
-                      await appendBridgeRequestAsync(dsDir, reqEntry);
-                      state.workbenchPrefs.advisorHistory = [...history, { ...reqEntry }];
+                      const rejectLocal = (reason) => {
+                        pushLocalHistory({
+                          id: reqEntry.id,
+                          question: q,
+                          executionKind: 'ui-queued-request',
+                          status: 'REJECTED',
+                          readOnly: true,
+                          failureReason: reason,
+                          recommendation: reason === 'advisor-budget-exhausted'
+                            ? (uiLocale === 'zh' ? '技术顾问调用预算（3 次）已用尽。' : 'Advisor call budget (3) exhausted.')
+                            : (uiLocale === 'zh' ? `顾问请求登记失败：${reason}` : `Advisor request registration failed: ${reason}`),
+                        });
+                        redraw();
+                      };
+                      if (!registry || typeof registry.registerAdvisorRequestAsync !== 'function') {
+                        rejectLocal('advisor-registry-unavailable');
+                        return;
+                      }
+                      // The locked registry transaction is the single admission authority: never
+                      // pre-approve from a possibly stale snapshot or show success before it returns.
+                      const registration = await registry.registerAdvisorRequestAsync(state.readonlySnapshot?.dsDir || dsDir, { item: reqEntry });
+                      if (!registration || registration.ok !== true) {
+                        rejectLocal((registration && registration.reason) || 'advisor-registry-unavailable');
+                        return;
+                      }
+                      pushLocalHistory({ ...reqEntry });
                       if (state.readonlySnapshot) {
                         state.readonlySnapshot.bridgeRequests = [
                           ...(Array.isArray(state.readonlySnapshot.bridgeRequests) ? state.readonlySnapshot.bridgeRequests : []),
                           reqEntry,
                         ];
+                        state.readonlySnapshot.advisorCallsByTask = {
+                          ...(state.readonlySnapshot.advisorCallsByTask && typeof state.readonlySnapshot.advisorCallsByTask === 'object'
+                            ? state.readonlySnapshot.advisorCallsByTask
+                            : {}),
+                          [boundTaskId]: registration.callsUsed,
+                        };
                       }
                       redraw();
-                    }).catch(() => {});
+                    }).catch((err) => {
+                      pushLocalHistory({
+                        id: `adv-fail-${Date.now()}`,
+                        question: q,
+                        executionKind: 'ui-queued-request',
+                        status: 'REJECTED',
+                        readOnly: true,
+                        failureReason: 'advisor-registry-error',
+                        recommendation: uiLocale === 'zh'
+                          ? `顾问请求登记失败：${err && err.message ? err.message : String(err)}`
+                          : `Advisor request registration failed: ${err && err.message ? err.message : String(err)}`,
+                      });
+                      redraw();
+                    });
                   }
                 } else {
                   state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
@@ -1463,6 +1505,12 @@ export function createDeepStackExtension(options = {}) {
     const prefs = state?.workbenchPrefs || {};
     const bridgeReqs = Array.isArray(snap.bridgeRequests) ? snap.bridgeRequests : [];
     const currentTaskIdForAdvisor = snap.taskId || snap.bridgeSession?.taskId || null;
+    const advisorLedger = snap.advisorCallsByTask && typeof snap.advisorCallsByTask === 'object' && !Array.isArray(snap.advisorCallsByTask)
+      ? snap.advisorCallsByTask
+      : {};
+    const ledgerCallsUsed = currentTaskIdForAdvisor && Number.isInteger(advisorLedger[currentTaskIdForAdvisor])
+      ? advisorLedger[currentTaskIdForAdvisor]
+      : 0;
     const taskReqs = bridgeReqs.filter((r) => r && r.kind === 'advisor_consult'
       && (r.taskId === currentTaskIdForAdvisor || !currentTaskIdForAdvisor));
     const projectedHistory = taskReqs.map((r) => ({
@@ -1556,7 +1604,7 @@ export function createDeepStackExtension(options = {}) {
       },
       advisor: {
         mode: prefs.advisorMode || 'manual',
-        callsUsed: projectedHistory.filter((r) => r && r.status !== 'REJECTED').length,
+        callsUsed: Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
         maxCallsPerTask: 3,
         history: mergedAdvisorHistory,
       },

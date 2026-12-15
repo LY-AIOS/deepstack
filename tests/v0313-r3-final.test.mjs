@@ -16,6 +16,10 @@ import {
   validateAdvisorResponse,
 } from '../lib/advisor-contract.mjs';
 import { buildGatewayConfig, parseArgs } from '../adapters/mcp-bridge/serve-gateway.mjs';
+import {
+  registerAdvisorRequestAsync,
+  withAdvisorRegistryAsync,
+} from '../lib/advisor-request-registry.mjs';
 import { collectWorkbenchRuntimeSnapshotAsync, loadWorkbenchPrefsAsync, saveWorkbenchPrefsAsync } from '../extensions/deepstack-pi/lib/workbench-state.js';
 import { stageMiniMaxPackage } from '../adapters/minimax-code/stage-package.mjs';
 import { createDeepStackExtension } from '../extensions/deepstack-pi/index.js';
@@ -721,5 +725,324 @@ test('R3 MiniApp dispose/timeout: hung upstream calls are time-bounded and dispo
     hang.closeAllConnections?.();
     await new Promise((resolve) => hang.close(resolve));
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- R3-FINAL-HOTFIX advisor registry
+async function openPiWebWorkbenchForHotfix(repo, sessionId = 'sess-pw-hotfix') {
+  const cmds = new Map();
+  const emitted = [];
+  const ext = createDeepStackExtension({ version: '0.3.13' });
+  ext.register({
+    on: () => {},
+    registerCommand: (name, options) => cmds.set(name, options),
+    registerTool: () => {},
+    events: { emit: (ch, data) => emitted.push({ ch, data }) },
+  });
+  let claim = null;
+  let closeUi = null;
+  const handler = cmds.get('deepstack').handler('', {
+    mode: 'tui',
+    cwd: repo,
+    sessionId,
+    ui: {
+      custom: (factory) => new Promise((resolve) => {
+        const comp = factory({ requestRender: () => {} }, {}, {}, resolve);
+        closeUi = () => comp.handleInput('q');
+        claim = emitted.find((e) => e.ch === 'pi-web/v1/claim-ui') || null;
+      }),
+    },
+  });
+  for (let i = 0; i < 400 && !claim; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(claim, 'Pi-Web workbench claim must be emitted');
+  return {
+    claim,
+    close: async () => {
+      try { closeUi?.(); } catch { /* ignore */ }
+      await Promise.race([handler, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    },
+  };
+}
+
+async function waitForPiWebHistory(claim, predicate, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  let history = [];
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    history = claim.data.props().advisor.history || [];
+    if (predicate(history)) return history;
+  }
+  return history;
+}
+
+test('R3 hotfix: advisor budget survives >50 history eviction and pending requests are never evicted', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'ev-sub', taskId: 'task-evict-A', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-evict-A', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const ids = [];
+    for (let i = 0; i < 3; i += 1) {
+      const res = await h.call('advisor_consult', {
+        requestId: 'ev-q' + i, ...base, question: 'q' + i, authorization: { grantId: 'gWorkerAdv' },
+      });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      ids.push(res.body.bridgeRequestId);
+      const ans = await h.call('advisor_consult', {
+        requestId: 'ev-a' + i, ...base, bridgeRequestId: res.body.bridgeRequestId,
+        response: { recommendation: 'ok' }, authorization: { grantId: 'gAdvisor' },
+      }, 'tokAdvisor');
+      assert.equal(ans.status, 200, JSON.stringify(ans.body));
+    }
+    // One old pending request that must survive trimming regardless of age.
+    const oldPending = {
+      id: 'pending-old', kind: 'advisor_consult', status: 'PENDING_ADVISOR',
+      taskId: 'task-old-pending', attempt: 1, sessionId: 's-old', question: 'old pending',
+    };
+    assert.equal((await registerAdvisorRequestAsync(h.dsDir, { item: oldPending })).ok, true);
+    // 55 other-task requests consume the display window once they are answered.
+    for (let i = 0; i < 55; i += 1) {
+      const reg = await registerAdvisorRequestAsync(h.dsDir, {
+        item: {
+          id: 'other-' + i, kind: 'advisor_consult', status: 'PENDING_ADVISOR',
+          taskId: 'task-other-' + i, attempt: 1, sessionId: 's-other', question: 'o' + i,
+        },
+      });
+      assert.equal(reg.ok, true, JSON.stringify(reg));
+    }
+    const marked = await withAdvisorRegistryAsync(h.dsDir, (registry) => {
+      for (const r of registry.requests) {
+        if (typeof r.taskId === 'string' && r.taskId.startsWith('task-other-')) r.status = 'ANSWERED';
+      }
+      return { write: true, status: 200, body: { ok: true } };
+    });
+    assert.equal(marked.ok, true);
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(file.requests.some((r) => r.taskId === 'task-evict-A'), false, 'task A should be evicted from display history');
+    assert.ok(file.requests.some((r) => r.id === 'pending-old'), 'pending request must not be evicted by history trim');
+    const nonPending = file.requests.filter((r) => r.status !== 'PENDING_ADVISOR' && r.status !== 'PENDING_REVIEW');
+    assert.ok(nonPending.length <= 50, 'non-pending history must stay bounded at 50');
+    assert.equal(file.advisorCallsByTask['task-evict-A'], 3, 'durable budget ledger keeps the consumed count');
+    const poll = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll.status, 200);
+    assert.equal(poll.body.advisorBudget.callsUsed, 3);
+    const fourth = await h.call('advisor_consult', {
+      requestId: 'ev-q3', ...base, question: 'q3', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(fourth.status, 403, JSON.stringify(fourth.body));
+    assert.equal(fourth.body.reason, 'advisor-budget-exhausted');
+    assert.equal(fourth.body.callsUsed, 3);
+    const afterFile = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(afterFile.requests.some((r) => r.taskId === 'task-evict-A'), false, 'rejected call must not append a record');
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: concurrent Pi-Web and Gateway requests share one locked budget and never lose accepted requests', async () => {
+  const h = await harness();
+  let piweb = null;
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'conc-sub', taskId: 'task-conc', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-conc', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    fs.writeFileSync(path.join(h.dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: base.taskId, sessionRef: base.sessionId,
+      attempt: base.attempt, cursor: 1,
+    }), 'utf8');
+    piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-conc');
+    const gatewayPromises = Array.from({ length: 3 }, (_, i) => h.call('advisor_consult', {
+      requestId: 'conc-gw-' + i, ...base, question: 'gw-conc-' + i, authorization: { grantId: 'gWorkerAdv' },
+    }));
+    for (let i = 0; i < 3; i += 1) {
+      piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'pw-conc-' + i });
+    }
+    const gatewayResults = await Promise.all(gatewayPromises);
+    const history = await waitForPiWebHistory(piweb.claim, (list) => list.filter((item) => typeof item.question === 'string' && item.question.startsWith('pw-conc-')).length >= 3);
+    const piwebEntries = history.filter((item) => typeof item.question === 'string' && item.question.startsWith('pw-conc-'));
+    assert.equal(piwebEntries.length, 3, 'all Pi-Web requests must settle, got ' + JSON.stringify(history));
+    const gwAccepted = gatewayResults.filter((r) => r.status === 200 && r.body && r.body.ok === true);
+    const pwAccepted = piwebEntries.filter((item) => item.status !== 'REJECTED');
+    assert.equal(gwAccepted.length + pwAccepted.length, 3, 'combined budget of 3 must be exact: gw=' + gwAccepted.length + ' pw=' + pwAccepted.length);
+    const registry = await (async () => {
+      const { readAdvisorRegistryAsync } = await import('../lib/advisor-request-registry.mjs');
+      return readAdvisorRegistryAsync(h.dsDir);
+    })();
+    assert.equal(registry.ok, true);
+    const taskReqs = registry.registry.requests.filter((r) => r.taskId === 'task-conc');
+    assert.equal(taskReqs.length, 3, 'every accepted request must be stored exactly once');
+    const acceptedIds = new Set([
+      ...gwAccepted.map((r) => r.body.bridgeRequestId),
+      ...pwAccepted.map((item) => item.id),
+    ]);
+    assert.equal(acceptedIds.size, 3);
+    for (const req of taskReqs) assert.ok(acceptedIds.has(req.id), 'stored request must correspond to a reported success');
+    for (const r of gatewayResults) {
+      if (!(r.status === 200 && r.body && r.body.ok === true)) {
+        assert.ok(r.status >= 400 && r.body && r.body.ok === false, JSON.stringify(r.body));
+      }
+    }
+    for (const item of piwebEntries) {
+      if (item.status === 'REJECTED') assert.ok(typeof item.recommendation === 'string' && item.recommendation.length > 0);
+    }
+    assert.equal(registry.registry.advisorCallsByTask['task-conc'], 3);
+  } finally {
+    await piweb?.close?.();
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: registration failure and corrupt registry fail closed with no false success', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'fail-sub', taskId: 'task-fail', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-fail', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    fs.writeFileSync(path.join(h.dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: base.taskId, sessionRef: base.sessionId,
+      attempt: base.attempt, cursor: 1,
+    }), 'utf8');
+    const regPath = path.join(h.dsDir, 'bridge-requests.json');
+    fs.mkdirSync(regPath); // read fails (EISDIR) and atomic rename over a directory fails as well
+    const gwFailed = await h.call('advisor_consult', {
+      requestId: 'fail-gw', ...base, question: 'should fail', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.ok(gwFailed.status >= 400, 'gateway must not admit when the registry cannot be read/written');
+    assert.equal(gwFailed.body.ok, false);
+
+    const piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-fail');
+    try {
+      piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'Pi-Web failure case' });
+      const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
+      assert.equal(history.length, 1, JSON.stringify(history));
+      assert.equal(history[0].status, 'REJECTED', 'registration failure must not be displayed as pending/success');
+      assert.match(history[0].recommendation, /登记失败/);
+      const props = piweb.claim.data.props();
+      assert.equal(props.advisor.callsUsed, 0);
+      assert.equal(props.remote.pendingRequests, 0);
+      assert.equal(fs.statSync(regPath).isDirectory(), true, 'failed registration must not overwrite the blocked target');
+    } finally {
+      await piweb.close();
+    }
+
+    fs.rmdirSync(regPath);
+    fs.writeFileSync(regPath, '{not-json', 'utf8');
+    const corruptCall = await h.call('advisor_consult', {
+      requestId: 'fail-corrupt', ...base, question: 'corrupt case', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.ok(corruptCall.status >= 400);
+    assert.equal(corruptCall.body.ok, false);
+    const corruptPoll = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(corruptPoll.status, 503);
+    assert.equal(corruptPoll.body.ok, false);
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: registry write failure after a successful read neither admits nor reports success', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'wf-sub', taskId: 'task-writefail', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-writefail', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const regPath = path.join(h.dsDir, 'bridge-requests.json');
+    fs.writeFileSync(regPath, JSON.stringify({ schema: 1, requests: [], advisorCallsByTask: {} }), 'utf8');
+    const realNow = Date.now;
+    const realRandom = Math.random;
+    const fixedNow = 1700000000000;
+    const fixedRandom = 0.5;
+    Date.now = () => fixedNow;
+    Math.random = () => fixedRandom;
+    const blockedTmp = regPath + '.tmp.' + process.pid + '.' + fixedNow + '.' + fixedRandom.toString(16).slice(2);
+    fs.mkdirSync(blockedTmp);
+    let failed;
+    try {
+      failed = await h.call('advisor_consult', {
+        requestId: 'wf-gw', ...base, question: 'must fail on write', authorization: { grantId: 'gWorkerAdv' },
+      });
+    } finally {
+      Date.now = realNow;
+      Math.random = realRandom;
+    }
+    assert.equal(failed.status, 503, JSON.stringify(failed.body));
+    assert.equal(failed.body.ok, false);
+    assert.equal(failed.body.reason, 'advisor-registry-write-failed');
+    const unchanged = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    assert.equal(unchanged.requests.length, 0, 'failed write must leave the registry unchanged');
+    const poll = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll.status, 200);
+    assert.equal(poll.body.advisorBudget.callsUsed, 0);
+    assert.equal(poll.body.accepted.some((e) => e.type === 'advisor_requested'), false);
+    assert.equal(poll.body.pendingRequests.length, 0);
+    fs.rmdirSync(blockedTmp);
+    const retry = await h.call('advisor_consult', {
+      requestId: 'wf-retry', ...base, question: 'retry after failure', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(retry.status, 200, JSON.stringify(retry.body));
+    assert.equal(retry.body.queued, true);
+    const poll2 = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll2.body.advisorBudget.callsUsed, 1);
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: gateway restart preserves the durable budget and pending requests', async () => {
+  const h = await harness();
+  let restarted = null;
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'rs-sub', taskId: 'task-restart', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-restart', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const first = await h.call('advisor_consult', {
+      requestId: 'rs-q1', ...base, question: 'first', authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    await h.gateway.stop();
+    restarted = createOpsPiWebGateway({
+      repoRoot: h.repo,
+      piWebBaseUrl: 'http://127.0.0.1:' + h.stub.port,
+      clients: CLIENTS,
+      grants: {
+        gWorker: { repo: h.repo, clientId: 'worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
+        gWorkerAdv: { repo: h.repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
+        gAdvisor: { repo: h.repo, clientId: 'advisor-1', role: 'Advisor', allowedTools: ['advisor_consult'] },
+      },
+    });
+    await restarted.start();
+    const call2 = (tool, extra, token = 'tokWorker') => restarted.handleToolCall(
+      { tool, requestId: extra.requestId || ('rs-r-' + Math.random()), ...extra }, clientFor(token),
+    );
+    const poll1 = await call2('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll1.status, 200, JSON.stringify(poll1.body));
+    assert.equal(poll1.body.advisorBudget.callsUsed, 1);
+    assert.ok(poll1.body.pendingRequests.some((r) => r.id === first.body.bridgeRequestId));
+    const second = await call2('advisor_consult', { ...base, question: 'second', authorization: { grantId: 'gWorkerAdv' } });
+    const third = await call2('advisor_consult', { ...base, question: 'third', authorization: { grantId: 'gWorkerAdv' } });
+    assert.equal(second.status, 200, JSON.stringify(second.body));
+    assert.equal(third.status, 200, JSON.stringify(third.body));
+    const fourth = await call2('advisor_consult', { ...base, question: 'fourth', authorization: { grantId: 'gWorkerAdv' } });
+    assert.equal(fourth.status, 403, JSON.stringify(fourth.body));
+    assert.equal(fourth.body.reason, 'advisor-budget-exhausted');
+    const poll2 = await call2('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll2.status, 200);
+    assert.equal(poll2.body.advisorBudget.callsUsed, 3);
+    assert.equal(poll2.body.pendingRequests.length, 3);
+  } finally {
+    await restarted?.stop().catch(() => {});
+    await h.teardown();
   }
 });

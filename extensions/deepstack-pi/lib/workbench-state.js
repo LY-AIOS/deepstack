@@ -95,24 +95,6 @@ export async function saveWorkbenchPrefsAsync(dsDir, prefs = {}) {
   }
 }
 
-export async function appendBridgeRequestAsync(dsDir, requestItem) {
-  if (!dsDir) return false;
-  try {
-    await fs.mkdir(dsDir, { recursive: true });
-    const target = path.join(dsDir, 'bridge-requests.json');
-    const existing = await readJsonOrNullAsync(target);
-    const items = Array.isArray(existing?.requests) ? existing.requests : [];
-    items.push(requestItem);
-    const payload = { schema: 1, requests: items.slice(-50) };
-    const tmp = `${target}.tmp.${process.pid}`;
-    await fs.writeFile(tmp, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-    await fs.rename(tmp, target);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function collectWorkbenchRuntimeSnapshotAsync({
   repoRoot,
   deepstackRoot,
@@ -132,6 +114,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   let activeOps = [];
   let bridgeSession = null;
   let bridgeRequests = [];
+  let advisorCallsByTask = {};
   let reviewEvidence = null;
   let ciEvidence = null;
   // R2-01C §2C: session-binding state of the displayed task.
@@ -154,6 +137,12 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     activeOps = activeEntries.filter((e) => e.isFile() && e.name.endsWith('.op')).map((e) => e.name);
     bridgeSession = bSession && typeof bSession === 'object' ? bSession : null;
     bridgeRequests = Array.isArray(bReqs?.requests) ? bReqs.requests : [];
+    if (bReqs && typeof bReqs === 'object' && bReqs.advisorCallsByTask
+      && typeof bReqs.advisorCallsByTask === 'object' && !Array.isArray(bReqs.advisorCallsByTask)) {
+      for (const [taskId, count] of Object.entries(bReqs.advisorCallsByTask)) {
+        if (Number.isInteger(count) && count >= 0) advisorCallsByTask[taskId] = count;
+      }
+    }
     reviewEvidence = revEv && typeof revEv === 'object' ? revEv : null;
     ciEvidence = ciEv && typeof ciEv === 'object' ? ciEv : null;
 
@@ -406,5 +395,6 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     },
     bridgeSession,
     bridgeRequests,
+    advisorCallsByTask,
   };
 }

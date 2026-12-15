@@ -83,7 +83,7 @@ MiniMax Code Mini App（`adapters/minimax-code/deepstack-console`）：
 ## 4. 技术顾问（Advisor）真实闭环
 
 1. **Worker 请求**：调用 `advisor_consult`，携带 `taskId`、`attempt`、`sessionId`、`question`、`authorization.grantId`。网关校验任务存在、attempt 与 session 精确匹配、请求方为 `Worker`、授权允许 `advisor_consult`、预算未耗尽（每任务最多 3 次）。
-2. **登记**：请求写入 `.git/deepstack/bridge-requests.json`（状态 `PENDING_ADVISOR`，绑定任务/attempt/会话/请求者），返回 `queued:true` 与真实 `bridgeRequestId`，并追加 `advisor_requested` 事件；预算计数持久化到网关快照，重启不重置。
+2. **登记**：请求经唯一加锁事务入口（`lib/advisor-request-registry.mjs`，Gateway 与 Pi-Web 共用）写入 `.git/deepstack/bridge-requests.json`（状态 `PENDING_ADVISOR`，绑定任务/attempt/会话/请求者）：同一锁内完成预算检查与登记，预算事实持久化在 `advisorCallsByTask` 账本（不依赖最多 50 条的展示历史，重启不重置），待处理请求不会被普通历史淘汰；成功后返回 `queued:true` 与真实 `bridgeRequestId`，并追加 `advisor_requested` 事件。读取/写入失败或登记状态无法核验时拒绝准入，不返回或显示虚假成功。
 3. **轮询**：`events_poll` 返回增量事件、`pendingRequests`、`advisorRequests`（含已回答结果）与 `advisorBudget`。
 4. **Advisor 回答**：由 `Advisor` 身份调用 `advisor_consult`，携带 `bridgeRequestId`、匹配的 `taskId`、`attempt`、`sessionId` 与结构化 `response`。网关严格校验：
    - 响应必须是对象，`recommendation` 为非空字符串（UTF-8 不超过 4096 字节）；
@@ -104,6 +104,7 @@ MiniMax Code Mini App（`adapters/minimax-code/deepstack-console`）：
 | `grant-tool-denied:<tool>` / `grant-role-mismatch` | 授权未允许该工具或与客户端角色不符 |
 | `advisor-requester-role-required` / `advisor-role-required` | 请求方必须为 Worker / 回答方必须为 Advisor |
 | `advisor-budget-exhausted` | 任务顾问预算（3 次）已用尽 |
+| `advisor-registry-unavailable` / `advisor-registry-corrupt` / `advisor-registry-read-failed` / `advisor-registry-write-failed` / `advisor-registry-busy` | 登记文件不可用/损坏/读写失败/锁忙：fail-closed，不登记、不消耗预算 |
 | `stale-attempt:*` / `advisor-request-attempt-mismatch` / `advisor-request-session-mismatch` | 任务尝试或会话绑定不一致 |
 | `advisor-request-not-pending:*` / `unknown-advisor-request` | 请求不存在或已被回答 |
 | `missing-question` / `invalid-risks-item` / `recommendation-too-large` | 请求或回答不满足结构与字节限制 |

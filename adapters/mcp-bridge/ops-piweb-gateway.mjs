@@ -17,10 +17,17 @@ import {
   validateBridgeRequest,
 } from '../../lib/agent-bridge.mjs';
 import {
+  DEFAULT_ADVISOR_POLICY,
   buildBoundedAdvisorInput,
   evaluateAdvisorAdmission,
   validateAdvisorResponse,
 } from '../../lib/advisor-contract.mjs';
+import {
+  countAdvisorCalls,
+  readAdvisorRegistryAsync,
+  registerAdvisorRequestAsync,
+  withAdvisorRegistryAsync,
+} from '../../lib/advisor-request-registry.mjs';
 import { resolveCommonDeepstackDir, spawnGit } from '../../lib/git-env.mjs';
 import { inspectWriter } from '../../lib/writer-lease.mjs';
 import { createTask, showEnvelope, verifyTask } from '../../lib/task-envelope.mjs';
@@ -94,7 +101,6 @@ export function createOpsPiWebGateway({
 
   const requestsById = new Map(); // requestId -> cached response (idempotency)
   const tasks = new Map(); // taskId -> { taskId, sessionId, attempt, lifecyclePhase, workerClientId, events: [], seq: 0, sseAbort }
-  const advisorCallsByTask = new Map();
   const stateFile = dsDir ? path.join(dsDir, 'bridge-state.json') : null;
 
   // Single-process snapshot: read at start, rewritten atomically on every mutation. It keeps
@@ -118,11 +124,6 @@ export function createOpsPiWebGateway({
       }
     }
     for (const [requestId, receipt] of snap.requests || []) requestsById.set(requestId, receipt);
-    for (const entry of snap.advisorCalls || []) {
-      if (Array.isArray(entry) && typeof entry[0] === 'string' && Number.isInteger(entry[1])) {
-        advisorCallsByTask.set(entry[0], entry[1]);
-      }
-    }
   }
 
   function persistSnapshot() {
@@ -134,8 +135,6 @@ export function createOpsPiWebGateway({
       savedAt: new Date().toISOString(),
       tasks: kept,
       requests: [...requestsById.entries()].slice(-MAX_CACHED_REQUESTS),
-      // The advisor budget is part of the admission state: a restart must not reset it (R1 §6 P1-01).
-      advisorCalls: [...advisorCallsByTask.entries()].slice(-MAX_TASKS),
     });
   }
 
@@ -750,8 +749,11 @@ export function createOpsPiWebGateway({
         lastSeq: req.cursor ?? 0,
         currentAttempt: taskRec.attempt,
       });
-      const reqFile = dsDir ? path.join(dsDir, 'bridge-requests.json') : null;
-      const allRequests = reqFile ? (readJsonSafe(reqFile)?.requests || []) : [];
+      const registryRead = await readAdvisorRegistryAsync(dsDir);
+      if (!registryRead.ok) {
+        return { status: 503, body: { ok: false, reason: registryRead.reason } };
+      }
+      const allRequests = registryRead.registry.requests;
       const boundRequests = allRequests.filter((r) => r && r.kind === 'advisor_consult'
         && r.taskId === taskRec.taskId
         && (r.attempt === undefined || r.attempt === taskRec.attempt)
@@ -770,11 +772,10 @@ export function createOpsPiWebGateway({
           pendingRequests,
           advisorRequests: boundRequests.slice(-20),
           advisorBudget: {
-            // Single source of truth: the persisted registry, so gateway and Pi-Web initiated
-            // requests share one per-task budget instead of two independent counters.
-            callsUsed: allRequests.filter((r) => r && r.kind === 'advisor_consult'
-              && r.taskId === taskRec.taskId && r.status !== 'REJECTED').length,
-            maxCallsPerTask: 3,
+            // Single source of truth: the durable ledger, so display-history eviction can never
+            // reset a consumed budget and gateway/Pi-Web requests share one counter.
+            callsUsed: countAdvisorCalls(registryRead.registry, taskRec.taskId),
+            maxCallsPerTask: DEFAULT_ADVISOR_POLICY.maxCallsPerTask,
           },
         },
       };
@@ -805,51 +806,66 @@ export function createOpsPiWebGateway({
         if (!dsDir) {
           return { status: 409, body: { ok: false, reason: 'advisor-registry-unavailable' } };
         }
-        const reqFile = path.join(dsDir, 'bridge-requests.json');
-        const cur = readJsonSafe(reqFile);
-        const item = (cur?.requests || []).find((r) => r && r.id === bridgeRequestId);
-        if (!item) return { status: 404, body: { ok: false, reason: 'unknown-advisor-request' } };
-        if (item.status !== 'PENDING_ADVISOR') {
-          return { status: 409, body: { ok: false, reason: `advisor-request-not-pending:${item.status}` } };
+        const tx = await withAdvisorRegistryAsync(dsDir, (cur) => {
+          const item = (cur.requests || []).find((r) => r && r.id === bridgeRequestId);
+          if (!item) return { write: false, status: 404, body: { ok: false, reason: 'unknown-advisor-request' } };
+          if (item.status !== 'PENDING_ADVISOR') {
+            return { write: false, status: 409, body: { ok: false, reason: `advisor-request-not-pending:${item.status}` } };
+          }
+          if (req.taskId && item.taskId && item.taskId !== req.taskId) {
+            return { write: false, status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
+          }
+          const itemBound = typeof item.taskId === 'string' && Boolean(item.taskId.trim());
+          if (itemBound) {
+            if (!taskRec) return { write: false, status: 404, body: { ok: false, reason: `unknown-task:${req.taskId}` } };
+            if (!Number.isInteger(req.attempt)) {
+              return { write: false, status: 400, body: { ok: false, reason: 'missing-attempt' } };
+            }
+            if (req.attempt !== taskRec.attempt || req.attempt !== item.attempt) {
+              return { write: false, status: 409, body: { ok: false, reason: 'advisor-request-attempt-mismatch' } };
+            }
+            if (typeof req.sessionId !== 'string' || !req.sessionId.trim()) {
+              return { write: false, status: 400, body: { ok: false, reason: 'missing-session-id' } };
+            }
+            if (req.sessionId !== taskRec.sessionId || req.sessionId !== item.sessionId) {
+              return { write: false, status: 409, body: { ok: false, reason: 'advisor-request-session-mismatch' } };
+            }
+            if (req.taskId !== taskRec.taskId || req.taskId !== item.taskId) {
+              return { write: false, status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
+            }
+          } else if (req.taskId && item.taskId && item.taskId !== req.taskId) {
+            return { write: false, status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
+          }
+          if (item.requestedBy?.clientId && item.requestedBy.clientId === client.clientId) {
+            return { write: false, status: 403, body: { ok: false, reason: 'advisor-self-answer-forbidden' } };
+          }
+          item.status = 'ANSWERED';
+          item.recommendation = val.recommendation;
+          item.risks = val.risks;
+          item.verifications = val.verifications;
+          item.adopted = val.adopted;
+          item.readOnly = true;
+          item.responseBytes = val.responseBytes;
+          item.answeredBy = { clientId: client.clientId, hostId: client.hostId, role: client.role || null };
+          item.answeredAt = new Date().toISOString();
+          return {
+            write: true,
+            status: 200,
+            body: {
+              ok: true,
+              bridgeRequestId,
+              status: 'ANSWERED',
+              taskId: item.taskId ?? null,
+              attempt: item.attempt ?? req.attempt ?? null,
+              sessionId: item.sessionId ?? req.sessionId ?? null,
+              ...val,
+            },
+          };
+        });
+        if (!tx.ok) {
+          return { status: 503, body: { ok: false, reason: tx.reason } };
         }
-        if (req.taskId && item.taskId && item.taskId !== req.taskId) {
-          return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
-        }
-        const itemBound = typeof item.taskId === 'string' && Boolean(item.taskId.trim());
-        if (itemBound) {
-          if (!taskRec) return { status: 404, body: { ok: false, reason: `unknown-task:${req.taskId}` } };
-          if (!Number.isInteger(req.attempt)) {
-            return { status: 400, body: { ok: false, reason: 'missing-attempt' } };
-          }
-          if (req.attempt !== taskRec.attempt || req.attempt !== item.attempt) {
-            return { status: 409, body: { ok: false, reason: 'advisor-request-attempt-mismatch' } };
-          }
-          if (typeof req.sessionId !== 'string' || !req.sessionId.trim()) {
-            return { status: 400, body: { ok: false, reason: 'missing-session-id' } };
-          }
-          if (req.sessionId !== taskRec.sessionId || req.sessionId !== item.sessionId) {
-            return { status: 409, body: { ok: false, reason: 'advisor-request-session-mismatch' } };
-          }
-          if (req.taskId !== taskRec.taskId || req.taskId !== item.taskId) {
-            return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
-          }
-        } else if (req.taskId && item.taskId && item.taskId !== req.taskId) {
-          return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
-        }
-        if (item.requestedBy?.clientId && item.requestedBy.clientId === client.clientId) {
-          return { status: 403, body: { ok: false, reason: 'advisor-self-answer-forbidden' } };
-        }
-        item.status = 'ANSWERED';
-        item.recommendation = val.recommendation;
-        item.risks = val.risks;
-        item.verifications = val.verifications;
-        item.adopted = val.adopted;
-        item.readOnly = true;
-        item.responseBytes = val.responseBytes;
-        item.answeredBy = { clientId: client.clientId, hostId: client.hostId, role: client.role || null };
-        item.answeredAt = new Date().toISOString();
-        writeJsonAtomic(reqFile, cur);
-        if (taskRec) {
+        if (tx.write === true && taskRec) {
           appendTaskEvent(taskRec, 'advisor_answered', {
             by: client.clientId,
             hostId: client.hostId,
@@ -861,18 +877,7 @@ export function createOpsPiWebGateway({
           });
           persistSnapshot();
         }
-        return {
-          status: 200,
-          body: {
-            ok: true,
-            bridgeRequestId,
-            status: 'ANSWERED',
-            taskId: item.taskId ?? null,
-            attempt: item.attempt ?? req.attempt ?? null,
-            sessionId: item.sessionId ?? req.sessionId ?? null,
-            ...val,
-          },
-        };
+        return { status: tx.status, body: tx.body };
       }
 
       // Request path: a Worker asks a read-only Advisor question bound to a live task attempt
@@ -899,15 +904,10 @@ export function createOpsPiWebGateway({
       if (typeof req.question !== 'string' || !req.question.trim()) {
         return { status: 400, body: { ok: false, reason: 'missing-question' } };
       }
-      // Count persisted advisor requests for this task (including those queued from the Pi-Web
-      // workbench into the same registry), so the task budget cannot be doubled across entries.
-      const reqFile = dsDir ? path.join(dsDir, 'bridge-requests.json') : null;
-      const cur = reqFile ? (readJsonSafe(reqFile) || { schema: 1, requests: [] }) : { schema: 1, requests: [] };
-      const existing = Array.isArray(cur.requests) ? cur.requests : [];
-      const used = existing.filter((r) => r && r.kind === 'advisor_consult'
-        && r.taskId === taskRec.taskId && r.status !== 'REJECTED').length;
       const adm = evaluateAdvisorAdmission({
-        callsUsed: used,
+        // Policy checks (mode/trigger/depth) are independent of the budget; the consumed count
+        // is checked atomically inside the locked registry transaction below.
+        callsUsed: 0,
         depth: req.depth ?? 0,
         trigger: req.trigger || 'manual',
         role: 'Advisor',
@@ -943,9 +943,24 @@ export function createOpsPiWebGateway({
         requestedBy: { clientId: client.clientId, hostId: client.hostId, role: client.role || null },
         createdAt: new Date().toISOString(),
       };
-      existing.push(item);
-      writeJsonAtomic(reqFile, { schema: 1, requests: existing.slice(-50) });
-      advisorCallsByTask.set(taskRec.taskId, used + 1);
+      const registered = await registerAdvisorRequestAsync(dsDir, {
+        item,
+        maxCallsPerTask: DEFAULT_ADVISOR_POLICY.maxCallsPerTask,
+      });
+      if (!registered.ok) {
+        if (registered.reason === 'advisor-budget-exhausted') {
+          return {
+            status: 403,
+            body: {
+              ok: false,
+              reason: registered.reason,
+              callsUsed: registered.callsUsed,
+              maxCallsPerTask: registered.maxCallsPerTask,
+            },
+          };
+        }
+        return { status: 503, body: { ok: false, reason: registered.reason } };
+      }
       appendTaskEvent(taskRec, 'advisor_requested', {
         bridgeRequestId,
         requestedBy: client.clientId,

@@ -35,6 +35,7 @@ export async function loadCoreModulesAsync(deepstackRoot) {
     managedAuth,
     modelPolicy,
     advisorContract,
+    advisorRequestRegistry,
     searchRewrite,
     flagSchema,
   ] = await Promise.all([
@@ -42,6 +43,7 @@ export async function loadCoreModulesAsync(deepstackRoot) {
     importOptionalMjsAsync(path.join(libDir, 'managed-auth.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'model-policy.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'advisor-contract.mjs')),
+    importOptionalMjsAsync(path.join(libDir, 'advisor-request-registry.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'search-rewrite.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'flag-schema.mjs')),
   ]);
@@ -53,6 +55,7 @@ export async function loadCoreModulesAsync(deepstackRoot) {
     managedAuth,
     modelPolicy,
     advisorContract,
+    advisorRequestRegistry,
     searchRewrite,
     flagSchema,
   };
