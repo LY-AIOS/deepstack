@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "task": "R3-08 MINIAPP_BUSY 宿主生命周期排查、运行时日志取证与 dispose 行为修复",
+  "date": "2026-12-15",
+  "scope": "local MiniMax Code host logs (read-only), staged Mini App runtime tests; no host service restarted, no ~/.minimax state modified",
+  "observedHostEvidence": {
+    "logFile": "~/Library/Logs/MiniMax/main-12-15.log",
+    "excerpts": [
+      {
+        "timestamp": "2026-12-15 15:54:45.051",
+        "lines": [
+          "[UtilityRuntime:stderr] [LocalRuntimeUtility] miniapp broker request failed { method: 'openForAgent', code: 'busy', errorName: 'Error' }",
+          "[UtilityRuntime] Browser action failed sessionId=<redacted> action=open_tab code=miniapp_busy: MINIAPP_BUSY: Runtime is busy"
+        ]
+      },
+      {
+        "timestamp": "2026-12-15 15:54:47.216",
+        "lines": [
+          "[LocalRuntimeUtility] miniapp broker request failed { method: 'openForAgent', code: 'busy' }",
+          "[UtilityRuntime] Browser action failed action=open_tab code=miniapp_busy: MINIAPP_BUSY: Runtime is busy"
+        ]
+      },
+      {
+        "timestamp": "2026-12-15 15:54:48.821",
+        "lines": [
+          "[LocalRuntimeUtility] miniapp broker request failed { method: 'openForAgent', code: 'busy' }",
+          "[UtilityRuntime] Browser action failed action=open_tab code=miniapp_busy: MINIAPP_BUSY: Runtime is busy"
+        ]
+      }
+    ],
+    "concurrentHostLifecycle": [
+      "2026-12-15 15:54:57.116 runtime log: MCP server transport closed for plugin deepstack-console / deepstack-bridge, then reconnected at 15:55:25.592 (observability/runtime-2026121515.log) — host was relinking plugin MCP connections around the busy window",
+      "No Mini App runtime listening or bind error appears in the host logs; the host-side broker rejected openForAgent before the web surface was opened, so the failure is reported by the host broker, not by this plugin server"
+    ]
+  },
+  "pluginSideFindings": [
+    {
+      "id": "R3-08-A",
+      "finding": "MiniApp /api/bridge upstream fetch had no timeout: a hung bridge could pin the HTTP request indefinitely",
+      "fix": "AbortController timeout (default 10s, context.bridgeTimeoutMs override for tests) returning 504 bridge-timeout",
+      "status": "FIXED"
+    },
+    {
+      "id": "R3-08-B",
+      "finding": "dispose() only called server.close(): in-flight upstream requests/keep-alive sockets could extend shutdown beyond the host 2s dispose budget, leaving the runtime observably busy",
+      "fix": "dispose() aborts all pending upstream controllers, calls server.closeAllConnections(), and bounds the wait to 1.5s",
+      "status": "FIXED"
+    }
+  ],
+  "verification": {
+    "tests": [
+      "tests/v0313-r3-final.test.mjs :: R3 MiniApp dispose/timeout: hung upstream calls are time-bounded and dispose finishes within budget (PASS)",
+      "tests/v0313-joint-bridge-and-drills.test.mjs :: miniapp runtime: bridge configure applies immediately, merges field-wise, and proxies tool calls (PASS)"
+    ],
+    "measured": {
+      "timeoutResponse": "HTTP 504 { ok:false, reason:'bridge-timeout' } within ~150ms configured test timeout against a never-responding upstream",
+      "disposeBudgetTest": "dispose() completed in < 2s with an in-flight hung request; pending client request settled (not left pending)"
+    }
+  },
+  "conclusion": {
+    "classification": "host broker busy observed during host-side plugin relink; plugin-side shutdown/timeout defect identified and fixed",
+    "notClaimed": "host internal lock/broker root cause not patched or restarted; no claim that host-side MINIAPP_BUSY is eliminated",
+    "residual": "if host broker reports busy again, recover via the host's own Mini App lifecycle (stop/restart action); plugin now guarantees it releases within the host dispose budget"
+  }
+}

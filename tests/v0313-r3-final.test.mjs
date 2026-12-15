@@ -1,0 +1,698 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { cleanGitEnv, spawnGit } from '../lib/git-env.mjs';
+import { createOpsPiWebGateway } from '../adapters/mcp-bridge/ops-piweb-gateway.mjs';
+import { runLiveAdvisorConsult } from '../adapters/mcp-bridge/advisor-runner.mjs';
+import {
+  ADVISOR_RESPONSE_LIMITS,
+  DEFAULT_ADVISOR_POLICY,
+  buildBoundedAdvisorInput,
+  validateAdvisorResponse,
+} from '../lib/advisor-contract.mjs';
+import { buildGatewayConfig, parseArgs } from '../adapters/mcp-bridge/serve-gateway.mjs';
+import { collectWorkbenchRuntimeSnapshotAsync, loadWorkbenchPrefsAsync, saveWorkbenchPrefsAsync } from '../extensions/deepstack-pi/lib/workbench-state.js';
+import { stageMiniMaxPackage } from '../adapters/minimax-code/stage-package.mjs';
+import { createDeepStackExtension } from '../extensions/deepstack-pi/index.js';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+
+function makeTempGitRepo(prefix = 'ds-r3-') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  assert.equal(spawnGit(['init', '-q'], { cwd: dir }).status, 0);
+  assert.equal(spawnGit(['config', 'user.email', 'test@example.invalid'], { cwd: dir }).status, 0);
+  assert.equal(spawnGit(['config', 'user.name', 'tester'], { cwd: dir }).status, 0);
+  fs.writeFileSync(path.join(dir, 'README.md'), '# test\n', 'utf8');
+  assert.equal(spawnGit(['add', '.'], { cwd: dir }).status, 0);
+  assert.equal(spawnGit(['commit', '-q', '-m', 'init'], { cwd: dir }).status, 0);
+  return dir;
+}
+
+async function makeStub(opts = {}) {
+  const state = { sent: [], sseConnections: 0 };
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      const body = raw ? JSON.parse(raw) : null;
+      const json = (status, payload) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(payload));
+      };
+      if (req.url === '/api/agent/new' && req.method === 'POST') {
+        return json(200, { success: true, sessionId: 'pw-r3', model: { provider: 'mock', modelId: 'm1' } });
+      }
+      if (req.url === '/api/agent/pw-r3' && req.method === 'POST') {
+        state.sent.push(body);
+        if (body?.type === 'prompt') return json(200, { success: true, data: { queued: false } });
+        return json(200, { success: true, data: {} });
+      }
+      if (req.url?.startsWith('/api/agent/pw-r3?') && req.method === 'GET') {
+        return json(200, { running: true, state: { isStreaming: true, isPromptRunning: true } });
+      }
+      if (req.url?.startsWith('/api/agent/pw-r3/lease')) return json(200, { success: true, running: true });
+      if (req.url?.startsWith('/api/agent/pw-r3/events')) {
+        state.sseConnections += 1;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end();
+        return;
+      }
+      return json(404, { error: 'not found' });
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { state, server, port: server.address().port };
+}
+
+const CLIENTS = {
+  tokWorker: { hostId: 'pi-web', clientId: 'worker-1', role: 'Worker' },
+  tokWorker2: { hostId: 'pi-web', clientId: 'worker-2', role: 'Worker' },
+  tokAdvisor: { hostId: 'advisor-host', clientId: 'advisor-1', role: 'Advisor' },
+  tokReviewer: { hostId: 'minimax-code', clientId: 'reviewer-1', role: 'Reviewer' },
+};
+
+function clientFor(token) {
+  const c = CLIENTS[token];
+  return { hostId: c.hostId, clientId: c.clientId, role: c.role };
+}
+
+async function harness(opts = {}) {
+  const repo = makeTempGitRepo();
+  const stub = await makeStub(opts.stub || {});
+  const gateway = createOpsPiWebGateway({
+    repoRoot: repo,
+    piWebBaseUrl: `http://127.0.0.1:${stub.port}`,
+    clients: CLIENTS,
+    grants: {
+      gWorker: { repo, clientId: 'worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
+      gWorkerAdv: { repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
+      gWorker2Adv: { repo, clientId: 'worker-2', allowedTools: ['advisor_consult'] },
+      gAdvisor: { repo, clientId: 'advisor-1', role: 'Advisor', allowedTools: ['advisor_consult'] },
+      gReviewer: { repo, clientId: 'reviewer-1', role: 'Reviewer', allowedTools: ['review_submit'] },
+    },
+    ...(opts.gateway || {}),
+  });
+  await gateway.start();
+  const call = (tool, extra, token = 'tokWorker') =>
+    gateway.handleToolCall({ tool, requestId: extra.requestId || `req-${Math.random().toString(16).slice(2)}`, ...extra }, clientFor(token));
+  return {
+    repo, stub, gateway, call,
+    dsDir: path.join(repo, '.git', 'deepstack'),
+    teardown: async () => {
+      await gateway.stop().catch(() => {});
+      stub.server.closeAllConnections?.();
+      await new Promise((resolve) => stub.server.close(resolve));
+      fs.rmSync(repo, { recursive: true, force: true });
+    },
+  };
+}
+
+// ---------------------------------------------------------------- R3-1/2 advisor closed loop
+test('R3 advisor closed loop: request is registered with task/attempt/session binding, answered strictly, and observable', async () => {
+  const h = await harness();
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'r3-sub', taskId: 'task-r3', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-r3', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+
+    // Request must be a grant-authorized Worker write bound to a live task attempt + session.
+    const noGrant = await h.call('advisor_consult', { ...base, question: 'why?' });
+    assert.equal(noGrant.status, 400);
+    assert.equal(noGrant.body.reason, 'write-operation-requires-authorization-grant');
+
+    for (const [label, extra, status, reason] of [
+      ['missing attempt', { ...base, attempt: undefined, authorization: { grantId: 'gWorkerAdv' } }, 400, 'missing-attempt'],
+      ['stale attempt', { ...base, attempt: 9, authorization: { grantId: 'gWorkerAdv' } }, 409, /stale-attempt/],
+      ['missing session', { ...base, sessionId: '', authorization: { grantId: 'gWorkerAdv' } }, 400, 'missing-session-id'],
+      ['wrong session', { ...base, sessionId: 'pw-other', authorization: { grantId: 'gWorkerAdv' } }, 409, 'advisor-request-session-mismatch'],
+      ['empty question', { ...base, question: '   ', authorization: { grantId: 'gWorkerAdv' } }, 400, 'missing-question'],
+      ['unknown task', { ...base, taskId: 'task-nope', authorization: { grantId: 'gWorkerAdv' } }, 404, /unknown-task/],
+    ]) {
+      const res = await h.call('advisor_consult', { requestId: `bad-${label}`, ...extra });
+      assert.equal(res.status, status, `${label}: ${JSON.stringify(res.body)}`);
+      if (reason instanceof RegExp) assert.match(res.body.reason, reason, label);
+      else assert.equal(res.body.reason, reason, label);
+    }
+
+    // Non-Worker identities cannot queue requests (least privilege).
+    const advisorQueue = await h.call('advisor_consult', {
+      ...base, question: 'q', authorization: { grantId: 'gAdvisor' },
+    }, 'tokAdvisor');
+    assert.equal(advisorQueue.status, 403);
+    assert.equal(advisorQueue.body.reason, 'advisor-requester-role-required');
+
+    const queued = await h.call('advisor_consult', {
+      requestId: 'r3-adv-req', ...base, question: '是否应先修排序问题？', trigger: 'manual',
+      authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(queued.status, 200, JSON.stringify(queued.body));
+    assert.equal(queued.body.queued, true);
+    assert.equal(queued.body.status, 'PENDING_ADVISOR');
+    assert.equal(typeof queued.body.bridgeRequestId, 'string');
+    assert.equal(queued.body.taskId, 'task-r3');
+    assert.equal(queued.body.attempt, base.attempt);
+    assert.equal(queued.body.sessionId, base.sessionId);
+    assert.ok(queued.body.boundedBytes <= DEFAULT_ADVISOR_POLICY.maxContextBytes);
+    const bridgeRequestId = queued.body.bridgeRequestId;
+
+    // The request actually exists in the registry, not just as a queued:true reply.
+    const registry = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    const item = registry.requests.find((r) => r.id === bridgeRequestId);
+    assert.ok(item, 'pending advisor request must be registered on disk');
+    assert.equal(item.status, 'PENDING_ADVISOR');
+    assert.equal(item.taskId, 'task-r3');
+    assert.equal(item.attempt, base.attempt);
+    assert.equal(item.sessionId, base.sessionId);
+    assert.equal(item.requestedBy.clientId, 'worker-1');
+    assert.equal(item.requestedBy.role, 'Worker');
+
+    // Event + budget + result projection are visible through events_poll.
+    const poll1 = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll1.status, 200);
+    assert.ok(poll1.body.accepted.some((e) => e.type === 'advisor_requested' && e.payload.bridgeRequestId === bridgeRequestId));
+    assert.ok(poll1.body.pendingRequests.some((r) => r.id === bridgeRequestId));
+    assert.equal(poll1.body.advisorBudget.callsUsed, 1);
+    assert.equal(poll1.body.advisorRequests.length, 1);
+
+    // Idempotent replay returns the cached receipt and does not queue a second request.
+    const replay = await h.call('advisor_consult', {
+      requestId: 'r3-adv-req', ...base, question: '是否应先修排序问题？', trigger: 'manual',
+      authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.body.deduplicated, true);
+    assert.equal(replay.body.bridgeRequestId, bridgeRequestId);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8')).requests.length, queued.body.queued ? 1 : 1);
+
+    // Only an Advisor identity may answer.
+    const workerAnswer = await h.call('advisor_consult', {
+      ...base, bridgeRequestId, response: { recommendation: 'x' }, authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(workerAnswer.status, 403);
+    assert.equal(workerAnswer.body.reason, 'advisor-role-required');
+
+    // The pending request binds task, attempt, session, id and structured response types/bytes.
+    const answerBase = { ...base, bridgeRequestId, authorization: { grantId: 'gAdvisor' } };
+    const noId = await h.call('advisor_consult', { ...base, response: { recommendation: 'x' }, authorization: { grantId: 'gAdvisor' } }, 'tokAdvisor');
+    assert.equal(noId.status, 400);
+    assert.equal(noId.body.reason, 'missing-bridge-request-id');
+    const wrongAttempt = await h.call('advisor_consult', { ...answerBase, attempt: base.attempt + 1, response: { recommendation: 'x' } }, 'tokAdvisor');
+    assert.equal(wrongAttempt.status, 409);
+    assert.equal(wrongAttempt.body.reason, 'advisor-request-attempt-mismatch');
+    const wrongSession = await h.call('advisor_consult', { ...answerBase, sessionId: 'pw-other', response: { recommendation: 'x' } }, 'tokAdvisor');
+    assert.equal(wrongSession.status, 409);
+    assert.equal(wrongSession.body.reason, 'advisor-request-session-mismatch');
+    const wrongTask = await h.call('advisor_consult', { ...base, taskId: 'task-other', attempt: base.attempt, sessionId: base.sessionId, bridgeRequestId, response: { recommendation: 'x' }, authorization: { grantId: 'gAdvisor' } }, 'tokAdvisor');
+    assert.equal(wrongTask.status, 409);
+    const badStructured = await h.call('advisor_consult', { ...answerBase, response: { recommendation: 'ok', risks: [123] } }, 'tokAdvisor');
+    assert.equal(badStructured.status, 400);
+    assert.equal(badStructured.body.reason, 'invalid-risks-item');
+    const tooLarge = await h.call('advisor_consult', { ...answerBase, response: { recommendation: '长'.repeat(2000) } }, 'tokAdvisor');
+    assert.equal(tooLarge.status, 400);
+    assert.equal(tooLarge.body.reason, 'recommendation-too-large');
+
+    const answered = await h.call('advisor_consult', {
+      requestId: 'r3-adv-ans', ...answerBase,
+      response: { recommendation: '先修数值排序再验证 attempt=10', risks: ['旧顺序会误报状态'], verifications: ['node --test'] },
+    }, 'tokAdvisor');
+    assert.equal(answered.status, 200, JSON.stringify(answered.body));
+    assert.equal(answered.body.status, 'ANSWERED');
+    assert.equal(answered.body.readOnly, true);
+    assert.deepEqual(answered.body.risks, ['旧顺序会误报状态']);
+    assert.equal(typeof answered.body.responseBytes, 'number');
+
+    // Answering does not consume another budget call.
+    const poll2 = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll2.body.advisorBudget.callsUsed, 1);
+    assert.ok(poll2.body.accepted.some((e) => e.type === 'advisor_answered' && e.payload.bridgeRequestId === bridgeRequestId));
+    assert.equal(poll2.body.pendingRequests.length, 0);
+    assert.equal(poll2.body.advisorRequests.find((r) => r.id === bridgeRequestId).status, 'ANSWERED');
+    assert.equal(poll2.body.advisorRequests.find((r) => r.id === bridgeRequestId).recommendation, '先修数值排序再验证 attempt=10');
+
+    // Already-answered request cannot be answered again.
+    const again = await h.call('advisor_consult', {
+      requestId: 'r3-adv-ans2', ...answerBase, response: { recommendation: '另一答案' },
+    }, 'tokAdvisor');
+    assert.equal(again.status, 409);
+    assert.match(again.body.reason, /not-pending/);
+
+    // Gateway exposes honest recovery + metrics projections for the MiniApp pages.
+    const proj = await h.call('project_query', {});
+    assert.ok(proj.body.metrics && typeof proj.body.metrics.totalCalls === 'number');
+    assert.ok(proj.body.metrics.totalCalls >= 10);
+    assert.ok(proj.body.recovery && typeof proj.body.recovery.stateReadable === 'boolean');
+    assert.ok(Array.isArray(proj.body.recovery.problemCodes));
+    assert.equal(proj.body.bridgeSession.taskId, 'task-r3');
+  } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 advisor contract: UTF-8 byte limits hold for multibyte input and responses reject malformed shapes', () => {
+  const bigQuestion = '汉'.repeat(20000);
+  const bounded = buildBoundedAdvisorInput(
+    { taskId: 'T-1', question: bigQuestion, evidence: { note: '证据' } },
+    { ...DEFAULT_ADVISOR_POLICY, maxContextBytes: 1024 },
+  );
+  assert.equal(bounded.truncated, true);
+  assert.ok(bounded.bytes <= 1024, `bounded bytes ${bounded.bytes} must stay within 1024`);
+  assert.equal(Buffer.byteLength(JSON.stringify(bounded.payload), 'utf8'), bounded.bytes);
+  assert.equal(bounded.payload.question.includes('\uFFFD'), false, 'UTF-8 truncation must not split a multibyte code point');
+  assert.ok(bounded.bytes > 0);
+
+  for (const [input, reason] of [
+    [null, 'invalid-advisor-response'],
+    [[], 'invalid-advisor-response'],
+    [{ recommendation: '   ' }, 'missing-recommendation'],
+    [{ recommendation: 42 }, 'missing-recommendation'],
+    [{ recommendation: 'ok', risks: 'not-an-array' }, 'invalid-risks'],
+    [{ recommendation: 'ok', risks: [123] }, 'invalid-risks-item'],
+    [{ recommendation: 'ok', risks: [''] }, 'empty-risks-item'],
+    [{ recommendation: 'ok', risks: ['x'.repeat(ADVISOR_RESPONSE_LIMITS.maxListItemBytes + 1)] }, 'risks-item-too-large'],
+    [{ recommendation: 'ok', verifications: Array(ADVISOR_RESPONSE_LIMITS.maxListItems + 1).fill('v') }, 'too-many-verifications'],
+    [{ recommendation: 'ok', adopted: 'yes' }, 'invalid-adopted'],
+    [{ recommendation: 'x'.repeat(ADVISOR_RESPONSE_LIMITS.maxRecommendationBytes + 1) }, 'recommendation-too-large'],
+  ]) {
+    const res = validateAdvisorResponse(input);
+    assert.equal(res.ok, false, JSON.stringify(input));
+    assert.equal(res.reason, reason, JSON.stringify(input));
+  }
+  const ok = validateAdvisorResponse({
+    recommendation: ' 检查空指针 ', risks: [' 并发竞争 '], verifications: [' node --test '], adopted: true, ignored: 'drop-me', secret: 'drop',
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.recommendation, '检查空指针');
+  assert.deepEqual(ok.risks, ['并发竞争']);
+  assert.deepEqual(ok.verifications, ['node --test']);
+  assert.equal(ok.adopted, true);
+  assert.equal('ignored' in ok, false);
+  assert.equal('secret' in ok, false);
+});
+
+test('R3 advisor runner: arbitrary non-empty stdout is never accepted as a valid structured answer', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-advisor-fake-'));
+  const binDir = path.join(tmp, 'bin');
+  fs.mkdirSync(binDir, { recursive: true });
+  const fakePi = path.join(binDir, 'pi');
+  fs.writeFileSync(fakePi, '#!/bin/sh\necho "this is arbitrary stdout, not JSON"\n', { mode: 0o755 });
+  const originalPath = process.env.PATH;
+  try {
+    process.env.PATH = `${binDir}:${originalPath}`;
+    const bad = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.reason, 'advisor-response-not-structured');
+
+    fs.writeFileSync(fakePi, '#!/bin/sh\necho \'{"recommendation":"结构化建议","risks":["r"],"verifications":["v"]}\'\n', { mode: 0o755 });
+    const good = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'pi', provider: 'magpie', model: 'm' });
+    assert.equal(good.ok, true, JSON.stringify(good));
+    assert.equal(good.structured, true);
+    assert.equal(good.readOnly, true);
+    assert.equal(good.recommendation, '结构化建议');
+
+    const badRunner = await runLiveAdvisorConsult({ cwd: tmp, question: 'q', runner: 'sh' });
+    assert.equal(badRunner.ok, false);
+    assert.equal(badRunner.reason, 'unsupported-advisor-runner');
+  } finally {
+    process.env.PATH = originalPath;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- R3-5 numeric attempt ordering
+test('R3 workbench: attempt>=10 event files are ordered numerically, not lexicographically', async () => {
+  const repo = makeTempGitRepo('ds-r3-sort-');
+  try {
+    const dsDir = path.join(repo, '.git', 'deepstack');
+    const taskDir = path.join(dsDir, 'envelopes', 'task-10');
+    fs.mkdirSync(taskDir, { recursive: true });
+    const head = spawnGit(['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const tree = spawnGit(['rev-parse', 'HEAD^{tree}'], { cwd: repo }).stdout.trim();
+    fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: 'task-10', package: null }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '2.claimed.json'), JSON.stringify({ attempt: 2, class: 'claimed' }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '10.dispatched.json'), JSON.stringify({ attempt: 10, class: 'dispatched', baselineHeadSha: head }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '10.terminal.json'), JSON.stringify({ attempt: 10, class: 'terminal', candidateHeadSha: head, candidateTreeSha: tree, resultStatus: 'completed' }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: 'task-10', sessionRef: 'pw-r3', attempt: 10, lifecyclePhase: 'running', cursor: 4,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({
+      schema: 1, taskId: 'task-10', attempt: 10, reviewerClientId: 'reviewer-1', reviewerHostId: 'minimax-code',
+      reviewerSessionId: 'sess-review', candidateSha: head, candidateTree: tree, status: 'PASS',
+      adjudication: 'no-blockers', independence: 'separate-session', identityTrust: 'caller-declared',
+      evidenceRefs: ['node --test tests/r3.test.mjs'], evidenceAuthority: 'experimental-isolated-lab',
+      summary: 'lab review', recordedAt: '2026-12-15T00:00:00.000Z', formalAcceptanceGranted: false,
+    }), 'utf8');
+
+    const snap = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: repo, deepstackRoot: ROOT, gitStatus: 'CLEAN' });
+    assert.equal(snap.attempt, 10, 'highest attempt must be 10');
+    assert.equal(snap.envelopeStatus, 'terminal', 'terminal event of attempt 10 must win over attempt 2');
+    assert.equal(snap.candidateHead, head);
+    assert.equal(snap.candidateTree, tree);
+    assert.equal(snap.reviewStatus, 'PASS');
+    assert.equal(snap.reviewEvidenceBinding, 'bound');
+    assert.equal(snap.reviewEvidenceGrade, 'experimental-isolated-lab');
+    assert.equal(snap.reviewRecord.reviewerClientId, 'reviewer-1');
+    assert.equal(snap.reviewRecord.reviewerSessionId, 'sess-review');
+    assert.equal(snap.reviewRecord.candidateSha, head);
+    assert.equal(snap.reviewRecord.candidateTree, tree);
+    assert.equal(snap.reviewRecord.attempt, 10);
+    assert.equal(snap.reviewRecord.formalAcceptanceGranted, false);
+    assert.equal(snap.reviewRecord.binding, 'bound');
+
+    // Locale preference round-trips and defaults to zh when absent.
+    assert.equal(await loadWorkbenchPrefsAsync(dsDir), null);
+    assert.equal(await saveWorkbenchPrefsAsync(dsDir, { advisorMode: 'manual', searchRewriteEnabled: false, locale: 'en' }), true);
+    assert.equal((await loadWorkbenchPrefsAsync(dsDir)).locale, 'en');
+    assert.equal(await saveWorkbenchPrefsAsync(dsDir, { advisorMode: 'manual', locale: 'bogus' }), true);
+    assert.equal((await loadWorkbenchPrefsAsync(dsDir)).locale, null, 'invalid locale is not persisted');
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('R3 workbench props: default zh locale, persisted locale switch, and review record/evidence grade projection', async () => {
+  const repo = makeTempGitRepo('ds-r3-props-');
+  try {
+    const dsDir = path.join(repo, '.git', 'deepstack');
+    const taskDir = path.join(dsDir, 'envelopes', 'task-props');
+    fs.mkdirSync(taskDir, { recursive: true });
+    const head = spawnGit(['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const tree = spawnGit(['rev-parse', 'HEAD^{tree}'], { cwd: repo }).stdout.trim();
+    fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: 'task-props', package: null }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.dispatched.json'), JSON.stringify({ attempt: 1, class: 'dispatched', baselineHeadSha: head }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.terminal.json'), JSON.stringify({ attempt: 1, class: 'terminal', candidateHeadSha: head, candidateTreeSha: tree }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: 'task-props', sessionRef: 'pw-props', attempt: 1, cursor: 2,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({
+      taskId: 'task-props', attempt: 1, reviewerClientId: 'reviewer-1', reviewerHostId: 'minimax-code',
+      reviewerSessionId: 'sess-r', candidateSha: head, candidateTree: tree, status: 'PASS',
+      independence: 'separate-session', identityTrust: 'caller-declared', evidenceAuthority: 'experimental-isolated-lab',
+      evidenceRefs: ['ref'], recordedAt: '2026-12-15T00:00:00.000Z', formalAcceptanceGranted: false,
+    }), 'utf8');
+
+    const cmds = new Map();
+    const emitted = [];
+    const ext = createDeepStackExtension({ version: '0.3.13' });
+    ext.register({
+      on: () => {},
+      registerCommand: (n, o) => cmds.set(n, o),
+      registerTool: () => {},
+      events: { emit: (ch, data) => emitted.push({ ch, data }) },
+    });
+    let latestProps = () => null;
+    await cmds.get('deepstack').handler('', {
+      mode: 'tui',
+      cwd: repo,
+      ui: {
+        custom: async (factory) => {
+          const comp = factory({ requestRender: () => {} }, {}, {}, () => {});
+          const claim = emitted.find((e) => e.ch === 'pi-web/v1/claim-ui');
+          assert.ok(claim);
+          latestProps = claim.data.props;
+          const props0 = latestProps();
+          assert.equal(props0.locale, 'zh', 'default UI locale must be Simplified Chinese');
+          assert.equal(props0.verification.reviewRecord.reviewerSessionId, 'sess-r');
+          assert.equal(props0.verification.reviewRecord.evidenceGrade, 'experimental-isolated-lab');
+          assert.equal(props0.verification.formalAcceptance, 'NOT_QUALIFIED');
+          claim.data.onMessage({ type: 'set-locale', locale: 'en' });
+          await new Promise((r) => setTimeout(r, 60));
+          assert.equal(latestProps().locale, 'en');
+          assert.equal(JSON.parse(fs.readFileSync(path.join(dsDir, 'workbench-prefs.json'), 'utf8')).locale, 'en');
+          comp.handleInput('q');
+        },
+      },
+    });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- R3-3/4 serve-gateway config
+test('R3 serve-gateway: explicit multi-client role config, no default token, loopback-only lab environment', () => {
+  const base = {
+    schema: 1,
+    repoRoot: '.',
+    port: 8791,
+    environment: 'isolated-experimental-lab',
+    clients: [
+      { tokenEnv: 'DS_TEST_WORKER_TOKEN', clientId: 'worker-1', hostId: 'pi-web', role: 'Worker' },
+      { token: 'advisor-token-0123456789', clientId: 'advisor-1', hostId: 'advisor-host', role: 'Advisor' },
+      { token: 'reviewer-token-0123456789', clientId: 'reviewer-1', hostId: 'minimax-code', role: 'Reviewer' },
+    ],
+    grants: [
+      { id: 'gWorker', clientId: 'worker-1', allowedTools: ['task_submit', 'advisor_consult'] },
+      { id: 'gAdvisor', clientId: 'advisor-1', allowedTools: ['advisor_consult'] },
+      { id: 'gReviewer', clientId: 'reviewer-1', allowedTools: ['review_submit'] },
+    ],
+  };
+  const env = { DS_TEST_WORKER_TOKEN: 'worker-token-0123456789' };
+  const built = buildGatewayConfig(base, env);
+  assert.equal(Object.keys(built.clients).length, 3);
+  assert.equal(built.clients['worker-token-0123456789'].role, 'Worker');
+  assert.equal(built.grants.gAdvisor.role, 'Advisor');
+  assert.equal(built.grants.gWorker.repo, path.resolve('.'));
+
+  const reject = (mutator, pattern) => {
+    const copy = JSON.parse(JSON.stringify(base));
+    mutator(copy);
+    assert.throws(() => buildGatewayConfig(copy, env), pattern);
+  };
+  reject((c) => { c.environment = 'production'; }, /environment-not-admitted/);
+  reject((c) => { c.clients[0].tokenEnv = 'MISSING_TOKEN_VAR'; }, /client-token-env-missing/);
+  reject((c) => { c.clients[1].token = ''; delete c.clients[1].tokenEnv; }, /client-token-required/);
+  reject((c) => { c.clients[1].token = 'deepstack-local'; }, /client-token-forbidden-default/);
+  reject((c) => { c.clients[1].token = 'short'; }, /client-token-too-short/);
+  reject((c) => { c.clients[1].role = 'Superuser'; }, /client-role-invalid/);
+  reject((c) => { c.clients.push({ ...c.clients[1], token: 'another-advisor-token-123' }); }, /duplicate-clientId/);
+  reject((c) => { c.grants[0].allowedTools = ['review_submit']; }, /grant-tool-exceeds-role/);
+  reject((c) => { c.grants[1].role = 'Worker'; }, /grant-role-mismatch/);
+  reject((c) => { c.grants[0].clientId = 'ghost'; }, /grant-unknown-client/);
+  reject((c) => { c.grants[0].allowedTools = []; }, /grant-allowedTools-required/);
+  reject((c) => { c.schema = 2; }, /config-schema-must-be-1/);
+  assert.deepEqual(parseArgs(['--config', 'x.json']), { configPath: 'x.json', help: false });
+  assert.equal(parseArgs(['--bogus']).error !== undefined, true);
+  assert.equal(parseArgs(['--help']).help, true);
+});
+
+test('R3 serve-gateway CLI: starts from explicit config, serves multi-role clients, and refuses default/missing credentials', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r3-gw-cli-'));
+  const repo = makeTempGitRepo('ds-r3-gw-repo-');
+  let child = null;
+  try {
+    const cli = path.join(ROOT, 'adapters/mcp-bridge/serve-gateway.mjs');
+    const runOnce = (args, env = process.env) => new Promise((resolve) => {
+      const p = spawn(process.execPath, [cli, ...args], { env, shell: false });
+      let out = ''; let err = '';
+      p.stdout.on('data', (d) => { out += d; });
+      p.stderr.on('data', (d) => { err += d; });
+      p.on('close', (code) => resolve({ code, out, err }));
+    });
+    const helpOut = await runOnce(['--help']);
+    assert.equal(helpOut.code, 0);
+    assert.match(helpOut.out, /用法：/);
+    const missing = await runOnce([]);
+    assert.equal(missing.code, 2);
+    assert.match(missing.err, /配置文件/);
+    const flat = path.join(tmp, 'missing-token.json');
+    fs.writeFileSync(flat, JSON.stringify({
+      schema: 1, repoRoot: repo, environment: 'isolated-experimental-lab',
+      clients: [{ clientId: 'w', hostId: 'h', role: 'Worker' }],
+    }), 'utf8');
+    const flatRes = await runOnce(['--config', flat]);
+    assert.equal(flatRes.code, 2);
+    assert.match(flatRes.err, /client-token-required/);
+
+    const probe = http.createServer();
+    await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const port = probe.address().port;
+    await new Promise((resolve) => probe.close(resolve));
+    const workerToken = 'worker-token-cli-0123456789';
+    const reviewerToken = 'reviewer-token-cli-0123456789';
+    const configPath = path.join(tmp, 'gateway.json');
+    fs.writeFileSync(configPath, JSON.stringify({
+      schema: 1, repoRoot: repo, port, piWebBaseUrl: 'http://127.0.0.1:1', environment: 'isolated-experimental-lab',
+      clients: [
+        { tokenEnv: 'DS_CLI_WORKER_TOKEN', clientId: 'worker-1', hostId: 'pi-web', role: 'Worker' },
+        { tokenEnv: 'DS_CLI_REVIEWER_TOKEN', clientId: 'reviewer-1', hostId: 'minimax-code', role: 'Reviewer' },
+      ],
+      grants: [
+        { id: 'gWorker', clientId: 'worker-1', allowedTools: ['task_submit', 'advisor_consult'] },
+        { id: 'gReviewer', clientId: 'reviewer-1', allowedTools: ['review_submit'] },
+      ],
+    }), 'utf8');
+    child = spawn(process.execPath, [cli, '--config', configPath], {
+      env: { ...process.env, DS_CLI_WORKER_TOKEN: workerToken, DS_CLI_REVIEWER_TOKEN: reviewerToken },
+      shell: false,
+    });
+    let stdout = '';
+    let stderr = '';
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`gateway did not start: ${stdout} ${stderr}`)), 8000);
+      child.stdout.on('data', (d) => {
+        stdout += d;
+        if (stdout.includes('已监听')) { clearTimeout(timer); resolve(); }
+      });
+      child.stderr.on('data', (d) => { stderr += d; });
+      child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`gateway exited ${code}: ${stderr}`)); });
+    });
+    assert.equal(stdout.includes(workerToken), false, 'tokens must never be printed');
+    assert.equal(stdout.includes(reviewerToken), false, 'tokens must never be printed');
+    const base = `http://127.0.0.1:${port}`;
+    const health = await fetch(`${base}/health`).then((r) => r.json());
+    assert.equal(health.ok, true);
+    const call = (token) => fetch(`${base}/bridge/call`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ tool: 'project_query', requestId: 'cli-1' }),
+    }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    assert.equal((await call(null)).status, 401);
+    assert.equal((await call('not-a-valid-token')).status, 401);
+    const workerRes = await call(workerToken);
+    assert.equal(workerRes.status, 200, JSON.stringify(workerRes.body));
+    assert.equal(workerRes.body.ok, true);
+    assert.ok(Array.isArray(workerRes.body.recovery.problemCodes));
+    const reviewerRes = await call(reviewerToken);
+    assert.equal(reviewerRes.status, 200, JSON.stringify(reviewerRes.body));
+  } finally {
+    if (child) {
+      child.kill('SIGTERM');
+      await new Promise((resolve) => { child.once('close', resolve); setTimeout(resolve, 1500); });
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------- R3-6/8 MiniApp pages + dispose
+test('R3 MiniApp: eight pages have distinct real projections, zh default/English switch, and evidence grade is never formal', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r3-miniapp-'));
+  const probe = http.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+  const staged = stageMiniMaxPackage(path.join(tmp, 'pkg'));
+  const { start } = await import(pathToFileURL(staged.miniappEntry).href);
+  const app = await start({
+    pluginId: 'deepstack-console',
+    pluginRoot: staged.outDir,
+    dataDir: path.join(tmp, 'data'),
+    listen: { host: '127.0.0.1', port },
+    signal: new AbortController().signal,
+    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  });
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    const cfg = await fetch(`${base}/api/config`).then((r) => r.json());
+    assert.equal(cfg.defaultLocale, 'zh-CN');
+    assert.equal(cfg.managedStatus, 'NOT_QUALIFIED');
+    assert.equal(cfg.environment, 'isolated-experimental-lab');
+    const html = await fetch(`${base}/`).then((r) => r.text());
+    assert.match(html, /lang="zh-CN"/);
+    for (const fn of ['renderOverview', 'renderTasks', 'renderVerification', 'renderRecovery', 'renderPerformance', 'renderAdvisor', 'renderRemote', 'renderSettings']) {
+      assert.ok(html.includes(`function ${fn}`) || html.includes(`${fn}()`) || html.includes(`case '${fn.replace('render', '').toLowerCase()}'`), `missing page renderer ${fn}`);
+    }
+    // Per-page tool projection instead of one shared config/project JSON dump.
+    assert.equal(html.includes('JSON.stringify({ view: currentView, config: cfg, project: lastProject }'), false);
+    assert.ok(html.includes("bridgeCall('project_query'"));
+    assert.ok(html.includes("bridgeCall('claimable_tasks'"));
+    assert.ok(html.includes("bridgeCall('task_status'"));
+    assert.ok(html.includes("bridgeCall('events_poll'"));
+    assert.ok(html.includes("bridgeCall('evidence_query'"));
+    assert.ok(html.includes('advisorRequests'));
+    assert.ok(html.includes('reviewEvidence'));
+    assert.ok(html.includes('experimental-isolated-lab'));
+    assert.ok(html.includes('NOT_QUALIFIED'));
+    // zh default + English dictionary + locale switch persisted in localStorage.
+    assert.ok(html.includes('DeepStack 工程控制台'));
+    assert.ok(html.includes("localStorage.getItem('deepstack-console-locale')"));
+    assert.ok(html.includes('English'));
+    assert.ok(html.includes("const I18N = {"));
+  } finally {
+    await app.dispose();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('R3 MiniApp dispose/timeout: hung upstream calls are time-bounded and dispose finishes within budget', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r3-miniapp-hang-'));
+  // Stub bridge that accepts the request and never responds.
+  const hang = http.createServer(() => { /* never respond */ });
+  await new Promise((resolve) => hang.listen(0, '127.0.0.1', resolve));
+  const hangBase = `http://127.0.0.1:${hang.address().port}`;
+  const staged = stageMiniMaxPackage(path.join(tmp, 'pkg'));
+  const { start } = await import(pathToFileURL(staged.miniappEntry).href);
+  const reserve = async () => {
+    const probe = http.createServer();
+    await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const p = probe.address().port;
+    await new Promise((resolve) => probe.close(resolve));
+    return p;
+  };
+  let app = null;
+  let app2 = null;
+  try {
+    const port = await reserve();
+    app = await start({
+      pluginId: 'deepstack-console', pluginRoot: staged.outDir, dataDir: path.join(tmp, 'd1'),
+      listen: { host: '127.0.0.1', port }, signal: new AbortController().signal,
+      bridgeTimeoutMs: 150,
+      logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+    });
+    const base = `http://127.0.0.1:${port}`;
+    await fetch(`${base}/api/bridge`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'configure', bridgeUrl: hangBase }),
+    });
+    const timed = await fetch(`${base}/api/bridge`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tool: 'project_query', params: {} }),
+    });
+    assert.equal(timed.status, 504, 'hung upstream must be bounded by the proxy timeout');
+    const timedBody = await timed.json();
+    assert.equal(timedBody.reason, 'bridge-timeout');
+    await app.dispose();
+    app = null;
+
+    // Default-timeout instance with an in-flight hung request: dispose must still finish quickly.
+    const port2 = await reserve();
+    app2 = await start({
+      pluginId: 'deepstack-console', pluginRoot: staged.outDir, dataDir: path.join(tmp, 'd2'),
+      listen: { host: '127.0.0.1', port: port2 }, signal: new AbortController().signal,
+      logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+    });
+    const base2 = `http://127.0.0.1:${port2}`;
+    await fetch(`${base2}/api/bridge`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'configure', bridgeUrl: hangBase }),
+    });
+    const pending = fetch(`${base2}/api/bridge`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tool: 'project_query', params: {} }),
+    }).then((r) => ({ status: r.status })).catch(() => ({ status: 'rejected' }));
+    await new Promise((r) => setTimeout(r, 100));
+    const started = Date.now();
+    await app2.dispose();
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 2000, `dispose took ${elapsed}ms, must finish within the 2s host budget`);
+    const pendingRes = await Promise.race([
+      pending,
+      new Promise((resolve) => setTimeout(() => resolve({ status: 'still-pending' }), 1500)),
+    ]);
+    assert.notEqual(pendingRes.status, 'still-pending', 'in-flight request must not stay pinned after dispose');
+    app2 = null;
+  } finally {
+    await app?.dispose?.().catch(() => {});
+    await app2?.dispose?.().catch(() => {});
+    hang.closeAllConnections?.();
+    await new Promise((resolve) => hang.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

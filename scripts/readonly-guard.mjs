@@ -14,7 +14,7 @@ function fail(message, code = 64) {
 }
 
 if (!["snapshot", "verify"].includes(command) || !repoArg || !baselineArg) {
-  fail("usage: readonly-guard.mjs <snapshot|verify> <git-root> <baseline.json>");
+  fail("用法：readonly-guard.mjs <snapshot|verify> <git-root> <baseline.json>");
 }
 
 let repo;

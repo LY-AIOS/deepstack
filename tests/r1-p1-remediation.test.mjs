@@ -96,6 +96,7 @@ async function harness(opts = {}) {
     grants: {
       gWorker: { repo, clientId: 'worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
       gWorker2: { repo, clientId: 'worker-2', allowedTools: ['task_submit'] },
+      gWorkerAdvisor: { repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
       gAdvisor: { repo, clientId: 'advisor-1', allowedTools: ['advisor_consult'] },
       gReviewer: { repo, clientId: 'reviewer-1', allowedTools: ['review_submit'] },
     },
@@ -241,11 +242,22 @@ test('P1-01 the advisor call budget survives a gateway restart', async () => {
   const h = await harness();
   let restarted = null;
   try {
+    const submitted = await h.call('task_submit', { requestId: 'bud-sub', taskId: 'task-bud', prompt: 'go', authorization: { grantId: 'gWorker' } });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = {
+      taskId: 'task-bud',
+      attempt: submitted.body.attempt,
+      sessionId: submitted.body.sessionId,
+      question: 'q',
+      authorization: { grantId: 'gWorkerAdvisor' },
+    };
     for (let i = 0; i < 3; i += 1) {
-      const res = await h.call('advisor_consult', { requestId: `bud-${i}`, taskId: 'task-bud', question: 'q' });
+      const res = await h.call('advisor_consult', { requestId: `bud-${i}`, ...base });
       assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal(res.body.queued, true);
+      assert.equal(typeof res.body.bridgeRequestId, 'string');
     }
-    const exhausted = await h.call('advisor_consult', { requestId: 'bud-x', taskId: 'task-bud', question: 'q' });
+    const exhausted = await h.call('advisor_consult', { requestId: 'bud-x', ...base });
     assert.equal(exhausted.status, 403, 'budget must be exhausted inside one instance');
 
     await h.gateway.stop();
@@ -253,11 +265,14 @@ test('P1-01 the advisor call budget survives a gateway restart', async () => {
       repoRoot: h.repo,
       piWebBaseUrl: `http://127.0.0.1:${h.stub.port}`,
       clients: CLIENTS,
-      grants: { gWorker: { repo: h.repo, clientId: 'worker-1', allowedTools: ['task_submit'] } },
+      grants: {
+        gWorker: { repo: h.repo, clientId: 'worker-1', allowedTools: ['task_submit'] },
+        gWorkerAdvisor: { repo: h.repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
+      },
     });
     await restarted.start();
     const afterRestart = await restarted.handleToolCall(
-      { tool: 'advisor_consult', requestId: 'bud-y', taskId: 'task-bud', question: 'q' },
+      { tool: 'advisor_consult', requestId: 'bud-y', ...base },
       clientFor('tokWorker'),
     );
     assert.equal(afterRestart.status, 403, 'a restart must not reset the advisor budget');

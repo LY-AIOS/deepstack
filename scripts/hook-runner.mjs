@@ -36,7 +36,7 @@ const rawArgs = process.argv.slice(2);
 const event = rawArgs[0];
 
 const usage =
-  'Usage: node scripts/hook-runner.mjs <stop-gate|pre-commit|pre-push|pre-tool-use> [--repo <path>] [--protect <path>]... [--compact] [-- <trailing-args>...]';
+  '用法：node scripts/hook-runner.mjs <stop-gate|pre-commit|pre-push|pre-tool-use> [--repo <path>] [--protect <path>]... [--compact] [-- <trailing-args>...]';
 
 let repoArg = null;
 const protectFlags = [];

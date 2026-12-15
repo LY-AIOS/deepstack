@@ -12,7 +12,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJson = (rel) => readJsonFrom(root, rel);
 
 function usage() {
-  console.error(`usage:
+  console.error(`用法：
   route-adjudicate parse --input <file|->
   route-adjudicate case --id <caseId> --input <file|->
   route-adjudicate case --id <caseId> --text <host output>`);

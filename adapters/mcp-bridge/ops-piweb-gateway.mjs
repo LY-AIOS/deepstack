@@ -59,6 +59,38 @@ export function createOpsPiWebGateway({
   const MAX_BODY_BYTES = 256 * 1024;
   const MAX_TASKS = 200;
   const MAX_CACHED_REQUESTS = 1000;
+  const METRIC_SAMPLE_LIMIT = 200;
+  const metrics = { totalCalls: 0, failedCalls: 0, latencies: [], byTool: {} };
+
+  function recordMetric(tool, status, ms) {
+    metrics.totalCalls += 1;
+    if (status >= 400) metrics.failedCalls += 1;
+    metrics.latencies.push(ms);
+    if (metrics.latencies.length > METRIC_SAMPLE_LIMIT) metrics.latencies.shift();
+    const name = typeof tool === 'string' && tool ? tool : 'unknown';
+    const entry = metrics.byTool[name] || { calls: 0, failed: 0 };
+    entry.calls += 1;
+    if (status >= 400) entry.failed += 1;
+    metrics.byTool[name] = entry;
+  }
+
+  function percentile(sorted, ratio) {
+    if (sorted.length === 0) return null;
+    const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * ratio) - 1));
+    return sorted[index];
+  }
+
+  function metricsSnapshot() {
+    const sorted = [...metrics.latencies].sort((a, b) => a - b);
+    return {
+      totalCalls: metrics.totalCalls,
+      failedCalls: metrics.failedCalls,
+      sampleSize: sorted.length,
+      p50Ms: percentile(sorted, 0.5),
+      p95Ms: percentile(sorted, 0.95),
+      byTool: { ...metrics.byTool },
+    };
+  }
 
   const requestsById = new Map(); // requestId -> cached response (idempotency)
   const tasks = new Map(); // taskId -> { taskId, sessionId, attempt, lifecyclePhase, workerClientId, events: [], seq: 0, sseAbort }
@@ -221,6 +253,9 @@ export function createOpsPiWebGateway({
     if (grant.clientId && grant.clientId !== client.clientId) {
       return { ok: false, reason: 'grant-client-mismatch' };
     }
+    if (grant.role && grant.role !== client.role) {
+      return { ok: false, reason: 'grant-role-mismatch' };
+    }
     return { ok: true, grant };
   }
 
@@ -276,6 +311,65 @@ export function createOpsPiWebGateway({
     return { tool, taskId, note: 'authoritative state lives in the Task Envelope and the host, not in this bridge' };
   }
 
+  // Recovery projection over the same on-disk facts the workbench reads: it reports what is
+  // observable, never deletes locks and never fabricates a settled state.
+  function computeRecovery(lease) {
+    const problemCodes = [];
+    const next = [];
+    const leaseStatus = lease?.status || 'UNKNOWN';
+    let executionReconciled = leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN');
+    let storageSettled = true;
+    let activeOps = [];
+    let taskLocks = [];
+    if (dsDir) {
+      const activeDir = path.join(dsDir, 'writer.active');
+      try { activeOps = fs.readdirSync(activeDir).filter((name) => name.endsWith('.op')); } catch { /* absent */ }
+      const envDir = path.join(dsDir, 'envelopes');
+      try {
+        for (const entry of fs.readdirSync(envDir, { withFileTypes: true })) {
+          if (entry.isDirectory() && fs.existsSync(path.join(envDir, entry.name, '.tx.lock'))) taskLocks.push(entry.name);
+        }
+      } catch { /* absent */ }
+    }
+    if (activeOps.length > 0) {
+      executionReconciled = 'UNKNOWN';
+      storageSettled = false;
+      problemCodes.push('writer-active-op-present');
+      next.push({
+        action: 'inspect-writer-lease',
+        command: `node scripts/writer-lease.mjs status "${resolvedRepo}"`,
+        reason: 'writer.active/*.op exists; verify prior writer stopped before recovering.',
+      });
+    }
+    const leaseHeld = Boolean(lease?.held || leaseStatus === 'LOCKED');
+    const leaseId = lease?.id || lease?.leaseId || null;
+    if (leaseHeld && leaseId) {
+      next.push({
+        action: 'verify-or-break-after-confirm',
+        command: `node scripts/writer-lease.mjs break "${resolvedRepo}" --expect-id ${leaseId} --reason "confirmed old writer stopped"`,
+        reason: 'Writer lease is currently held; break only after confirming holder process exited.',
+      });
+    }
+    if (taskLocks.length > 0) {
+      executionReconciled = 'UNKNOWN';
+      storageSettled = false;
+      problemCodes.push('task-tx-lock-present');
+      const firstTask = taskLocks[0].replace(/\.tx\.lock$/, '');
+      next.push({
+        action: 'recover-task-lock-after-confirm',
+        command: `node scripts/task-envelope.mjs recover-lock "${resolvedRepo}" --task-id ${firstTask} --reason "confirmed process stopped"`,
+        reason: 'Task .tx.lock exists; confirm no process is writing before recovering.',
+      });
+    }
+    return {
+      stateReadable: leaseStatus !== 'UNKNOWN',
+      executionReconciled,
+      storageSettled,
+      problemCodes,
+      next,
+    };
+  }
+
   // The idempotency key is bound to caller + tool + task + attempt + content: the same
   // requestId replayed by another caller or with different content conflicts instead of
   // silently returning somebody else's receipt (R1 §6 P1-02).
@@ -289,7 +383,7 @@ export function createOpsPiWebGateway({
     return value === undefined ? null : value;
   }
 
-  const FINGERPRINT_FIELDS = ['taskId', 'attempt', 'action', 'prompt', 'message', 'scopeRef', 'workerClientId', 'bridgeRequestId', 'response', 'reviewStatus', 'reviewEvidence', 'candidateSha', 'summary'];
+  const FINGERPRINT_FIELDS = ['taskId', 'attempt', 'sessionId', 'action', 'prompt', 'message', 'scopeRef', 'workerClientId', 'bridgeRequestId', 'response', 'question', 'trigger', 'depth', 'evidence', 'reviewStatus', 'reviewEvidence', 'candidateSha', 'summary'];
 
   function idempotencyFingerprint(req, client) {
     const bound = { caller: client.clientId, host: client.hostId, tool: req.tool, grantId: req.authorization?.grantId ?? null };
@@ -307,7 +401,7 @@ export function createOpsPiWebGateway({
     return req;
   }
 
-  async function handleToolCall(rawReq, client) {
+  async function handleToolCallCore(rawReq, client) {
     const req = normalizeNumericFields({ ...rawReq });
     const v = validateBridgeRequest({ ...req, callerIdentity: client });
     if (!v.ok) {
@@ -342,6 +436,18 @@ export function createOpsPiWebGateway({
     return result;
   }
 
+  async function handleToolCall(rawReq, client) {
+    const started = Date.now();
+    let status = 500;
+    try {
+      const result = await handleToolCallCore(rawReq, client);
+      status = result?.status ?? 500;
+      return result;
+    } finally {
+      recordMetric(rawReq?.tool, status, Date.now() - started);
+    }
+  }
+
   async function executeTool(req, client) {
     if (req.tool === 'project_query') {
       const lease = inspectWriter(resolvedRepo);
@@ -356,6 +462,9 @@ export function createOpsPiWebGateway({
           lease,
           activeTasks: [...tasks.keys()],
           supportedTools: BRIDGE_TOOLS,
+          metrics: metricsSnapshot(),
+          recovery: computeRecovery(lease),
+          bridgeSession: dsDir ? readJsonSafe(path.join(dsDir, 'bridge-session.json')) : null,
         },
       };
     }
@@ -642,15 +751,28 @@ export function createOpsPiWebGateway({
         currentAttempt: taskRec.attempt,
       });
       const reqFile = dsDir ? path.join(dsDir, 'bridge-requests.json') : null;
-      const pendingRequests = reqFile ? (readJsonSafe(reqFile)?.requests || []).filter((r) => r.status === 'PENDING_ADVISOR' || r.status === 'PENDING_REVIEW') : [];
+      const allRequests = reqFile ? (readJsonSafe(reqFile)?.requests || []) : [];
+      const boundRequests = allRequests.filter((r) => r && r.kind === 'advisor_consult'
+        && r.taskId === taskRec.taskId
+        && (r.attempt === undefined || r.attempt === taskRec.attempt)
+        && (r.sessionId === undefined || r.sessionId === taskRec.sessionId));
+      const pendingRequests = allRequests.filter((r) => r
+        && (r.taskId === undefined || r.taskId === null || r.taskId === taskRec.taskId)
+        && (r.status === 'PENDING_ADVISOR' || r.status === 'PENDING_REVIEW'));
       return {
         status: 200,
         body: {
           ok: true,
           taskId: taskRec.taskId,
           sessionId: taskRec.sessionId,
+          attempt: taskRec.attempt,
           ...reconciled,
           pendingRequests,
+          advisorRequests: boundRequests.slice(-20),
+          advisorBudget: {
+            callsUsed: advisorCallsByTask.get(taskRec.taskId) || 0,
+            maxCallsPerTask: 3,
+          },
         },
       };
     }
@@ -664,30 +786,15 @@ export function createOpsPiWebGateway({
     }
 
     if (req.tool === 'advisor_consult') {
-      const used = advisorCallsByTask.get(req.taskId || 'global') || 0;
-      const adm = evaluateAdvisorAdmission({
-        callsUsed: used,
-        depth: req.depth ?? 0,
-        trigger: req.trigger || 'manual',
-        role: 'Advisor',
-      });
-      if (!adm.allowed) {
-        return { status: 403, body: { ok: false, reason: adm.reason } };
-      }
-      const bounded = buildBoundedAdvisorInput({
-        taskId: req.taskId || null,
-        trigger: req.trigger || 'manual',
-        question: req.question || '',
-        evidence: req.evidence || {},
-      });
-      advisorCallsByTask.set(req.taskId || 'global', used + 1);
-      persistSnapshot(); // the budget is admission state: persist it on every consumption
-      if (req.response) {
+      if (req.response !== undefined) {
+        // Answer path: only an Advisor identity may answer, the answer must be a strictly
+        // structured object within the UTF-8 byte limits, and it binds the exact pending request
+        // (request id + task + attempt + session) that was asked.
+        if (client.role !== 'Advisor') {
+          return { status: 403, body: { ok: false, reason: 'advisor-role-required' } };
+        }
         const val = validateAdvisorResponse(req.response);
         if (!val.ok) return { status: 400, body: val };
-        // An answer is bound to exactly one pending request and to the identity that gave it.
-        // There is no task-wide fallback: answering "some pending request of the task" is not
-        // an answer, it is a guess (R1 §6 P1-07).
         const bridgeRequestId = typeof req.bridgeRequestId === 'string' ? req.bridgeRequestId.trim() : '';
         if (!bridgeRequestId) {
           return { status: 400, body: { ok: false, reason: 'missing-bridge-request-id' } };
@@ -705,15 +812,158 @@ export function createOpsPiWebGateway({
         if (req.taskId && item.taskId && item.taskId !== req.taskId) {
           return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
         }
+        const itemBound = typeof item.taskId === 'string' && Boolean(item.taskId.trim());
+        if (itemBound) {
+          if (!taskRec) return { status: 404, body: { ok: false, reason: `unknown-task:${req.taskId}` } };
+          if (!Number.isInteger(req.attempt)) {
+            return { status: 400, body: { ok: false, reason: 'missing-attempt' } };
+          }
+          if (req.attempt !== taskRec.attempt || req.attempt !== item.attempt) {
+            return { status: 409, body: { ok: false, reason: 'advisor-request-attempt-mismatch' } };
+          }
+          if (typeof req.sessionId !== 'string' || !req.sessionId.trim()) {
+            return { status: 400, body: { ok: false, reason: 'missing-session-id' } };
+          }
+          if (req.sessionId !== taskRec.sessionId || req.sessionId !== item.sessionId) {
+            return { status: 409, body: { ok: false, reason: 'advisor-request-session-mismatch' } };
+          }
+          if (req.taskId !== taskRec.taskId || req.taskId !== item.taskId) {
+            return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
+          }
+        } else if (req.taskId && item.taskId && item.taskId !== req.taskId) {
+          return { status: 409, body: { ok: false, reason: 'advisor-request-task-mismatch' } };
+        }
+        if (item.requestedBy?.clientId && item.requestedBy.clientId === client.clientId) {
+          return { status: 403, body: { ok: false, reason: 'advisor-self-answer-forbidden' } };
+        }
         item.status = 'ANSWERED';
         item.recommendation = val.recommendation;
+        item.risks = val.risks;
+        item.verifications = val.verifications;
+        item.adopted = val.adopted;
+        item.readOnly = true;
+        item.responseBytes = val.responseBytes;
         item.answeredBy = { clientId: client.clientId, hostId: client.hostId, role: client.role || null };
         item.answeredAt = new Date().toISOString();
         writeJsonAtomic(reqFile, cur);
-        if (taskRec) appendTaskEvent(taskRec, 'advisor_answered', { by: client.clientId, bridgeRequestId, recommendation: val.recommendation });
-        return { status: 200, body: { ok: true, ...val, bridgeRequestId, boundedBytes: bounded.bytes, authorityBoundary: adm.authorityBoundary } };
+        if (taskRec) {
+          appendTaskEvent(taskRec, 'advisor_answered', {
+            by: client.clientId,
+            hostId: client.hostId,
+            role: client.role || null,
+            bridgeRequestId,
+            recommendation: val.recommendation.slice(0, 500),
+            risks: val.risks.length,
+            verifications: val.verifications.length,
+          });
+          persistSnapshot();
+        }
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            bridgeRequestId,
+            status: 'ANSWERED',
+            taskId: item.taskId ?? null,
+            attempt: item.attempt ?? req.attempt ?? null,
+            sessionId: item.sessionId ?? req.sessionId ?? null,
+            ...val,
+          },
+        };
       }
-      return { status: 200, body: { ok: true, queued: true, boundedBytes: bounded.bytes, authorityBoundary: adm.authorityBoundary } };
+
+      // Request path: a Worker asks a read-only Advisor question bound to a live task attempt
+      // and session. The pending request is actually registered (never a bare queued:true),
+      // the budget is consumed and persisted, and an observable event is emitted.
+      if (client.role !== 'Worker') {
+        return { status: 403, body: { ok: false, reason: 'advisor-requester-role-required' } };
+      }
+      if (!req.taskId || !taskRec) {
+        return { status: 404, body: { ok: false, reason: `unknown-task:${req.taskId}` } };
+      }
+      if (!Number.isInteger(req.attempt)) {
+        return { status: 400, body: { ok: false, reason: 'missing-attempt' } };
+      }
+      if (req.attempt !== taskRec.attempt) {
+        return { status: 409, body: { ok: false, reason: `stale-attempt:${req.attempt}!=${taskRec.attempt}` } };
+      }
+      if (typeof req.sessionId !== 'string' || !req.sessionId.trim()) {
+        return { status: 400, body: { ok: false, reason: 'missing-session-id' } };
+      }
+      if (req.sessionId !== taskRec.sessionId) {
+        return { status: 409, body: { ok: false, reason: 'advisor-request-session-mismatch' } };
+      }
+      if (typeof req.question !== 'string' || !req.question.trim()) {
+        return { status: 400, body: { ok: false, reason: 'missing-question' } };
+      }
+      const used = advisorCallsByTask.get(taskRec.taskId) || 0;
+      const adm = evaluateAdvisorAdmission({
+        callsUsed: used,
+        depth: req.depth ?? 0,
+        trigger: req.trigger || 'manual',
+        role: 'Advisor',
+      });
+      if (!adm.allowed) {
+        return { status: 403, body: { ok: false, reason: adm.reason } };
+      }
+      const bounded = buildBoundedAdvisorInput({
+        taskId: taskRec.taskId,
+        attempt: taskRec.attempt,
+        sessionId: taskRec.sessionId,
+        trigger: req.trigger || 'manual',
+        question: req.question,
+        evidence: req.evidence || {},
+      });
+      if (!dsDir) {
+        return { status: 409, body: { ok: false, reason: 'advisor-registry-unavailable' } };
+      }
+      const reqFile = path.join(dsDir, 'bridge-requests.json');
+      const cur = readJsonSafe(reqFile) || { schema: 1, requests: [] };
+      const existing = Array.isArray(cur.requests) ? cur.requests : [];
+      const bridgeRequestId = `adv-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+      const item = {
+        id: bridgeRequestId,
+        kind: 'advisor_consult',
+        status: 'PENDING_ADVISOR',
+        taskId: taskRec.taskId,
+        attempt: taskRec.attempt,
+        sessionId: taskRec.sessionId,
+        requestId: req.requestId,
+        question: typeof bounded.payload.question === 'string' && bounded.payload.question.trim()
+          ? bounded.payload.question
+          : req.question.trim().slice(0, 1024),
+        boundedBytes: bounded.bytes,
+        truncated: bounded.truncated,
+        requestedBy: { clientId: client.clientId, hostId: client.hostId, role: client.role || null },
+        createdAt: new Date().toISOString(),
+      };
+      existing.push(item);
+      writeJsonAtomic(reqFile, { schema: 1, requests: existing.slice(-50) });
+      advisorCallsByTask.set(taskRec.taskId, used + 1);
+      appendTaskEvent(taskRec, 'advisor_requested', {
+        bridgeRequestId,
+        requestedBy: client.clientId,
+        attempt: taskRec.attempt,
+        boundedBytes: bounded.bytes,
+        truncated: bounded.truncated,
+        question: item.question.slice(0, 500),
+      });
+      persistSnapshot();
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          queued: true,
+          bridgeRequestId,
+          status: 'PENDING_ADVISOR',
+          taskId: taskRec.taskId,
+          attempt: taskRec.attempt,
+          sessionId: taskRec.sessionId,
+          boundedBytes: bounded.bytes,
+          truncated: bounded.truncated,
+          authorityBoundary: adm.authorityBoundary,
+        },
+      };
     }
 
     if (req.tool === 'review_submit') {

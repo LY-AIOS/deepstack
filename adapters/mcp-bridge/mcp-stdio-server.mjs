@@ -14,16 +14,16 @@ import { BRIDGE_TOOLS } from '../../lib/agent-bridge.mjs';
 import { createBridgeClient } from './sdk-client.mjs';
 
 const TOOL_DESCRIPTIONS = {
-  project_query: 'Read-only repository, Writer Lease, and active bridge task summary.',
-  claimable_tasks: 'List claimable/redispatched Task Envelopes in the repository.',
-  task_submit: 'Submit an authorized task and bind an isolated/Pi-Web session (idempotent on requestId).',
-  task_status: 'Query task envelope, Pi-Web session state, and lifecycle phase.',
-  task_message: 'Send an authorized follow-up message to an existing task (the bridge builds the host command; clients never supply RPC).',
-  task_control: 'Request a stop for an existing task. Pause and resume are declined unless the host actually supports them.',
-  events_poll: 'Poll deduplicated incremental events and pending advisor/review requests.',
-  evidence_query: 'Query Task Envelope verification, Writer Lease, review, and CI evidence.',
-  advisor_consult: 'Request or answer a strictly read-only bounded Advisor consultation.',
-  review_submit: 'Submit independent Reviewer evidence (never self-review, never grants formal acceptance).',
+  project_query: '只读查询仓库、写入租约、活动任务及网关状态投影（仅返回当前真实状态）。',
+  claimable_tasks: '列出仓库中可认领或已重新派发的任务信封。',
+  task_submit: '提交已授权任务并绑定隔离/Pi-Web 会话（按 requestId 幂等，不重复派发）。',
+  task_status: '查询任务信封、Pi-Web 会话状态、生命周期阶段与候选信息。',
+  task_message: '向现有任务发送已授权的后续消息（宿主命令由桥接自行构造，客户端不得传入 RPC）。',
+  task_control: '请求停止现有任务；宿主不支持暂停/恢复时明确拒绝，不伪造状态。',
+  events_poll: '轮询去重后的增量事件以及待处理/已处理的技术顾问与评审请求。',
+  evidence_query: '查询任务信封校验、写入租约、独立评审记录与 CI 证据。',
+  advisor_consult: '登记或回答严格只读、有界输入的技术顾问咨询（请求与回答均绑定任务、尝试次数、会话与授权）。',
+  review_submit: '提交独立评审者证据（禁止自审，不授予正式生产接收）。',
 };
 
 export function createMcpRouter({ bridgeUrl, clientToken, hostId = 'mcp-client', clientId = 'mcp-1', grantId = '' }) {

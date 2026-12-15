@@ -31,7 +31,7 @@ function emit(payload) {
 }
 
 function usage() {
-  console.error("Usage: node scripts/goal-state.mjs <adapter|init|validate|update|summary> ... [--compact]");
+  console.error("用法：node scripts/goal-state.mjs <adapter|init|validate|update|summary> ... [--compact]");
   process.exitCode = 2;
 }
 

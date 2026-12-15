@@ -53,7 +53,7 @@ try {
     : cmd === 'preflight' ? issuePreflight(repo, policy)
     : cmd === 'verify-preflight' ? verifyPreflight(repo, policy)
     : cmd === 'push-check' ? checkPush(repo, policy, pushOptions) : null;
-  if (!result) throw new Error('Usage: node scripts/scm-workflow.mjs <check|preflight|verify-preflight|push-check> <repo> [--workflow main-only|branch-pr] [--compact]');
+  if (!result) throw new Error('用法：node scripts/scm-workflow.mjs <check|preflight|verify-preflight|push-check> <repo> [--workflow main-only|branch-pr] [--compact]');
   console.log(compact ? JSON.stringify(result) : JSON.stringify(result, null, 2));
   if (result.status !== 'PASS') process.exitCode = statusExitCode(result.status);
 } catch (error) {

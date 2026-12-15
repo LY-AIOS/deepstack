@@ -13,7 +13,7 @@ for (const arg of process.argv.slice(2)) {
 }
 
 if (!repo || invalid) {
-  console.error('Usage: node scripts/project-doctor.mjs <project-repo-or-child-dir> [--compact]');
+  console.error('用法：node scripts/project-doctor.mjs <project-repo-or-child-dir> [--compact]');
   process.exit(2);
 }
 

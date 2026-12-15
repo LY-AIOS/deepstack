@@ -10,7 +10,8 @@ const COMMANDS = new Set(['create', 'claim', 'complete', 'handoff', 'redispatch'
 const [command, repo, ...rest] = process.argv.slice(2);
 
 function usage() {
-  console.error('Usage: node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]');
+  console.error('用法：node scripts/task-envelope.mjs <command> <repo> --task-id <id> [flags]');
+  console.error('说明：任务信封是唯一任务权威；以下命令与参数名保持不变，输出字段/枚举保持协议原文。');
   console.error('  create: --authority-kind current|issue|goal|external --authority-ref <ref> --authority-revision <id>');
   console.error('          --expected-revision <40-hex> --baseline-head <40-hex> --authorization-ref <ref> --dispatched-by <owner>');
   console.error('          [--authorization-expires-at <iso>] [--scope-ref <ref>] [--rework-cap <1-10>]');

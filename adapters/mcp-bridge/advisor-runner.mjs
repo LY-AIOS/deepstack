@@ -85,6 +85,9 @@ export async function runLiveAdvisorConsult({
   if (/codex/i.test(String(provider)) || /codex/i.test(String(model))) {
     return { ok: false, reason: 'codex-provider-forbidden-by-policy', executionKind: 'rejected' };
   }
+  if (!['pi', 'claude'].includes(runner)) {
+    return { ok: false, reason: 'unsupported-advisor-runner', executionKind: 'rejected' };
+  }
 
   const adm = evaluateAdvisorAdmission({
     policy,
@@ -147,18 +150,22 @@ export async function runLiveAdvisorConsult({
     }
 
     const durationMs = Number((performance.now() - t0).toFixed(2));
+    if (bounded.bytes > policy.maxContextBytes) {
+      return { ok: false, reason: 'advisor-input-over-byte-budget', durationMs, executionKind: 'live-independent-model' };
+    }
     const parsed = extractJsonObject(stdout);
-    const wrapped = parsed && typeof parsed.result === 'string'
-      ? (extractJsonObject(parsed.result) || { recommendation: parsed.result, risks: [], verifications: [] })
-      : parsed;
-    const candidate = wrapped && typeof wrapped.recommendation === 'string'
-      ? wrapped
-      : {
-          recommendation: String(stdout || '').trim().slice(0, 1500),
-          risks: [],
-          verifications: [],
-        };
-    const validated = validateAdvisorResponse(candidate);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      // Arbitrary non-empty stdout is not an advisor answer: only the declared JSON contract counts.
+      return { ok: false, reason: 'advisor-response-not-structured', durationMs, executionKind: 'live-independent-model' };
+    }
+    let wrapped = parsed;
+    if (typeof parsed.result === 'string') {
+      wrapped = extractJsonObject(parsed.result);
+      if (!wrapped || typeof wrapped !== 'object' || Array.isArray(wrapped)) {
+        return { ok: false, reason: 'advisor-response-not-structured', durationMs, executionKind: 'live-independent-model' };
+      }
+    }
+    const validated = validateAdvisorResponse(wrapped);
     if (!validated.ok) {
       return { ok: false, reason: validated.reason, durationMs, executionKind: 'live-independent-model' };
     }
@@ -166,6 +173,7 @@ export async function runLiveAdvisorConsult({
     return {
       ok: true,
       executionKind: 'live-independent-model',
+      structured: true,
       runner,
       provider,
       model,

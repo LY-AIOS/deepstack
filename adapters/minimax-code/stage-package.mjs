@@ -94,7 +94,7 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
 if (process.argv[1] && process.argv[1].endsWith('stage-package.mjs')) {
   const target = process.argv[2];
   if (!target) {
-    console.error('Usage: node adapters/minimax-code/stage-package.mjs <targetDir>');
+    console.error('用法：node adapters/minimax-code/stage-package.mjs <targetDir>');
     process.exit(2);
   }
   console.log(JSON.stringify(stageMiniMaxPackage(target), null, 2));

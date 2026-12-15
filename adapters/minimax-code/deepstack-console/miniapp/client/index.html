@@ -3,119 +3,728 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>DeepStack Console — MiniMax Code MiniApp</title>
+  <title>DeepStack 工程控制台 — MiniMax Code MiniApp</title>
   <style>
-    :root { --bg:#ffffff; --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --surface:#f4f4f5; --accent:#2563eb; }
+    :root { --bg:#ffffff; --fg:#18181b; --muted:#71717a; --border:#e4e4e7; --surface:#f4f4f5; --accent:#2563eb; --ok:#16a34a; --warn:#d97706; --err:#dc2626; }
     @media (prefers-color-scheme: dark) {
-      :root { --bg:#09090b; --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --surface:#18181b; --accent:#60a5fa; }
+      :root { --bg:#09090b; --fg:#fafafa; --muted:#a1a1aa; --border:#27272a; --surface:#18181b; --accent:#60a5fa; --ok:#4ade80; --warn:#fbbf24; --err:#f87171; }
     }
-    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:16px; font-size:13px; }
-    .hdr { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:12px; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--fg); padding:16px; font-size:13px; line-height:1.5; }
+    .hdr { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border-bottom:1px solid var(--border); padding-bottom:10px; margin-bottom:12px; }
+    .hdr-title { font-weight:600; font-size:14px; }
+    .hdr-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
     .tab { border:1px solid var(--border); background:var(--surface); color:var(--fg); padding:5px 10px; border-radius:6px; cursor:pointer; }
     .tab.active { border-color:var(--accent); font-weight:600; }
     .card { border:1px solid var(--border); background:var(--surface); border-radius:8px; padding:12px; margin-bottom:10px; }
-    pre { white-space:pre-wrap; font-family:ui-monospace,monospace; font-size:12px; margin:0; }
+    .card-title { font-weight:600; margin-bottom:8px; font-size:13px; }
+    .kv { display:grid; grid-template-columns:minmax(120px, 38%) 1fr; gap:6px 10px; align-items:start; }
+    .k { color:var(--muted); }
+    .v { word-break:break-word; }
+    pre { white-space:pre-wrap; word-break:break-word; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; margin:4px 0 0; }
+    code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; }
+    .badge { display:inline-block; padding:1px 6px; border-radius:4px; font-size:11px; font-weight:600; border:1px solid var(--border); }
+    .badge.ok { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 40%, transparent); }
+    .badge.warn { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 40%, transparent); }
+    .badge.err { color:var(--err); border-color:color-mix(in srgb, var(--err) 40%, transparent); }
+    .badge.neutral { color:var(--muted); }
+    .note { color:var(--muted); font-size:12px; }
+    .btn { border:1px solid var(--border); background:var(--bg); color:var(--fg); padding:5px 10px; border-radius:6px; cursor:pointer; font-size:12px; }
+    .btn:hover { border-color:var(--accent); }
+    input, textarea { width:100%; padding:6px 8px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--fg); font-size:12px; margin-top:4px; font-family:inherit; }
+    textarea { min-height:64px; resize:vertical; }
+    label { display:block; margin:8px 0 2px; color:var(--muted); }
+    ul { margin:4px 0 0; padding-left:18px; }
+    li { margin:2px 0; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th, td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--border); vertical-align:top; word-break:break-word; }
+    th { color:var(--muted); font-weight:600; }
+    .banner-warn { border:1px solid var(--warn); color:var(--warn); border-radius:6px; padding:6px 8px; font-size:12px; margin-bottom:8px; }
+    .banner-ok { border:1px solid var(--ok); color:var(--ok); border-radius:6px; padding:6px 8px; font-size:12px; margin-bottom:8px; }
+    .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px; }
   </style>
 </head>
 <body>
   <div class="hdr">
-    <strong>DeepStack Console (v0.3.13)</strong>
-    <span id="bridge-state">CHECKING...</span>
+    <div class="hdr-title" id="hdr-title">DeepStack 工程控制台 <span class="note">v0.3.13</span></div>
+    <div class="hdr-actions">
+      <button class="btn" id="lang-btn" type="button">English</button>
+      <button class="btn" id="refresh-btn" type="button">刷新</button>
+      <span id="bridge-state" class="badge neutral">检查中…</span>
+    </div>
   </div>
-  <div class="tabs" id="tabs">
-    <button class="tab active" data-view="overview">Overview</button>
-    <button class="tab" data-view="tasks">Tasks</button>
-    <button class="tab" data-view="verification">Verification</button>
-    <button class="tab" data-view="recovery">Recovery</button>
-    <button class="tab" data-view="performance">Performance</button>
-    <button class="tab" data-view="advisor">Advisor/Hive</button>
-    <button class="tab" data-view="remote">Remote</button>
-    <button class="tab" data-view="settings">Settings</button>
-  </div>
-  <div class="card"><pre id="output">Loading DeepStack Console state...</pre></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="output"><div class="card">正在加载 DeepStack 控制台状态…</div></div>
   <script>
+    'use strict';
+    const I18N = {
+      zh: {
+        title: 'DeepStack 工程控制台',
+        refresh: '刷新',
+        langBtn: 'English',
+        checking: '检查中…',
+        badge: { configured: '已配置跨宿主连接', unconfigured: '本地只读（未配置连接）' },
+        tabs: { overview: '概览', tasks: '任务与租约', verification: '质量验收', recovery: '恢复诊断', performance: '性能', advisor: '技术顾问', remote: '远程连接', settings: '设置' },
+        common: { unknown: '未知', loading: '正在加载…', error: '错误', none: '无', notAvailable: '不可用', yes: '是', no: '否', true: '是', false: '否', reachable: '可达', unreachable: '不可达', items: '项', seconds: '毫秒', note: '说明' },
+        glossary: { PASS: '通过', FAIL: '失败', UNKNOWN: '未知', NOT_RUN: '未执行', BLOCKED: '阻塞', PARTIAL: '部分通过', READY_FOR_RELEASE: '具备发布资格', NOT_QUALIFIED: '不具备资格', LOCKED: '锁定', UNLOCKED: '未锁定', PENDING_ADVISOR: '等待技术顾问', ANSWERED: '已回答', PENDING_REVIEW: '等待独立评审' },
+        empty: {
+          overview: '尚未配置跨宿主连接。请到“设置”页填写网关地址、访问令牌与授权编号后立即生效。',
+          tasks: '尚未配置跨宿主连接，无法读取任务与写入租约。',
+          verification: '尚未配置跨宿主连接，无法读取质量验收与评审证据。',
+          recovery: '尚未配置跨宿主连接，无法读取恢复诊断状态。',
+          performance: '尚未配置跨宿主连接，无法读取性能指标。',
+          advisor: '尚未配置跨宿主连接，无法读取技术顾问请求。',
+          remote: '尚未配置跨宿主连接，远程会话为断开状态。',
+        },
+        overview: {
+          summary: '工程状态概览', environment: '运行环境', repo: '当前仓库', head: '当前提交 (HEAD)',
+          lease: '写入租约', activeTasks: '活动任务', tools: '支持的工具（最多）', boundary: '资格边界',
+          boundaryNote: '本控制台只做只读状态投影，不授予正式验收、正式集成或正式 Managed 生产资格（NOT_QUALIFIED）。',
+        },
+        tasks: {
+          active: '活动任务', noActive: '当前没有由本网关跟踪的活动任务。', taskId: '任务 ID', sessionId: '会话 ID',
+          attempt: '尝试次数 (attempt)', phase: '生命周期阶段', sse: '事件流状态', host: '宿主状态',
+          candidateHead: '候选提交 (Candidate SHA)', candidateTree: '候选树 (Candidate Tree)', envelopeState: '任务信封状态', cursor: '事件游标',
+          events: '最近事件', noEvents: '暂无事件。', claimable: '可认领 / 已派发任务', claimableId: '任务 ID', claimableState: '状态', claimableAttempt: '尝试次数', claimableCandidate: '候选提交', noClaimable: '没有可认领或已派发的任务信封。',
+        },
+        verification: {
+          envelope: '任务信封校验', review: '独立评审记录', ci: 'CI 证据', acceptance: '正式接收状态',
+          noReview: '尚无独立评审记录。', noCi: '尚无 CI 证据记录。', noEnvelope: '尚无任务信封校验结果。',
+          status: '评审结论', reviewer: '评审者', reviewerSession: '评审会话 ID', reviewerHost: '评审宿主',
+          taskId: '绑定任务', attempt: '绑定尝试', candidateSha: '绑定候选提交', candidateTree: '绑定候选树',
+          independence: '独立性', identityTrust: '身份信任等级', evidenceAuthority: '证据等级/权威', formalGranted: '正式接收已授予', formalQualification: '正式接收资格',
+          recordedAt: '记录时间', evidenceRefs: '证据引用', summary: '评审摘要', problems: '问题', notes: '备注',
+          experimental: '实验隔离证据（不构成正式生产接收）', formal: '正式生产验收证据', grade: '证据等级',
+          acceptanceNote: '独立评审记录由调用方声明身份（caller-declared），DeepStack 无法证明评审会话与执行会话真正独立；实验隔离证据不得展示为正式生产接收。',
+          ciCommit: '证据提交', ciStatus: 'CI 状态',
+        },
+        recovery: {
+          title: '三态恢复诊断', stateReadable: '状态可读 (stateReadable)', executionReconciled: '执行收敛 (executionReconciled)',
+          storageSettled: '存储收尾 (storageSettled)', problemCodes: '问题代码', next: '合法恢复建议',
+          noNext: '暂无恢复建议。', noProjection: '网关未返回恢复投影。', note: '恢复建议不会自动删除锁或租约；必须由人确认旧进程已停止。',
+        },
+        performance: {
+          gateway: '网关调用指标', totalCalls: '总调用次数', failedCalls: '失败调用次数', sampleSize: '延迟样本数',
+          p50: '延迟 p50', p95: '延迟 p95', byTool: '按工具统计', tool: '工具', calls: '调用', failed: '失败',
+          sse: '活动任务事件流状态', note: '指标来自本网关进程内有界内存窗口（最近 200 次调用的延迟样本），不是持久化数据库，也不代表宿主性能。',
+        },
+        advisor: {
+          budget: '技术顾问预算', callsUsed: '已用请求次数', maxCalls: '每任务上限', pending: '待处理请求', task: '绑定任务', attempt: '绑定尝试', session: '绑定会话',
+          requests: '技术顾问请求与回答', noRequests: '当前任务尚无技术顾问记录。', question: '问题', boundedBytes: '有界输入字节数',
+          requestedBy: '请求者', createdAt: '请求时间', recommendation: '顾问建议', risks: '风险', verifications: '建议验证项',
+          answeredBy: '回答者', answeredAt: '回答时间', status: '请求状态', ask: '发起只读咨询',
+          askPlaceholder: '输入要咨询技术顾问的问题…', submit: '发送咨询', submitting: '提交中…', noTask: '当前没有活动任务；技术顾问请求必须绑定任务、尝试次数与会话。',
+          submitOk: '请求已登记，等待技术顾问回答。', answerNote: '回答需由具有 Advisor 角色与授权的独立技术顾问完成；解答结果会在此页面展示。',
+        },
+        remote: {
+          connection: '连接配置', bridgeUrl: '网关地址', tokenConfigured: '访问令牌已配置', grantConfigured: '授权编号已配置',
+          environment: '网关环境', authority: '权威边界', managedStatus: '正式 Managed 状态', session: '桥接会话',
+          noSession: '当前没有桥接会话记录。', activeHost: '活动任务宿主状态', status: '状态', taskId: '任务 ID', sessionRef: '会话引用',
+          attempt: '尝试次数', phase: '生命周期阶段', cursor: '游标', updatedAt: '最后更新时间', hostRunning: '宿主运行中', lease: '会话租约',
+          note: '仅本机回环连接与隔离实验环境；令牌不会在页面或日志中回显。',
+        },
+        settings: {
+          title: '连接设置', bridgeUrl: '网关地址', token: '访问令牌', grantId: '授权编号',
+          applyNote: '修改任一字段立即生效（输入防抖 500 毫秒或失焦即应用），只提交被编辑的字段。配置仅保存在内存中：运行时重启后需重新填写，或通过插件环境变量 DEEPSTACK_BRIDGE_URL / DEEPSTACK_BRIDGE_TOKEN / DEEPSTACK_BRIDGE_GRANT_ID 提供持久默认值。',
+          current: '当前状态：', notConfigured: '未配置', applying: '应用中…', applied: '已应用，正在用 project_query 验证…',
+          configureFailed: '配置失败：', language: '界面语言', languageNote: '语言偏好保存在本地浏览器；默认简体中文，可切换 English。',
+          pluginId: '插件标识', authority: '权威边界', managedStatus: '正式 Managed 状态', managedNote: '正式 Managed 默认为 NOT_QUALIFIED，不可由界面开关自行授权。',
+        },
+        error: '请求失败：',
+      },
+      en: {
+        title: 'DeepStack Engineering Console',
+        refresh: 'Refresh',
+        langBtn: '中文',
+        checking: 'Checking…',
+        badge: { configured: 'Bridge configured', unconfigured: 'Local read-only (not configured)' },
+        tabs: { overview: 'Overview', tasks: 'Tasks & Lease', verification: 'Verification', recovery: 'Recovery', performance: 'Performance', advisor: 'Advisor', remote: 'Remote', settings: 'Settings' },
+        common: { unknown: 'UNKNOWN', loading: 'Loading…', error: 'Error', none: 'None', notAvailable: 'Not available', yes: 'Yes', no: 'No', true: 'Yes', false: 'No', reachable: 'reachable', unreachable: 'unreachable', items: 'items', seconds: 'ms', note: 'Note' },
+        glossary: { PASS: 'PASS', FAIL: 'FAIL', UNKNOWN: 'UNKNOWN', NOT_RUN: 'NOT_RUN', BLOCKED: 'BLOCKED', PARTIAL: 'PARTIAL', READY_FOR_RELEASE: 'READY_FOR_RELEASE', NOT_QUALIFIED: 'NOT_QUALIFIED', LOCKED: 'LOCKED', UNLOCKED: 'UNLOCKED', PENDING_ADVISOR: 'PENDING_ADVISOR', ANSWERED: 'ANSWERED', PENDING_REVIEW: 'PENDING_REVIEW' },
+        empty: {
+          overview: 'Cross-host bridge is not configured. Open Settings, enter the gateway URL, token and grant id; edits apply immediately.',
+          tasks: 'Cross-host bridge is not configured; tasks and Writer Lease cannot be read.',
+          verification: 'Cross-host bridge is not configured; verification and review evidence cannot be read.',
+          recovery: 'Cross-host bridge is not configured; recovery diagnostics cannot be read.',
+          performance: 'Cross-host bridge is not configured; performance metrics cannot be read.',
+          advisor: 'Cross-host bridge is not configured; advisor requests cannot be read.',
+          remote: 'Cross-host bridge is not configured; remote session is disconnected.',
+        },
+        overview: {
+          summary: 'Project Status Overview', environment: 'Environment', repo: 'Repository', head: 'Current Commit (HEAD)',
+          lease: 'Writer Lease', activeTasks: 'Active Tasks', tools: 'Supported Tools (max)', boundary: 'Qualification Boundary',
+          boundaryNote: 'This console is a read-only state projection; it grants no formal acceptance, formal integration or formal Managed production qualification (NOT_QUALIFIED).',
+        },
+        tasks: {
+          active: 'Active Task', noActive: 'No active task is tracked by this gateway.', taskId: 'Task ID', sessionId: 'Session ID',
+          attempt: 'Attempt', phase: 'Lifecycle Phase', sse: 'Event Stream', host: 'Host Status',
+          candidateHead: 'Candidate SHA', candidateTree: 'Candidate Tree', envelopeState: 'Envelope State', cursor: 'Event Cursor',
+          events: 'Recent Events', noEvents: 'No events yet.', claimable: 'Claimable / Dispatched Tasks', claimableId: 'Task ID', claimableState: 'State', claimableAttempt: 'Attempt', claimableCandidate: 'Candidate', noClaimable: 'No claimable or dispatched task envelopes.',
+        },
+        verification: {
+          envelope: 'Task Envelope Verification', review: 'Independent Review Record', ci: 'CI Evidence', acceptance: 'Formal Acceptance Status',
+          noReview: 'No independent review record yet.', noCi: 'No CI evidence record yet.', noEnvelope: 'No task envelope verification result yet.',
+          status: 'Review Verdict', reviewer: 'Reviewer', reviewerSession: 'Reviewer Session ID', reviewerHost: 'Reviewer Host',
+          taskId: 'Bound Task', attempt: 'Bound Attempt', candidateSha: 'Bound Candidate SHA', candidateTree: 'Bound Candidate Tree',
+          independence: 'Independence', identityTrust: 'Identity Trust', evidenceAuthority: 'Evidence Grade / Authority', formalGranted: 'Formal Acceptance Granted', formalQualification: 'Formal Acceptance Qualification',
+          recordedAt: 'Recorded At', evidenceRefs: 'Evidence Refs', summary: 'Summary', problems: 'Problems', notes: 'Notes',
+          experimental: 'Experimental isolated evidence (not formal production acceptance)', formal: 'Formal production acceptance evidence', grade: 'Evidence Grade',
+          acceptanceNote: 'Reviewer identities are caller-declared; DeepStack cannot attest true independence between reviewer and executor sessions. Experimental isolated evidence must never be shown as formal production acceptance.',
+          ciCommit: 'Evidence Commit', ciStatus: 'CI Status',
+        },
+        recovery: {
+          title: 'Three-State Recovery Diagnostics', stateReadable: 'stateReadable', executionReconciled: 'executionReconciled',
+          storageSettled: 'storageSettled', problemCodes: 'Problem Codes', next: 'Legal Recovery Actions',
+          noNext: 'No recovery actions.', noProjection: 'Gateway did not return a recovery projection.', note: 'Recovery hints never delete locks or leases automatically; a human must confirm the old process stopped.',
+        },
+        performance: {
+          gateway: 'Gateway Call Metrics', totalCalls: 'Total Calls', failedCalls: 'Failed Calls', sampleSize: 'Latency Samples',
+          p50: 'Latency p50', p95: 'Latency p95', byTool: 'Per-Tool Counts', tool: 'Tool', calls: 'Calls', failed: 'Failed',
+          sse: 'Active Task Event Stream', note: 'Metrics come from this gateway process memory (bounded window of the latest 200 call latencies); they are not a persistent database and do not represent host performance.',
+        },
+        advisor: {
+          budget: 'Advisor Budget', callsUsed: 'Requests Used', maxCalls: 'Per-Task Cap', pending: 'Pending Requests', task: 'Bound Task', attempt: 'Bound Attempt', session: 'Bound Session',
+          requests: 'Advisor Requests & Answers', noRequests: 'No advisor records for the current task yet.', question: 'Question', boundedBytes: 'Bounded Input Bytes',
+          requestedBy: 'Requested By', createdAt: 'Requested At', recommendation: 'Recommendation', risks: 'Risks', verifications: 'Suggested Verifications',
+          answeredBy: 'Answered By', answeredAt: 'Answered At', status: 'Request Status', ask: 'Ask Read-Only Advisor',
+          askPlaceholder: 'Enter a question for the technical advisor…', submit: 'Send Consult', submitting: 'Submitting…', noTask: 'No active task; an advisor request must bind a task, attempt and session.',
+          submitOk: 'Request registered; awaiting an independent advisor answer.', answerNote: 'Answers must come from an independent Advisor identity with role and grant; results are shown on this page.',
+        },
+        remote: {
+          connection: 'Connection Settings', bridgeUrl: 'Gateway URL', tokenConfigured: 'Access Token Configured', grantConfigured: 'Grant ID Configured',
+          environment: 'Gateway Environment', authority: 'Authority Boundary', managedStatus: 'Formal Managed Status', session: 'Bridge Session',
+          noSession: 'No bridge session record yet.', activeHost: 'Active Task Host State', status: 'Status', taskId: 'Task ID', sessionRef: 'Session Ref',
+          attempt: 'Attempt', phase: 'Lifecycle Phase', cursor: 'Cursor', updatedAt: 'Last Updated At', hostRunning: 'Host Running', lease: 'Session Lease',
+          note: 'Loopback-only connection in an isolated experimental environment; tokens are never echoed in the page or logs.',
+        },
+        settings: {
+          title: 'Bridge Settings', bridgeUrl: 'Gateway URL', token: 'Access Token', grantId: 'Grant ID',
+          applyNote: 'Every edit applies immediately (500 ms debounce or on blur) and sends only edited fields. Config is memory-only: re-enter after runtime restart, or set DEEPSTACK_BRIDGE_URL / DEEPSTACK_BRIDGE_TOKEN / DEEPSTACK_BRIDGE_GRANT_ID in the plugin environment for durable defaults.',
+          current: 'Current: ', notConfigured: 'not configured', applying: 'Applying…', applied: 'Applied; verifying with project_query…',
+          configureFailed: 'Configure failed: ', language: 'Interface Language', languageNote: 'Language preference is stored in this browser; Simplified Chinese is the default and English is available.',
+          pluginId: 'Plugin ID', authority: 'Authority Boundary', managedStatus: 'Formal Managed Status', managedNote: 'Formal Managed is NOT_QUALIFIED by default and cannot be self-authorized by a UI toggle.',
+        },
+        error: 'Request failed: ',
+      },
+    };
+
+    let locale = 'zh';
+    try {
+      const saved = localStorage.getItem('deepstack-console-locale');
+      if (saved === 'en' || saved === 'zh') locale = saved;
+    } catch (e) { /* storage unavailable */ }
+    function t() {
+      let node = I18N[locale] || I18N.zh;
+      for (const part of Array.from(arguments)) {
+        if (node && Object.prototype.hasOwnProperty.call(node, part)) node = node[part];
+        else return part;
+      }
+      return node;
+    }
+    function trEnum(value) {
+      const raw = value === undefined || value === null ? 'UNKNOWN' : String(value);
+      const map = (I18N[locale] || I18N.zh).glossary || {};
+      return map[raw] && map[raw] !== raw ? map[raw] + ' (' + raw + ')' : raw;
+    }
+    function esc(v) {
+      return String(v === undefined || v === null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function badge(text, tone) {
+      return '<span class="badge ' + (tone || 'neutral') + '">' + esc(text) + '</span>';
+    }
+    function kv(rows) {
+      return '<div class="kv">' + rows.map(function (r) { return '<div class="k">' + esc(r[0]) + '</div><div class="v">' + (r[1] === undefined || r[1] === null ? esc(t('common','unknown')) : r[1]) + '</div>'; }).join('') + '</div>';
+    }
+    function card(title, body) {
+      return '<div class="card">' + (title ? '<div class="card-title">' + esc(title) + '</div>' : '') + body + '</div>';
+    }
+    function preBlock(v) {
+      return '<pre>' + esc(typeof v === 'string' ? v : JSON.stringify(v, null, 2)) + '</pre>';
+    }
+    function listHtml(items) {
+      if (!Array.isArray(items) || items.length === 0) return '<span class="note">' + esc(t('common','none')) + '</span>';
+      return '<ul>' + items.map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul>';
+    }
+    function tableHtml(headers, rows) {
+      return '<table><thead><tr>' + headers.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>'
+        + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('')
+        + '</tbody></table>';
+    }
+
     let currentView = 'overview';
-    let lastProject = null;
+    let lastCfg = null;
     const draft = { bridgeUrl: '', clientToken: '', grantId: '' };
     const dirty = { bridgeUrl: false, clientToken: false, grantId: false };
     let applyTimer = null;
 
     function setBadge(cfg) {
-      document.getElementById('bridge-state').textContent = cfg && cfg.bridgeConfigured ? 'BRIDGE_CONFIGURED' : 'LOCAL_READONLY';
+      lastCfg = cfg || null;
+      const el = document.getElementById('bridge-state');
+      if (!el) return;
+      const configured = Boolean(cfg && cfg.bridgeConfigured);
+      el.textContent = configured ? t('badge','configured') : t('badge','unconfigured');
+      el.className = 'badge ' + (configured ? 'ok' : 'neutral');
     }
-
     function postBridge(body) {
       return fetch('/api/bridge', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body)
-      }).then(r => r.json()).catch(() => null);
+        body: JSON.stringify(body),
+      }).then(function (r) { return r.json(); }).catch(function (err) { return { ok: false, reason: String(err && err.message || err) }; });
+    }
+    function bridgeCall(tool, params) {
+      return postBridge({ tool: tool, params: params || {} });
+    }
+    function fetchConfig() {
+      return fetch('/api/config').then(function (r) { return r.json(); }).catch(function () { return { ok: false }; });
+    }
+    function applyLocale() {
+      document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+      document.getElementById('hdr-title').innerHTML = esc(t('title')) + ' <span class="note">v0.3.13</span>';
+      document.getElementById('lang-btn').textContent = t('langBtn');
+      document.getElementById('refresh-btn').textContent = t('refresh');
+      const tabs = document.getElementById('tabs');
+      tabs.innerHTML = ['overview','tasks','verification','recovery','performance','advisor','remote','settings'].map(function (id) {
+        return '<button type="button" class="tab ' + (currentView === id ? 'active' : '') + '" data-view="' + id + '">' + esc(t('tabs', id)) + '</button>';
+      }).join('');
+      tabs.querySelectorAll('[data-view]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          currentView = btn.getAttribute('data-view');
+          refresh();
+        });
+      });
+      setBadge(lastCfg);
+    }
+    function setLocale(next) {
+      locale = next === 'en' ? 'en' : 'zh';
+      try { localStorage.setItem('deepstack-console-locale', locale); } catch (e) { /* ignore */ }
+      applyLocale();
+      refresh();
     }
 
-    // Applies only fields the user actually edited; the server merges field-wise,
-    // so an untouched env-provided token/grant is never clobbered by an empty input.
+    function errorCard(reason) {
+      return card(t('common','error'), '<div class="banner-warn">' + esc(t('error')) + ' ' + esc(reason || t('common','unknown')) + '</div>');
+    }
+    function emptyState() {
+      return card(t('tabs', currentView), '<div class="note">' + esc(t('empty', currentView)) + '</div>');
+    }
+    function leaseBadge(lease) {
+      const status = lease && lease.status ? lease.status : 'UNKNOWN';
+      const tone = status === 'LOCKED' ? 'warn' : (status === 'UNLOCKED' ? 'ok' : 'neutral');
+      return badge(trEnum(status), tone);
+    }
+
+    async function renderOverview() {
+      const proj = await bridgeCall('project_query', {});
+      if (!proj || proj.ok === false) return errorCard(proj && proj.reason);
+      const lease = proj.lease || {};
+      const active = Array.isArray(proj.activeTasks) ? proj.activeTasks : [];
+      const tools = Array.isArray(proj.supportedTools) ? proj.supportedTools : [];
+      const html = card(t('overview','summary'), kv([
+        [t('overview','environment'), badge(proj.environment || 'UNKNOWN', 'neutral')],
+        [t('overview','repo'), esc(proj.repoRoot || t('common','unknown'))],
+        [t('overview','head'), '<code>' + esc(proj.head || t('common','unknown')) + '</code>'],
+        [t('overview','lease'), leaseBadge(lease) + (lease.owner || (lease.holder && lease.holder.owner) ? ' <span class="note">owner=' + esc(lease.owner || lease.holder.owner) + '</span>' : '')],
+        [t('overview','activeTasks'), active.length ? active.map(function (id) { return '<code>' + esc(id) + '</code>'; }).join(' ') : esc(t('common','none'))],
+        [t('overview','tools'), esc(String(tools.length)) + ' ' + esc(t('common','items'))],
+      ]));
+      return html + card(t('overview','boundary'), '<div class="note">' + esc(t('overview','boundaryNote')) + '</div>');
+    }
+
+    async function renderTasks() {
+      const proj = await bridgeCall('project_query', {});
+      if (!proj || proj.ok === false) return errorCard(proj && proj.reason);
+      const active = Array.isArray(proj.activeTasks) ? proj.activeTasks : [];
+      let html = '';
+      if (!active.length) {
+        html += card(t('tasks','active'), '<div class="note">' + esc(t('tasks','noActive')) + '</div>');
+      } else {
+        const taskId = active[0];
+        const st = await bridgeCall('task_status', { taskId: taskId });
+        if (!st || st.ok === false) {
+          html += card(t('tasks','active') + ' · ' + taskId, '<div class="banner-warn">' + esc(t('error')) + ' ' + esc(st && st.reason || t('common','unknown')) + '</div>');
+        } else {
+          const env = st.envelope || {};
+          const pi = st.piWeb || {};
+          const phaseTone = st.lifecyclePhase === 'running' ? 'ok' : (st.lifecyclePhase === 'blocked' ? 'err' : 'neutral');
+          html += card(t('tasks','active') + ' · ' + taskId, kv([
+            [t('tasks','taskId'), '<code>' + esc(st.taskId) + '</code>'],
+            [t('tasks','sessionId'), '<code>' + esc(st.sessionId) + '</code>'],
+            [t('tasks','attempt'), esc(String(st.attempt))],
+            [t('tasks','phase'), badge(trEnum(st.lifecyclePhase), phaseTone)],
+            [t('tasks','sse'), badge(trEnum(st.sse || 'idle'), st.sse === 'degraded' ? 'err' : 'neutral')],
+            [t('tasks','host'), (pi.reachable ? badge(t('common','reachable'), 'ok') : badge(t('common','unreachable'), 'warn')) + ' · running=' + esc(pi.running === null || pi.running === undefined ? 'UNKNOWN' : String(pi.running))],
+            [t('tasks','envelopeState'), badge(trEnum(env.state || 'UNKNOWN'))],
+            [t('tasks','candidateHead'), '<code>' + esc(env.candidateHeadSha || t('common','unknown')) + '</code>'],
+            [t('tasks','candidateTree'), '<code>' + esc(env.candidateTreeSha || t('common','unknown')) + '</code>'],
+            [t('tasks','cursor'), esc(String(st.cursor === undefined ? 0 : st.cursor))],
+          ]));
+        }
+        const ev = await bridgeCall('events_poll', { taskId: taskId, cursor: 0 });
+        if (ev && ev.ok) {
+          const accepted = Array.isArray(ev.accepted) ? ev.accepted : [];
+          const body = accepted.length
+            ? '<ul>' + accepted.slice(-12).map(function (e) {
+                return '<li><code>#' + esc(String(e.seq)) + '</code> ' + badge(trEnum(e.type || 'event')) + ' <span class="note">' + esc(e.ts || '') + '</span></li>';
+              }).join('') + '</ul>'
+            : '<div class="note">' + esc(t('tasks','noEvents')) + '</div>';
+          html += card(t('tasks','events'), body);
+        }
+      }
+      const claim = await bridgeCall('claimable_tasks', {});
+      const items = Array.isArray(claim && claim.tasks) ? claim.tasks : [];
+      const listBody = items.length
+        ? tableHtml([t('tasks','claimableId'), t('tasks','claimableState'), t('tasks','claimableAttempt'), t('tasks','claimableCandidate')], items.map(function (item) {
+            return [
+              '<code>' + esc(item.taskId || '') + '</code>',
+              badge(trEnum(item.state || 'UNKNOWN')),
+              esc(String(item.attempt === undefined ? 'UNKNOWN' : item.attempt)),
+              '<code>' + esc(item.candidateHeadSha || 'UNKNOWN') + '</code>',
+            ];
+          }))
+        : '<div class="note">' + esc(t('tasks','noClaimable')) + '</div>';
+      html += card(t('tasks','claimable'), listBody);
+      return html;
+    }
+
+    async function renderVerification() {
+      const proj = await bridgeCall('project_query', {});
+      const active = proj && Array.isArray(proj.activeTasks) ? proj.activeTasks : [];
+      let taskId = active[0] || null;
+      if (!taskId) {
+        const claim = await bridgeCall('claimable_tasks', {});
+        const items = Array.isArray(claim && claim.tasks) ? claim.tasks : [];
+        if (items.length) taskId = items[0].taskId || null;
+      }
+      const ev = await bridgeCall('evidence_query', taskId ? { taskId: taskId } : {});
+      if (!ev || ev.ok === false) return errorCard(ev && ev.reason);
+      let html = '';
+      const verify = ev.envelopeVerify;
+      if (verify && typeof verify === 'object') {
+        const view = verify.view || {};
+        html += card(t('verification','envelope'), kv([
+          [t('tasks','taskId'), '<code>' + esc(view.taskId || taskId || t('common','unknown')) + '</code>'],
+          [t('verification','status'), badge(trEnum(verify.status || 'UNKNOWN'), verify.status === 'PASS' ? 'ok' : (verify.status === 'FAIL' ? 'err' : 'warn'))],
+          [t('tasks','envelopeState'), badge(trEnum(view.state || 'UNKNOWN'))],
+          [t('tasks','attempt'), esc(String(view.attempt === undefined ? 'UNKNOWN' : view.attempt))],
+          [t('tasks','candidateHead'), '<code>' + esc(view.candidateHeadSha || t('common','unknown')) + '</code>'],
+          [t('tasks','candidateTree'), '<code>' + esc(view.candidateTreeSha || t('common','unknown')) + '</code>'],
+          [t('verification','problems'), listHtml(verify.problems && verify.problems.length ? verify.problems : view.problems)],
+          [t('verification','notes'), listHtml(view.notes)],
+        ]));
+      } else {
+        html += card(t('verification','envelope'), '<div class="note">' + esc(t('verification','noEnvelope')) + '</div>');
+      }
+      const rev = ev.reviewEvidence;
+      if (rev && typeof rev === 'object') {
+        const formalGranted = rev.formalAcceptanceGranted === true;
+        const experimental = !formalGranted || rev.evidenceAuthority === 'experimental-isolated-lab';
+        const banner = experimental
+          ? '<div class="banner-warn">' + esc(t('verification','experimental')) + ' · ' + badge('experimental-isolated-lab') + '</div>'
+          : '<div class="banner-ok">' + esc(t('verification','formal')) + '</div>';
+        const verdictTone = rev.status === 'PASS' ? 'ok' : (rev.status === 'FAIL' || rev.status === 'REWORK_REQUIRED' || rev.status === 'BLOCKED' ? 'err' : 'warn');
+        html += card(t('verification','review'), banner + kv([
+          [t('verification','status'), badge(trEnum(rev.status || 'UNKNOWN'), verdictTone)],
+          [t('verification','reviewer'), esc((rev.reviewerClientId || 'UNKNOWN') + ' @ ' + (rev.reviewerHostId || 'UNKNOWN'))],
+          [t('verification','reviewerHost'), esc(rev.reviewerHostId || 'UNKNOWN')],
+          [t('verification','reviewerSession'), '<code>' + esc(rev.reviewerSessionId || 'UNKNOWN') + '</code>'],
+          [t('verification','taskId'), '<code>' + esc(rev.taskId || 'UNKNOWN') + '</code>'],
+          [t('verification','attempt'), esc(String(rev.attempt === undefined ? 'UNKNOWN' : rev.attempt))],
+          [t('verification','candidateSha'), '<code>' + esc(rev.candidateSha || 'UNKNOWN') + '</code>'],
+          [t('verification','candidateTree'), '<code>' + esc(rev.candidateTree || 'UNKNOWN') + '</code>'],
+          [t('verification','independence'), esc(rev.independence || 'UNKNOWN')],
+          [t('verification','identityTrust'), esc(rev.identityTrust || 'UNKNOWN')],
+          [t('verification','grade'), badge(rev.evidenceAuthority || 'UNKNOWN', experimental ? 'warn' : 'ok')],
+          [t('verification','formalGranted'), esc(formalGranted ? t('common','yes') : t('common','no'))],
+          [t('verification','recordedAt'), esc(rev.recordedAt || 'UNKNOWN')],
+          [t('verification','evidenceRefs'), listHtml(rev.evidenceRefs)],
+          [t('verification','summary'), esc(rev.summary || '')],
+        ]) + '<div class="note" style="margin-top:8px">' + esc(t('verification','acceptanceNote')) + '</div>');
+      } else {
+        html += card(t('verification','review'), '<div class="note">' + esc(t('verification','noReview')) + '</div>');
+      }
+      const ci = ev.ciEvidence;
+      if (ci && typeof ci === 'object') {
+        html += card(t('verification','ci'), kv([
+          [t('verification','ciStatus'), badge(trEnum(ci.status || 'UNKNOWN'))],
+          [t('verification','ciCommit'), '<code>' + esc(ci.commitSha || ci.headSha || ci.sha || 'UNKNOWN') + '</code>'],
+          [t('common','note'), preBlock(ci)],
+        ]));
+      } else {
+        html += card(t('verification','ci'), '<div class="note">' + esc(t('verification','noCi')) + '</div>');
+      }
+      html += card(t('verification','acceptance'), kv([
+        [t('verification','formalQualification'), badge(trEnum('NOT_QUALIFIED'), 'neutral')],
+        [t('common','note'), esc(t('overview','boundaryNote'))],
+      ]));
+      return html;
+    }
+
+    async function renderRecovery() {
+      const proj = await bridgeCall('project_query', {});
+      if (!proj || proj.ok === false) return errorCard(proj && proj.reason);
+      const rec = proj.recovery || {};
+      const known = rec.stateReadable !== undefined;
+      if (!known) return card(t('recovery','title'), '<div class="banner-warn">' + esc(t('recovery','noProjection')) + '</div>');
+      const stateBody = kv([
+        [t('recovery','stateReadable'), badge(rec.stateReadable ? 'true' : 'false', rec.stateReadable ? 'ok' : 'err')],
+        [t('recovery','executionReconciled'), badge(trEnum(rec.executionReconciled || 'UNKNOWN'), rec.executionReconciled === 'RECONCILED' ? 'ok' : (rec.executionReconciled === 'UNKNOWN' ? 'err' : 'warn'))],
+        [t('recovery','storageSettled'), badge(rec.storageSettled ? 'true' : 'false', rec.storageSettled ? 'ok' : 'warn')],
+        [t('recovery','problemCodes'), listHtml(rec.problemCodes)],
+      ]);
+      const next = Array.isArray(rec.next) ? rec.next : [];
+      const nextBody = next.length
+        ? next.map(function (n) { return preBlock((n.command || n.action || '') + '\n# ' + (n.reason || '')); }).join('')
+        : '<div class="note">' + esc(t('recovery','noNext')) + '</div>';
+      return card(t('recovery','title'), stateBody + '<div class="note" style="margin-top:8px">' + esc(t('recovery','note')) + '</div>')
+        + card(t('recovery','next'), nextBody);
+    }
+
+    async function renderPerformance() {
+      const proj = await bridgeCall('project_query', {});
+      if (!proj || proj.ok === false) return errorCard(proj && proj.reason);
+      const m = proj.metrics || {};
+      const active = Array.isArray(proj.activeTasks) ? proj.activeTasks : [];
+      let sse = 'UNKNOWN';
+      if (active.length) {
+        const st = await bridgeCall('task_status', { taskId: active[0] });
+        if (st && st.ok) sse = st.sse || 'UNKNOWN';
+      }
+      const byTool = m.byTool && typeof m.byTool === 'object' ? Object.keys(m.byTool).sort() : [];
+      const tableBody = byTool.length
+        ? tableHtml([t('performance','tool'), t('performance','calls'), t('performance','failed')], byTool.map(function (name) {
+            const entry = m.byTool[name] || {};
+            return ['<code>' + esc(name) + '</code>', esc(String(entry.calls === undefined ? 0 : entry.calls)), esc(String(entry.failed === undefined ? 0 : entry.failed))];
+          }))
+        : '<div class="note">' + esc(t('common','none')) + '</div>';
+      const ms = function (v) { return v === null || v === undefined ? t('common','unknown') : (String(v) + ' ' + t('common','seconds')); };
+      return card(t('performance','gateway'), kv([
+        [t('performance','totalCalls'), esc(String(m.totalCalls === undefined ? 0 : m.totalCalls))],
+        [t('performance','failedCalls'), esc(String(m.failedCalls === undefined ? 0 : m.failedCalls))],
+        [t('performance','sampleSize'), esc(String(m.sampleSize === undefined ? 0 : m.sampleSize))],
+        [t('performance','p50'), esc(ms(m.p50Ms))],
+        [t('performance','p95'), esc(ms(m.p95Ms))],
+        [t('performance','sse'), badge(trEnum(sse), sse === 'degraded' ? 'err' : 'neutral')],
+      ]) + '<div class="note" style="margin-top:8px">' + esc(t('performance','note')) + '</div>')
+        + card(t('performance','byTool'), tableBody);
+    }
+
+    async function renderAdvisor() {
+      const proj = await bridgeCall('project_query', {});
+      if (!proj || proj.ok === false) return errorCard(proj && proj.reason);
+      const active = Array.isArray(proj.activeTasks) ? proj.activeTasks : [];
+      if (!active.length) return card(t('tabs','advisor'), '<div class="note">' + esc(t('advisor','noTask')) + '</div>');
+      const taskId = active[0];
+      const st = await bridgeCall('task_status', { taskId: taskId });
+      const polls = await bridgeCall('events_poll', { taskId: taskId, cursor: 0 });
+      if (!st || st.ok === false) return errorCard(st && st.reason);
+      if (!polls || polls.ok === false) return errorCard(polls && polls.reason);
+      const budget = polls.advisorBudget || {};
+      const reqs = Array.isArray(polls.advisorRequests) ? polls.advisorRequests : [];
+      const pending = Array.isArray(polls.pendingRequests) ? polls.pendingRequests : [];
+      let html = card(t('advisor','budget'), kv([
+        [t('advisor','callsUsed'), esc(String(budget.callsUsed === undefined ? 0 : budget.callsUsed))],
+        [t('advisor','maxCalls'), esc(String(budget.maxCallsPerTask === undefined ? 3 : budget.maxCallsPerTask))],
+        [t('advisor','pending'), esc(String(pending.length))],
+        [t('advisor','task'), '<code>' + esc(taskId) + '</code>'],
+        [t('advisor','attempt'), esc(String(st.attempt === undefined ? 'UNKNOWN' : st.attempt))],
+        [t('advisor','session'), '<code>' + esc(st.sessionId || 'UNKNOWN') + '</code>'],
+      ]));
+      if (reqs.length) {
+        html += card(t('advisor','requests'), reqs.map(function (r) {
+          const statusTone = r.status === 'ANSWERED' ? 'ok' : (r.status === 'PENDING_ADVISOR' ? 'warn' : 'neutral');
+          const rows = [
+            [t('advisor','status'), badge(trEnum(r.status || 'UNKNOWN'), statusTone)],
+            [t('tasks','taskId'), '<code>' + esc(r.id || '') + '</code>'],
+            [t('advisor','question'), esc(r.question || '')],
+            [t('advisor','boundedBytes'), esc(String(r.boundedBytes === undefined ? 'UNKNOWN' : r.boundedBytes))],
+            [t('advisor','requestedBy'), esc((r.requestedBy && (r.requestedBy.clientId + ' @ ' + r.requestedBy.hostId)) || 'UNKNOWN')],
+            [t('advisor','createdAt'), esc(r.createdAt || 'UNKNOWN')],
+          ];
+          if (r.status === 'ANSWERED' || r.recommendation) {
+            rows.push([t('advisor','recommendation'), esc(r.recommendation || '')]);
+            rows.push([t('advisor','risks'), listHtml(r.risks)]);
+            rows.push([t('advisor','verifications'), listHtml(r.verifications)]);
+            rows.push([t('advisor','answeredBy'), esc((r.answeredBy && (r.answeredBy.clientId + ' @ ' + r.answeredBy.hostId + ' (' + (r.answeredBy.role || 'UNKNOWN') + ')')) || 'UNKNOWN')]);
+            rows.push([t('advisor','answeredAt'), esc(r.answeredAt || 'UNKNOWN')]);
+          }
+          return '<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)">' + kv(rows) + '</div>';
+        }).join(''));
+      } else {
+        html += card(t('advisor','requests'), '<div class="note">' + esc(t('advisor','noRequests')) + '</div>');
+      }
+      html += card(t('advisor','ask'),
+        '<textarea id="adv-q" placeholder="' + esc(t('advisor','askPlaceholder')) + '"></textarea>'
+        + '<div class="row"><button type="button" class="btn" id="adv-submit">' + esc(t('advisor','submit')) + '</button><span id="adv-status" class="note"></span></div>'
+        + '<div class="note" style="margin-top:6px">' + esc(t('advisor','answerNote')) + '</div>');
+      return { html: html, bind: function () {
+        const btn = document.getElementById('adv-submit');
+        if (!btn) return;
+        btn.addEventListener('click', async function () {
+          const input = document.getElementById('adv-q');
+          const status = document.getElementById('adv-status');
+          const q = input && input.value ? input.value.trim() : '';
+          if (!q) return;
+          btn.disabled = true;
+          if (status) status.textContent = t('advisor','submitting');
+          const res = await bridgeCall('advisor_consult', {
+            taskId: taskId,
+            attempt: st.attempt,
+            sessionId: st.sessionId,
+            question: q,
+            trigger: 'manual',
+          });
+          btn.disabled = false;
+          if (res && res.ok === true) {
+            if (status) status.textContent = t('advisor','submitOk') + ' (' + (res.bridgeRequestId || '') + ')';
+            await refresh();
+          } else if (status) {
+            status.textContent = t('error') + ' ' + ((res && res.reason) || t('common','unknown'));
+          }
+        });
+      } };
+    }
+
+    async function renderRemote() {
+      const proj = await bridgeCall('project_query', {});
+      if (!proj || proj.ok === false) return errorCard(proj && proj.reason);
+      const cfg = lastCfg || {};
+      const sess = proj.bridgeSession;
+      const active = Array.isArray(proj.activeTasks) ? proj.activeTasks : [];
+      let st = null;
+      if (active.length) {
+        const r = await bridgeCall('task_status', { taskId: active[0] });
+        if (r && r.ok) st = r;
+      }
+      let html = card(t('remote','connection'), kv([
+        [t('remote','bridgeUrl'), '<code>' + esc(cfg.bridgeUrl || t('common','unknown')) + '</code>'],
+        [t('remote','tokenConfigured'), badge(cfg.tokenConfigured ? t('common','yes') : t('common','no'), cfg.tokenConfigured ? 'ok' : 'warn')],
+        [t('remote','grantConfigured'), badge(cfg.grantConfigured ? t('common','yes') : t('common','no'), cfg.grantConfigured ? 'ok' : 'warn')],
+        [t('remote','environment'), badge(proj.environment || cfg.environment || 'UNKNOWN')],
+        [t('remote','authority'), esc(cfg.authority || 'aios-ops-only')],
+        [t('remote','managedStatus'), badge(trEnum(cfg.managedStatus || 'NOT_QUALIFIED'))],
+      ]));
+      if (sess && typeof sess === 'object') {
+        html += card(t('remote','session'), kv([
+          [t('remote','status'), badge(trEnum(sess.status || 'UNKNOWN'), sess.status === 'CONNECTED' ? 'ok' : 'neutral')],
+          [t('remote','taskId'), '<code>' + esc(sess.taskId || 'UNKNOWN') + '</code>'],
+          [t('remote','sessionRef'), '<code>' + esc(sess.sessionRef || 'UNKNOWN') + '</code>'],
+          [t('remote','attempt'), esc(String(sess.attempt === undefined ? 'UNKNOWN' : sess.attempt))],
+          [t('remote','phase'), esc(String(sess.lifecyclePhase || 'UNKNOWN'))],
+          [t('remote','cursor'), esc(String(sess.cursor === undefined ? 0 : sess.cursor))],
+          [t('remote','updatedAt'), esc(sess.lastUpdatedAt || 'UNKNOWN')],
+        ]));
+      } else {
+        html += card(t('remote','session'), '<div class="note">' + esc(t('remote','noSession')) + '</div>');
+      }
+      if (st) {
+        html += card(t('remote','activeHost'), kv([
+          [t('remote','taskId'), '<code>' + esc(st.taskId) + '</code>'],
+          [t('remote','sessionRef'), '<code>' + esc(st.sessionId) + '</code>'],
+          [t('tasks','phase'), badge(trEnum(st.lifecyclePhase), st.lifecyclePhase === 'running' ? 'ok' : 'neutral')],
+          [t('tasks','host'), (st.piWeb && st.piWeb.reachable ? badge(t('common','reachable'), 'ok') : badge(t('common','unreachable'), 'warn')) + ' · ' + esc(t('remote','hostRunning')) + '=' + esc(st.piWeb && st.piWeb.running !== undefined && st.piWeb.running !== null ? String(st.piWeb.running) : 'UNKNOWN')],
+          [t('remote','lease'), preBlock(st.piWeb && st.piWeb.lease ? st.piWeb.lease : t('common','unknown'))],
+        ]));
+      }
+      html += card(t('common','note'), '<div class="note">' + esc(t('remote','note')) + '</div>');
+      return html;
+    }
+
+    // Immediate-apply settings form: edits are debounced 500 ms or flush on blur, and only
+    // dirty fields are sent; the server merges field-wise so untouched env defaults survive.
     async function applySettings() {
       const st = document.getElementById('settings-status');
       const body = { action: 'configure' };
       for (const k of Object.keys(dirty)) if (dirty[k]) body[k] = draft[k];
-      if (st) st.textContent = 'applying...';
+      if (st) st.textContent = t('settings','applying');
       const res = await postBridge(body);
-      if (!res || res.ok !== true) { if (st) st.textContent = 'configure failed: ' + ((res && res.reason) || 'no response'); return; }
+      if (!res || res.ok !== true) {
+        if (st) st.textContent = t('settings','configureFailed') + ((res && res.reason) || t('common','unknown'));
+        return;
+      }
       for (const k of Object.keys(dirty)) dirty[k] = false;
-      const cfg = await fetch('/api/config').then(r => r.json()).catch(() => null);
+      const cfg = await fetchConfig();
       setBadge(cfg);
-      if (!cfg || !cfg.bridgeConfigured) { if (st) st.textContent = 'not configured - LOCAL_READONLY'; return; }
-      if (st) st.textContent = 'applied - verifying with project_query...';
-      const proj = await postBridge({ tool: 'project_query', params: {} });
-      lastProject = proj;
-      if (st) st.textContent = proj ? 'project_query -> ' + JSON.stringify(proj).slice(0, 400) : 'project_query failed (no response)';
+      if (!cfg || !cfg.bridgeConfigured) {
+        if (st) st.textContent = t('settings','notConfigured');
+        return;
+      }
+      if (st) st.textContent = t('settings','applied');
+      const proj = await bridgeCall('project_query', {});
+      if (st) st.textContent = proj ? 'project_query -> ' + JSON.stringify(proj).slice(0, 400) : t('error');
+      if (currentView === 'settings') renderSettings(cfg);
     }
-
     function scheduleApply() {
       clearTimeout(applyTimer);
       applyTimer = setTimeout(applySettings, 500);
     }
-
     function renderSettings(cfg) {
-      const inputStyle = 'width:100%;box-sizing:border-box;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--fg)';
       const out = document.getElementById('output');
       out.innerHTML =
-        '<div id="settings-status" style="margin-bottom:10px;color:var(--muted)"></div>' +
-        '<label style="display:block;margin:8px 0 2px">Bridge URL</label>' +
-        '<input id="f-bridgeUrl" style="' + inputStyle + '" placeholder="http://127.0.0.1:8791">' +
-        '<label style="display:block;margin:8px 0 2px">Bridge token</label>' +
-        '<input id="f-clientToken" type="password" style="' + inputStyle + '">' +
-        '<label style="display:block;margin:8px 0 2px">Grant ID</label>' +
-        '<input id="f-grantId" style="' + inputStyle + '">' +
-        '<div style="margin-top:10px;color:var(--muted)">Edits apply immediately (debounced 500ms, or on blur). Only edited fields are sent. ' +
-        'Config is memory-only: lost on runtime restart - re-enter here, or set DEEPSTACK_BRIDGE_URL/TOKEN/GRANT_ID env in the plugin deepstack-bridge.mcp.json for a durable default.</div>';
+        card(t('settings','title'),
+          '<div id="settings-status" class="note" style="margin-bottom:8px">' + esc(cfg && cfg.bridgeConfigured ? t('settings','current') + cfg.bridgeUrl : t('settings','current') + t('settings','notConfigured')) + '</div>'
+          + '<label>' + esc(t('settings','bridgeUrl')) + '</label><input id="f-bridgeUrl" placeholder="http://127.0.0.1:8791" />'
+          + '<label>' + esc(t('settings','token')) + '</label><input id="f-clientToken" type="password" autocomplete="off" />'
+          + '<label>' + esc(t('settings','grantId')) + '</label><input id="f-grantId" />'
+          + '<div class="note" style="margin-top:10px">' + esc(t('settings','applyNote')) + '</div>')
+        + card(t('settings','language'),
+          '<div class="row"><button type="button" class="btn" id="lang-zh">中文</button><button type="button" class="btn" id="lang-en">English</button></div>'
+          + '<div class="note" style="margin-top:6px">' + esc(t('settings','languageNote')) + '</div>')
+        + card(t('overview','boundary'), kv([
+          [t('settings','pluginId'), esc(cfg && cfg.pluginId ? cfg.pluginId : 'UNKNOWN')],
+          [t('settings','authority'), esc(cfg && cfg.authority ? cfg.authority : 'aios-ops-only')],
+          [t('settings','managedStatus'), badge(trEnum((cfg && cfg.managedStatus) || 'NOT_QUALIFIED'))],
+        ]) + '<div class="note" style="margin-top:6px">' + esc(t('settings','managedNote')) + '</div>');
       if (!dirty.bridgeUrl && cfg && cfg.bridgeUrl) draft.bridgeUrl = cfg.bridgeUrl;
       for (const k of Object.keys(dirty)) {
         const inp = document.getElementById('f-' + k);
+        if (!inp) continue;
         inp.value = draft[k];
-        inp.addEventListener('input', () => { draft[k] = inp.value; dirty[k] = true; scheduleApply(); });
-        inp.addEventListener('blur', () => { if (dirty[k]) { clearTimeout(applyTimer); void applySettings(); } });
+        inp.addEventListener('input', function () { draft[k] = inp.value; dirty[k] = true; scheduleApply(); });
+        inp.addEventListener('blur', function () { if (dirty[k]) { clearTimeout(applyTimer); void applySettings(); } });
       }
-      document.getElementById('settings-status').textContent = cfg && cfg.bridgeConfigured ? 'current: ' + cfg.bridgeUrl : 'current: not configured';
+      document.getElementById('lang-zh').addEventListener('click', function () { setLocale('zh'); });
+      document.getElementById('lang-en').addEventListener('click', function () { setLocale('en'); });
     }
 
+    async function renderProjection() {
+      switch (currentView) {
+        case 'overview': return { html: await renderOverview() };
+        case 'tasks': return { html: await renderTasks() };
+        case 'verification': return { html: await renderVerification() };
+        case 'recovery': return { html: await renderRecovery() };
+        case 'performance': return { html: await renderPerformance() };
+        case 'advisor': return await renderAdvisor();
+        case 'remote': return { html: await renderRemote() };
+        default: return { html: emptyState() };
+      }
+    }
+
+    let refreshSeq = 0;
     async function refresh() {
-      const cfg = await fetch('/api/config').then(r => r.json()).catch(() => ({ ok: false }));
+      const seq = ++refreshSeq;
+      applyLocale();
+      const cfg = await fetchConfig();
+      if (seq !== refreshSeq) return;
       setBadge(cfg);
       if (currentView === 'settings') { renderSettings(cfg); return; }
-      if (cfg.bridgeConfigured) lastProject = await postBridge({ tool: 'project_query', params: {} });
-      document.getElementById('output').textContent = JSON.stringify({ view: currentView, config: cfg, project: lastProject }, null, 2);
+      const out = document.getElementById('output');
+      if (!cfg || !cfg.bridgeConfigured) { out.innerHTML = emptyState(); return; }
+      out.innerHTML = '<div class="card">' + esc(t('common','loading')) + '</div>';
+      const res = await renderProjection();
+      if (seq !== refreshSeq) return;
+      const html = typeof res === 'string' ? res : res.html;
+      out.innerHTML = html;
+      if (res && typeof res.bind === 'function') res.bind();
     }
-    document.querySelectorAll('[data-view]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentView = btn.getAttribute('data-view');
-        refresh();
-      });
-    });
-    refresh();
+
+    document.getElementById('lang-btn').addEventListener('click', function () { setLocale(locale === 'zh' ? 'en' : 'zh'); });
+    document.getElementById('refresh-btn').addEventListener('click', function () { void refresh(); });
+    applyLocale();
+    void refresh();
   </script>
 </body>
 </html>

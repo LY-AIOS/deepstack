@@ -82,7 +82,7 @@ export async function saveWorkbenchPrefsAsync(dsDir, prefs = {}) {
       schema: 1,
       advisorMode: ['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? prefs.advisorMode : 'manual',
       searchRewriteEnabled: prefs.searchRewriteEnabled === true,
-      ...(prefs.locale ? { locale: prefs.locale } : {}),
+      ...((prefs.locale === 'zh' || prefs.locale === 'en') ? { locale: prefs.locale } : {}),
       updatedAt: new Date().toISOString(),
     };
     const target = path.join(dsDir, 'workbench-prefs.json');
@@ -199,17 +199,29 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
       // <attempt>.<class>.json (task-envelope.mjs appendEvent/listEvents); an events/
       // subdirectory never exists in a real envelope.
       const evEntries = await listDirSafeAsync(top.taskDir);
+      const EVENT_CLASS_ORDER = ['dispatched', 'claimed', 'suspended', 'resumed', 'terminal', 'transfer', 'verified', 'reviewed', 'escalated'];
       let maxAttempt = 1;
       let latestCandidateHead = null;
+      let latestCandidateTree = null;
       let latestState = 'dispatched';
-      for (const ev of evEntries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (!ev.isFile() || !EVENT_FILE_RE.test(ev.name)) continue;
+      // Filenames are <attempt>.<class>.json: lexicographic order puts "10.x" before "2.x",
+      // which showed the wrong state once an attempt reached double digits. Sort numerically
+      // by attempt (then by the canonical event-class order) before folding.
+      const orderedEvents = evEntries
+        .filter((ev) => ev.isFile() && EVENT_FILE_RE.test(ev.name))
+        .map((ev) => {
+          const match = ev.name.match(EVENT_FILE_RE);
+          return { ev, attemptNo: Number(match[1]), cls: match[2] };
+        })
+        .sort((a, b) => (a.attemptNo - b.attemptNo) || (EVENT_CLASS_ORDER.indexOf(a.cls) - EVENT_CLASS_ORDER.indexOf(b.cls)));
+      for (const { ev, attemptNo } of orderedEvents) {
         const evData = await readJsonOrNullAsync(path.join(top.taskDir, ev.name));
         if (evData && typeof evData === 'object') {
-          if (Number.isInteger(evData.attempt)) maxAttempt = Math.max(maxAttempt, evData.attempt);
+          maxAttempt = Math.max(maxAttempt, Number.isInteger(evData.attempt) ? evData.attempt : attemptNo);
           // Pre-receipt anchor: the dispatched event's baseline. The bridge has no claim/receipt
           // tools, so a dispatched-but-unreceived task's candidate is its baseline head.
           if (evData.candidateHeadSha || evData.baselineHeadSha) latestCandidateHead = evData.candidateHeadSha || evData.baselineHeadSha;
+          if (evData.candidateTreeSha || evData.candidateTree) latestCandidateTree = evData.candidateTreeSha || evData.candidateTree;
           if (evData.class) latestState = evData.class;
         }
       }
@@ -219,6 +231,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
           status: latestState,
           attempt: maxAttempt,
           candidateHead: latestCandidateHead,
+          candidateTree: latestCandidateTree,
           executionPackageId: parsed.package?.id || null,
           reviewStatus: reviewEvidence?.status || null,
         };
@@ -263,6 +276,46 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   const ciStale = ciBinding === 'stale-task' || ciBinding === 'stale-candidate';
   const effectiveReviewStatus = reviewEvidence ? (reviewStale ? 'UNKNOWN' : (reviewEvidence.status || null)) : null;
   if (latestEnvelope) latestEnvelope.reviewStatus = effectiveReviewStatus;
+
+  // Evidence grade is a display-layer classification, never an upgrade of the recorded
+  // authority: anything unbound is "unverified" and lab-scoped evidence is never formal.
+  let reviewEvidenceGrade = null;
+  if (reviewEvidence) {
+    if (reviewBinding !== 'bound') reviewEvidenceGrade = 'unverified';
+    else if (reviewEvidence.formalAcceptanceGranted === true && reviewEvidence.evidenceAuthority !== 'experimental-isolated-lab') {
+      reviewEvidenceGrade = 'formal-production';
+    } else {
+      reviewEvidenceGrade = reviewEvidence.evidenceAuthority || 'experimental-isolated-lab';
+    }
+  }
+  const reviewRecord = reviewEvidence ? {
+    status: effectiveReviewStatus,
+    rawStatus: reviewEvidence.status || null,
+    binding: reviewBinding,
+    taskId: reviewEvidence.taskId ?? null,
+    attempt: reviewEvidence.attempt ?? null,
+    candidateSha: reviewEvidence.candidateSha ?? null,
+    candidateTree: reviewEvidence.candidateTree ?? null,
+    reviewerClientId: reviewEvidence.reviewerClientId ?? null,
+    reviewerHostId: reviewEvidence.reviewerHostId ?? null,
+    reviewerSessionId: reviewEvidence.reviewerSessionId ?? null,
+    independence: reviewEvidence.independence ?? null,
+    identityTrust: reviewEvidence.identityTrust ?? null,
+    evidenceAuthority: reviewEvidence.evidenceAuthority ?? null,
+    evidenceRefs: Array.isArray(reviewEvidence.evidenceRefs) ? reviewEvidence.evidenceRefs : [],
+    summary: reviewEvidence.summary ?? null,
+    adjudication: reviewEvidence.adjudication ?? null,
+    recordedAt: reviewEvidence.recordedAt ?? null,
+    formalAcceptanceGranted: reviewEvidence.formalAcceptanceGranted === true,
+    evidenceGrade: reviewEvidenceGrade,
+  } : null;
+  const ciRecord = ciEvidence ? {
+    status: ciStale ? 'UNKNOWN' : (ciEvidence.status || 'UNKNOWN'),
+    binding: ciBinding,
+    commitSha: ciEvidence.commitSha ?? ciEvidence.headSha ?? ciEvidence.sha ?? ciEvidence.commit ?? null,
+    runId: ciEvidence.runId ?? null,
+    recordedAt: ciEvidence.recordedAt ?? ciEvidence.at ?? null,
+  } : null;
 
   const piWebHost = hostsRegistry?.hosts?.['pi-web'] || null;
   const hostEvidenceStatus = piWebHost?.evidenceStatus || 'UNKNOWN';
@@ -328,6 +381,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     envelopeStatus: latestEnvelope?.status || null,
     attempt: latestEnvelope?.attempt ?? bridgeSession?.attempt ?? null,
     candidateHead: latestEnvelope?.candidateHead || null,
+    candidateTree: latestEnvelope?.candidateTree || null,
     executionPackageId: latestEnvelope?.executionPackageId || null,
     qualityGateStatus: repoCfg?.verification
       ? `configured (${(repoCfg.verification.requiredWorkflows || []).join(',') || 'local'})`
@@ -337,6 +391,9 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     reviewEvidenceBinding: reviewBinding,
     ciEvidenceBinding: ciBinding,
     reviewIdentityTrust: reviewEvidence?.identityTrust || null,
+    reviewRecord,
+    ciRecord,
+    reviewEvidenceGrade,
     taskSessionBound: Boolean(latestEnvelope && boundTaskId && latestEnvelope.taskId === boundTaskId),
     hostEvidenceStatus,
     parallelAdmission,
