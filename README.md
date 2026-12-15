@@ -76,7 +76,7 @@ node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent 目录> --install
 
 ### 界面语言与工程工作台
 
-DeepStack 的用户展示层默认使用**简体中文**，同时保留 English 切换与用户语言偏好（Pi-Web 工作台保存到 `.deepstack/workbench-prefs.json`，MiniMax Code Mini App 保存到本地浏览器）。Pi-Web 工作台与 Mini App 均展示任务、候选提交/候选树、独立评审记录与证据等级；实验隔离证据只会标记为“实验隔离证据（不构成正式生产接收）”，不会显示为正式生产验收。API、MCP 工具名、JSON 字段、枚举值、文件路径、配置键与正式签署证据保持原文。
+DeepStack 的用户展示层默认使用**简体中文**，同时保留 English 切换与用户语言偏好（Pi-Web 工作台保存到 `.git/deepstack/workbench-prefs.json`，MiniMax Code Mini App 保存到本地浏览器）。Pi-Web 工作台与 Mini App 均展示任务、候选提交/候选树、独立评审记录与证据等级；实验隔离证据只会标记为“实验隔离证据（不构成正式生产接收）”，不会显示为正式生产验收。API、MCP 工具名、JSON 字段、枚举值、文件路径、配置键与正式签署证据保持原文。
 
 ## 4. 最小使用示例
 

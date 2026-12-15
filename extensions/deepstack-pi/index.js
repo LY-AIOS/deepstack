@@ -1350,7 +1350,7 @@ export function createDeepStackExtension(options = {}) {
                   const boundAttempt = snapNow.attempt ?? snapNow.bridgeSession?.attempt ?? null;
                   const boundSessionId = snapNow.bridgeSession?.sessionRef || null;
                   const bridgeReqs = Array.isArray(snapNow.bridgeRequests) ? snapNow.bridgeRequests : [];
-                  const used = bridgeReqs.filter((r) => r && r.kind === 'advisor_consult' && r.taskId === boundTaskId).length;
+                  const used = bridgeReqs.filter((r) => r && r.kind === 'advisor_consult' && r.taskId === boundTaskId && r.status !== 'REJECTED').length;
                   if (mode === 'off' || used >= 3) {
                     history.push({
                       id: `adv-${Date.now()}`,
@@ -1556,7 +1556,7 @@ export function createDeepStackExtension(options = {}) {
       },
       advisor: {
         mode: prefs.advisorMode || 'manual',
-        callsUsed: mergedAdvisorHistory.length,
+        callsUsed: projectedHistory.filter((r) => r && r.status !== 'REJECTED').length,
         maxCallsPerTask: 3,
         history: mergedAdvisorHistory,
       },

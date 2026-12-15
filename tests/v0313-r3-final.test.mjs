@@ -237,6 +237,24 @@ test('R3 advisor closed loop: request is registered with task/attempt/session bi
     assert.equal(poll2.body.advisorRequests.find((r) => r.id === bridgeRequestId).status, 'ANSWERED');
     assert.equal(poll2.body.advisorRequests.find((r) => r.id === bridgeRequestId).recommendation, '先修数值排序再验证 attempt=10');
 
+    // Budget is single-sourced from the persisted registry: requests queued from the Pi-Web
+    // workbench into the same file count toward the gateway cap (no 3+3 doubling).
+    const regPath = path.join(h.dsDir, 'bridge-requests.json');
+    const regNow = JSON.parse(fs.readFileSync(regPath, 'utf8'));
+    regNow.requests.push(
+      { id: 'local-piweb-1', kind: 'advisor_consult', status: 'PENDING_ADVISOR', taskId: 'task-r3', attempt: base.attempt, sessionId: base.sessionId, question: 'local one' },
+      { id: 'local-piweb-2', kind: 'advisor_consult', status: 'PENDING_ADVISOR', taskId: 'task-r3', attempt: base.attempt, sessionId: base.sessionId, question: 'local two' },
+    );
+    fs.writeFileSync(regPath, JSON.stringify(regNow));
+    const pollBudget = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(pollBudget.body.advisorBudget.callsUsed, 3);
+    const overBudget = await h.call('advisor_consult', {
+      requestId: 'r3-adv-over-budget', ...base, question: 'one too many?',
+      authorization: { grantId: 'gWorkerAdv' },
+    });
+    assert.equal(overBudget.status, 403);
+    assert.equal(overBudget.body.reason, 'advisor-budget-exhausted');
+
     // Already-answered request cannot be answered again.
     const again = await h.call('advisor_consult', {
       requestId: 'r3-adv-ans2', ...answerBase, response: { recommendation: '另一答案' },

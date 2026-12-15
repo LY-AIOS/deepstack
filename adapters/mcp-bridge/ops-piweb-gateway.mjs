@@ -770,7 +770,10 @@ export function createOpsPiWebGateway({
           pendingRequests,
           advisorRequests: boundRequests.slice(-20),
           advisorBudget: {
-            callsUsed: advisorCallsByTask.get(taskRec.taskId) || 0,
+            // Single source of truth: the persisted registry, so gateway and Pi-Web initiated
+            // requests share one per-task budget instead of two independent counters.
+            callsUsed: allRequests.filter((r) => r && r.kind === 'advisor_consult'
+              && r.taskId === taskRec.taskId && r.status !== 'REJECTED').length,
             maxCallsPerTask: 3,
           },
         },
@@ -896,7 +899,13 @@ export function createOpsPiWebGateway({
       if (typeof req.question !== 'string' || !req.question.trim()) {
         return { status: 400, body: { ok: false, reason: 'missing-question' } };
       }
-      const used = advisorCallsByTask.get(taskRec.taskId) || 0;
+      // Count persisted advisor requests for this task (including those queued from the Pi-Web
+      // workbench into the same registry), so the task budget cannot be doubled across entries.
+      const reqFile = dsDir ? path.join(dsDir, 'bridge-requests.json') : null;
+      const cur = reqFile ? (readJsonSafe(reqFile) || { schema: 1, requests: [] }) : { schema: 1, requests: [] };
+      const existing = Array.isArray(cur.requests) ? cur.requests : [];
+      const used = existing.filter((r) => r && r.kind === 'advisor_consult'
+        && r.taskId === taskRec.taskId && r.status !== 'REJECTED').length;
       const adm = evaluateAdvisorAdmission({
         callsUsed: used,
         depth: req.depth ?? 0,
@@ -917,9 +926,6 @@ export function createOpsPiWebGateway({
       if (!dsDir) {
         return { status: 409, body: { ok: false, reason: 'advisor-registry-unavailable' } };
       }
-      const reqFile = path.join(dsDir, 'bridge-requests.json');
-      const cur = readJsonSafe(reqFile) || { schema: 1, requests: [] };
-      const existing = Array.isArray(cur.requests) ? cur.requests : [];
       const bridgeRequestId = `adv-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
       const item = {
         id: bridgeRequestId,

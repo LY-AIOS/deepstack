@@ -12,7 +12,7 @@
 - **R2-05 可靠性补验与搜索八项核验**：新增 `tests/v0313-r2-05-reliability-verification.test.mjs`（5/5）——真实持租执行者中断、真实写入中断、真实 Bridge 进程崩溃重启重放（回执去重）、零删锁的合法释放/handoff/redispatch/重新领取链、真实 v0.3.12 制品跨版本读写与外来 schema 明确拒绝；新增 `tests/v0313-r2-05-search-verification.test.mjs`（8/8）——非递归、stdin、输出格式、隐藏文件、符号链接、find 根目录、退出码、工具可用性。搜索耗时/输出量一次性实测记录于 `docs/evidence/v0.3.13/r2-05-search-verification.r2.json`；自动转换保持默认关闭。
 - **R3-FINAL 技术顾问真实闭环**：`advisor_consult` 请求现在真实登记到 `.git/deepstack/bridge-requests.json`（`PENDING_ADVISOR`，绑定 `taskId`/`attempt`/`sessionId`/请求者）并返回真实 `bridgeRequestId`、追加 `advisor_requested` 事件；Advisor 回答严格绑定同一请求并追加 `advisor_answered` 事件；`events_poll` 返回 `pendingRequests`、`advisorRequests`（含已回答结果）与 `advisorBudget`。请求与回答均纳入写权限边界（需授权 `advisor_consult`），请求方必须为 Worker、回答方必须为 Advisor。
 - **R3-FINAL 跨宿主网关配置入口**：`serve-gateway.mjs` 改为显式 `--config` 多客户端配置（Worker/Advisor/Reviewer 角色、token/tokenEnv、按角色最小权限校验的 grants），仅允许 `isolated-experimental-lab` 环境并固定监听 `127.0.0.1`，启动日志不回显令牌；新增中文配置指南 `docs/AGENT-BRIDGE-CONFIG.md`。
-- **R3-FINAL 八页真实投影与双语界面**：MiniMax Code Mini App 八个页签分别调用 `project_query` / `claimable_tasks` / `task_status` / `events_poll` / `evidence_query` 展示真实任务、租约、恢复、性能指标、技术顾问请求与回答、远程会话及设置；Pi-Web 工作台展示候选树、独立评审记录（评审者/会话/绑定/证据引用）与证据等级，且实验隔离证据永不显示为正式生产接收。默认简体中文，保留 English 切换与语言偏好持久化（Pi-Web 写入 `.deepstack/workbench-prefs.json`，Mini App 写入浏览器本地存储）。
+- **R3-FINAL 八页真实投影与双语界面**：MiniMax Code Mini App 八个页签分别调用 `project_query` / `claimable_tasks` / `task_status` / `events_poll` / `evidence_query` 展示真实任务、租约、恢复、性能指标、技术顾问请求与回答、远程会话及设置；Pi-Web 工作台展示候选树、独立评审记录（评审者/会话/绑定/证据引用）与证据等级，且实验隔离证据永不显示为正式生产接收。默认简体中文，保留 English 切换与语言偏好持久化（Pi-Web 写入 `.git/deepstack/workbench-prefs.json`，Mini App 写入浏览器本地存储）。
 
 ### Fixed
 
