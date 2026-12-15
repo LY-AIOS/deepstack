@@ -173,6 +173,7 @@
       "gateway": "pre-existing lab gateway PID 27683 on loopback 8791 (isolated-experimental-lab); its token verified equal to the repository loopback default by local comparison without printing the value; the gateway overrides caller-declared identity from its clients map, so the grant clientId binding (zcode-1) matches without caller changes",
       "bridgeLevelEvidence": "direct stdio run against the gateway (exit 0): initialize -> serverInfo deepstack-agent-bridge 0.3.13; tools/list -> all 10 BRIDGE_TOOLS; project_query -> 200 with head matching repository HEAD; claimable_tasks -> 200 listing the 3 residual ZCode-test envelopes (r2-inhost-1/2/3, state dispatched)",
       "inHostEvidence": "host tool catalog registers mcp__deepstack with all 10 tools; in-host tools/call project_query through the host MCP path returned httpStatus 200, head 62a01024f490110408838f06067b65b79bc7e38b, lease UNLOCKED, activeTasks r2-inhost-1/2/3; the host bridge marked the result completeness 'unverified' with isError=false",
+      "inHostReadAfterDispatch": "2026-12-15, after the lab pi-web was restored on 8787 and r2-mcp-dispatch-1 was created through the MCP stdio subprocess: the MiniMax Code host assistant called mcp__deepstack in-host -> project_query httpStatus 200, head fd94dd91227cc931b9a4f71caa1ff51ea72e7b6c, lease UNLOCKED, activeTasks [r2-inhost-1, r2-inhost-2, r2-inhost-3, r2-mcp-dispatch-1]; task_status {taskId r2-mcp-dispatch-1} httpStatus 200, lifecyclePhase stopped, piWeb reachable true, sse connected; events_poll {taskId r2-mcp-dispatch-1, cursor 30} httpStatus 200, nextCursor 48. These are read tools; the four dispatch-family write tools were exercised through the real MCP stdio subprocess, not from the host assistant.",
       "dispatchFamilyVerification": {
         "date": "2026-12-15",
         "setup": "lab pi-web@0.22.2 installed into a fresh /tmp lab dir (PID 26310) and started on 127.0.0.1:8787 — the running gateway (PID 27683) defaults DEEPSTACK_PIWEB_URL to that address; PI_CODING_AGENT_DIR is a temp dir and ~/.pi was not touched; models.json points defaultModel lab-mock/lab-mock-chat at a lab-local mock OpenAI-compatible provider on 127.0.0.1:8798 (no external keys, no quota). The real adapters/mcp-bridge/mcp-stdio-server.mjs subprocess was driven with newline-delimited JSON-RPC 2.0.",
@@ -186,11 +187,11 @@
         "residue": "envelope r2-mcp-dispatch-1 and bridge-session.json/bridge-state.json live under /Users/pwl/code/deepstack/.git/deepstack (inside .git, untracked; working tree clean)",
         "limits": [
           "lab-instance evidence: the pi-web is an isolated lab instance with a deterministic mock provider, not production pi-web or .90; the prompt reached the model layer and the dispatch lifecycle was observed, but the model is a mock so nothing is claimed about task quality",
-          "the in-host MiniMax Code path exercised only project_query; the four dispatch-family tools were exercised through a real MCP stdio server subprocess against the lab gateway, not from the in-host assistant"
+          "the in-host MiniMax Code path exercised the read tools project_query, task_status and events_poll (see inHostReadAfterDispatch); the dispatch-family tools were exercised through a real MCP stdio server subprocess against the lab gateway, not from the in-host assistant"
         ]
       },
       "limits": [
-        "dispatch-family tools are now exercised through a real MCP stdio server subprocess against the lab gateway (see dispatchFamilyVerification): task_submit/task_status/task_message/task_control all returned 200 with prompt dispatch proven at the lab model layer; the in-host path itself has only been observed exercising project_query",
+        "dispatch-family tools are now exercised through a real MCP stdio server subprocess against the lab gateway (see dispatchFamilyVerification): task_submit/task_status/task_message/task_control all returned 200 with prompt dispatch proven at the lab model layer; the in-host path itself has been observed exercising the read tools project_query, task_status and events_poll (see inHostReadAfterDispatch)",
         "the gateway is a lab process; killing it breaks the bridge (read tools included) until it is restarted"
       ],
       "supersedesNotRun": ["verify MCP calls from the host"]
