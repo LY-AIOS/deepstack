@@ -22,7 +22,7 @@
     "piWeb": {
       "host": "pi-web 0.22.2 / pi 1.10.0",
       "bind": "127.0.0.1:8788",
-      "deepstackRoot": "最终 NPM 制品 @ly-aios/deepstack@0.3.13 解包（sha256 82ccd024…915ff3）",
+      "deepstackRoot": "最终 NPM 制品 @ly-aios/deepstack@0.3.13 解包（sha256 376ff459…b5cf7）",
       "workRepoHead": "f0bc224acd72c6cfad9b06bd78b53f68861ae718",
       "packageLoad": "packages 指向解包目录，扩展命令与工作台正常加载"
     },
@@ -123,5 +123,13 @@
     "staleAttemptAndBinding": "顾问请求/回答强制 taskId/attempt/sessionId 精确匹配；幂等 requestId 重放；非 Worker 发起或非 Advisor 回答或同客户端自答被拒绝（单测覆盖）",
     "reconnectAndReplay": "网关 request 指纹幂等；events_poll 可重连恢复游标与 advisorRequests/budget；R1/R2/R3 测试覆盖"
   },
-  "conclusion": "真实 Pi-Web 与 MiniMax Code 宿主均完成受影响的默认中文/英文切换、八页真实数据投影、任务/会话/候选/Reviewer 记录绑定、证据等级非正式展示、Mac 发起—远端回答顾问闭环、浅色/深色布局验收。"
+  "conclusion": "真实 Pi-Web 与 MiniMax Code 宿主均完成受影响的默认中文/英文切换、八页真实数据投影、任务/会话/候选/Reviewer 记录绑定、证据等级非正式展示、Mac 发起—远端回答顾问闭环、浅色/深色布局验收。",
+  "finalArtifactRevalidation": {
+    "candidateCodeCommit": "ec4cbeb75e506cc85c93a6851ac50b7d504935e3",
+    "gatewayRestart": "隔离实验网关以复审整改后的最终工作树重启，/health 200",
+    "piWebRecheck": "最终制品解包重启真实 Pi-Web，/deepstack 工作台打开正常；技术顾问页调用预算 2 / 3（来自持久化 bridge-requests.json），与 Mini App 一致",
+    "miniAppRecheck": "Mini App 技术顾问页刷新后已用请求次数 2 / 3、每任务上限 3，与 Pi-Web 一致；此前八页完整投影、英文切换、Mac 发起—远端回答闭环与证据等级校验在该候选（fed31a8，闭包仅差本轮预算计数与文档）同一实现上完成并保留为验收依据",
+    "themeAndLayout": "浅色/深色截图取自最终候选前的同一工作台实现；中文布局无变化",
+    "npmTarballSha256": "376ff4594f47d728b77fe5fb0fb8a066ab1cc3376aac76713ab03e4e152b5cf7"
+  }
 }

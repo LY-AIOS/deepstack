@@ -211,7 +211,9 @@ test('G1-B Pi-Web /deepstack workbench command emits ADR 0008 panel claim and su
           const updatedProps = claim.data.props();
           assert.equal(updatedProps.advisor.mode, 'bounded-auto');
           assert.equal(updatedProps.searchRewrite.enabled, true);
-          assert.equal(updatedProps.advisor.callsUsed, 1);
+          // Unbound advisor requests are rejected locally and must not consume the task budget.
+          assert.ok(updatedProps.advisor.history.some((h) => h.status === 'REJECTED'));
+          assert.equal(updatedProps.advisor.callsUsed, 0);
           comp.handleInput('q');
         },
       },
