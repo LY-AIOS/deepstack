@@ -7,13 +7,13 @@
   "artifacts": [
     {
       "path": "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
-      "bytes": 22551,
-      "sha256": "c16889428e43ee1137df95dca2f2c0e18869b5bb337370178e40b8bdfe1241cb"
+      "bytes": 24642,
+      "sha256": "82ead46610c4792bcdfbf1fdf49a5189c72045969e6001ed214d7ea19a47f357"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-final-acceptance.json",
-      "bytes": 13364,
-      "sha256": "6895bbcb091275eb5a5edd9bc10d1d756eb81aa18ad7224c6adcea3890fe896c"
+      "bytes": 14206,
+      "sha256": "236bb6f5ac0fdddc0a588fbbbf7f445c5835bac40101c3f700aa013373c5659d"
     },
     {
       "path": "docs/evidence/v0.3.13/r3-real-host-acceptance.json",

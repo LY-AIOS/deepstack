@@ -9,9 +9,9 @@
     "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
     "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
     "runtimeClosureArtifactCount": 84,
-    "closureEvidenceRebindCommit": "pending_E1",
-    "evidenceHeadSha": "pending_E1",
-    "note": "R3-FINAL-HOTFIX 代码闭包候选为 69553538（含六轮独立复审 P1/P2 修复）；此前候选已被其取代。本轮按 R3-FINAL-HOTFIX 指令仅修复顾问预算与请求登记正确性，Issue #35 既有非阻塞残余保留。",
+    "closureEvidenceRebindCommit": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "evidenceHeadSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "note": "R3-FINAL-HOTFIX 代码闭包候选为 69553538（含六轮独立复审 P1/P2 修复）；证据重绑/CI/复审记录 HEAD 为 a5910e6。独立复审 P0=0/P1=0 PASS_WITH_COMMENTS。本轮按 R3-FINAL-HOTFIX 指令仅修复顾问预算与请求登记正确性，Issue #35 既有非阻塞残余保留。",
     "artifactCount": 84
   },
   "gatesRun": {
@@ -49,8 +49,8 @@
       "detail": "真实 Pi-Web（最终制品解包）与真实 MiniMax Code Mini App 完成八页/双语/绑定/证据等级/顾问闭环/浅色深色布局验收（见 r3-real-host-acceptance.json）。R3-FINAL-HOTFIX 受影响顾问登记/预算链路的新增隔离真实宿主复验见 r3-final-hotfix-acceptance.json（真实 Pi-Web 加载最终制品并派发扩展 + 真实 serve-gateway CLI + 真实暂存 Mini App 服务端：3 次预算、第 4 次 403、重启后 3/3 与 3 条待处理一致）。"
     },
     "fourEnvironmentExactShaCiHotfix": {
-      "result": "PENDING_UPDATE",
-      "detail": "待最终 HEAD 推送后记录 push 与 pull_request 两次 validate 四作业结果。"
+      "result": "PASS",
+      "detail": "a5910e6 exact-SHA CI：push 49566688723 与 pull_request 49566703713 的 validate-windows、validate (ubuntu-latest, 22)、validate (ubuntu-latest, 20)、validate (macos-latest, 20) 四作业全 success；运行时闭包候选 69553538。"
     }
   },
   "independentReview": {
@@ -165,7 +165,13 @@
         "status": "fixed_in_6955353836158638e0f6818334b14239eff86c4f"
       },
       "seventhPass": {
-        "status": "PENDING_UPDATE"
+        "status": "passed",
+        "verdict": "PASS_WITH_COMMENTS",
+        "p0": 0,
+        "p1": 0,
+        "reviewedHeadSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+        "reviewer": "独立只读 Reviewer（本机 pi -p，模型 auto/glm-5.4；/tmp/ds-review7b-out.txt）",
+        "summary": "六轮修复后独立复审确认 P0=0/P1=0；预算独立于展示历史、待处理不淘汰、读写/登记失败 fail-closed、并发/崩溃窗口幂等、授权绑定反例均无回归；无新增数据库/调度器/第三方依赖。"
       }
     }
   },
@@ -258,6 +264,7 @@
     "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
     "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
     "runtimeClosureArtifactCount": 84,
-    "summary": "共享加锁登记模块（预算账本、待处理不淘汰、fail-closed、旧文件折算账本、单死锁安全回收、完整请求指纹幂等、独立有界 requestId 账本、未提交失败可重试、null-prototype 键安全）+ Gateway 并发/崩溃窗口重放合并、grant 自有属性校验、回答回执同步与陈旧回执校准 + Pi-Web 校验与网关一致、未知用量、跨 attempt 拒绝与锁内实时绑定复验；旧实现反例与六轮独立复审 P1/P2 均已修复；新增 16 个判别测试；Issue #35 既有残余保留。"
+    "summary": "共享加锁登记模块（预算账本、待处理不淘汰、fail-closed、旧文件折算账本、单死锁安全回收、完整请求指纹幂等、独立有界 requestId 账本、未提交失败可重试、null-prototype 键安全）+ Gateway 并发/崩溃窗口重放合并、grant 自有属性校验、回答回执同步与陈旧回执校准 + Pi-Web 校验与网关一致、未知用量、跨 attempt 拒绝与锁内实时绑定复验；旧实现反例与六轮独立复审 P1/P2 均已修复；新增 16 个判别测试；Issue #35 既有残余保留。",
+    "independentReviewVerdict": "PASS_WITH_COMMENTS (P0=0, P1=0)"
   }
 }

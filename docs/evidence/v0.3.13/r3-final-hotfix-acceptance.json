@@ -14,8 +14,8 @@
     "codeTreeSha": "ae93ca27ee7bc5afdded56f2746b395b838b5eeb",
     "runtimeClosureManifestSha256": "ae27b0248916bc195e04f46928ed7ffc299ba06c289a2226b6cf2b4e77738664",
     "runtimeClosureArtifactCount": 84,
-    "closureEvidenceRebindCommit": "pending_E1",
-    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及六轮独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
+    "closureEvidenceRebindCommit": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及六轮独立复审修复；独立复审 P0=0/P1=0 PASS_WITH_COMMENTS。Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
     "artifactCount": 84
   },
   "oldImplementationCounterexamples": {
@@ -152,7 +152,18 @@
     }
   },
   "ci": {
-    "status": "pending_update"
+    "status": "passed",
+    "exactSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+    "runtimeClosureCandidateSha": "6955353836158638e0f6818334b14239eff86c4f",
+    "pushRunId": 49566688723,
+    "pullRequestRunId": 49566703713,
+    "jobs": [
+      "validate-windows",
+      "validate (ubuntu-latest, 22)",
+      "validate (ubuntu-latest, 20)",
+      "validate (macos-latest, 20)"
+    ],
+    "result": "push 与 pull_request 两次运行四作业全部 success（GitHub Actions exact-SHA a5910e6）"
   },
   "independentReview": {
     "firstPass": {
@@ -350,7 +361,25 @@
       "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或并发复现"
     },
     "seventhPass": {
-      "status": "PENDING_UPDATE"
+      "status": "passed",
+      "verdict": "PASS_WITH_COMMENTS",
+      "p0": 0,
+      "p1": 0,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，模型 auto/glm-5.4；前一轮 GPT 配额 429 后切换，/tmp/ds-review7b-out.txt）",
+      "reviewedHeadSha": "a5910e6c814202f1e20b48565915b32c0aa847eb",
+      "verified": [
+        "缓存 PENDING 顾问回执重放前按持久化 registry/requestId 账本核对并校准 ANSWERED，读失败 fail-closed",
+        "Pi-Web 登记在 registry 锁内调用 verifyAdvisorBindingAsync 实时校验桥接会话与任务信封 attempt，旧快照/跨 attempt 均本地拒绝",
+        "预算不依赖最近 50 条展示历史；待处理不淘汰；读写/登记失败 fail-closed；并发/崩溃窗口幂等与预算一致；授权与绑定反例无回归",
+        "无新增数据库/调度器/第三方依赖（gateway 新增 node:crypto 为内置模块）"
+      ],
+      "nonBlockingComments": [
+        "回执校准只更新 status/queued，不携带回答正文（符合回执≠回答设计）",
+        "Pi-Web 登记的 task-bound 请求若 task 不在 gateway tasks 中，回答返回 404 unknown-task（功能限制，非安全/数据错误）",
+        "Pi-Web 内存 advisorCallsByTask 仅用于展示，真实预算以持久化账本为准",
+        "verify 在持锁期间做异步文件读取，竞争方最多等待 3s 后 fail-closed（有界取舍）"
+      ],
+      "notVerifiedByReviewer": "未运行 verify/tests 或真实宿主，未逐条审阅全部测试实现与 docs/evidence 内容"
     }
   }
 }
