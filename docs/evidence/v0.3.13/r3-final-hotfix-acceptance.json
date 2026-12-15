@@ -10,12 +10,13 @@
     "runtimeClosureManifestSha256": "5792c6c3260dd13143984c9919da56edee5284c0217495ecfbe30d661713016a"
   },
   "candidate": {
-    "codeCommitSha": "ae028acbdd691a737d042e74ffd4f8693da3d3fc",
-    "codeTreeSha": "838f9e29832baef66f21d4ec626a39f4d415e513",
-    "runtimeClosureManifestSha256": "f308897a58d272fbddc35515271174ea277a1d046acd5fa362cd0baa1b3ee6f3",
+    "codeCommitSha": "95e925658cb5d45e8fa8602c049f29f78883caf5",
+    "codeTreeSha": "97d8306f9b4ae075d36cd3c96ef062cb848f94c4",
+    "runtimeClosureManifestSha256": "6542da9fd5acfa9a86a6f241da804a57adf06bd74178bb252614852c85e159bf",
     "runtimeClosureArtifactCount": 84,
     "closureEvidenceRebindCommit": "pending_E1",
-    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及其独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。"
+    "note": "仅包含 R3-FINAL-HOTFIX 专项改动及其独立复审修复；Issue #35 既有非阻塞残余（P2-3/P2-4）按指令保留，不在本轮修改。",
+    "artifactCount": 84
   },
   "oldImplementationCounterexamples": {
     "A_budgetResetAfterHistoryEviction": {
@@ -45,7 +46,9 @@
       "Gateway 回答路径改为同一锁内读写，移除网关快照中不再使用的 advisorCalls 计数副本，预算单一来源。",
       "写入前先把历史中未拒绝的 advisor_consult 折算进 advisorCallsByTask 账本再裁剪：旧版无账本文件首次历史淘汰也不会重置旧任务预算。",
       "网关把同一 requestId 的并发重放并入进行中的执行（inflightRequests），只登记一次、只扣一次预算；内容指纹冲突仍返回 409。",
-      "Pi-Web 读取不到或损坏登记文件时快照标记 advisorRegistryError，工作台用量显示未知而非 0/3。"
+      "Pi-Web 读取不到或损坏登记文件时快照标记 advisorRegistryError，工作台用量显示未知而非 0/3。",
+      "登记层按 requestId 与 binding（task/attempt/session/question/requester）幂等：崩溃后回执快照丢失的重试复用已有登记且不重复扣预算，内容不一致返回 advisor-request-id-conflict（网关映射 409 idempotency-key-conflict）。",
+      "Pi-Web 登记文件校验与网关一致：requests 元素与 advisorCallsByTask 类型/非负整数的非法值均视为损坏并显示未知用量。"
     ]
   },
   "discriminatingTests": {
@@ -57,15 +60,16 @@
       "R3 hotfix: registry write failure after a successful read neither admits nor reports success",
       "R3 hotfix: gateway restart preserves the durable budget and pending requests",
       "R3 hotfix: legacy registry without ledger materializes budget before first history trim",
-      "R3 hotfix: concurrent replay of one requestId registers and consumes budget once"
+      "R3 hotfix: concurrent replay of one requestId registers and consumes budget once",
+      "R3 hotfix: retry after crash before receipt snapshot reuses the registered request once"
     ],
     "existingCounterexamples": [
       "R3 advisor closed loop（任务/attempt/session/角色/回答授权/幂等/预算）",
       "P1-01 advisor call budget survives restart；P1-06 advisor answer without grant；P1-07 exact pending binding"
     ],
     "fullSuite": {
-      "tests": 465,
-      "pass": 465,
+      "tests": 466,
+      "pass": 466,
       "fail": 0,
       "skipped": 0
     }
@@ -76,8 +80,8 @@
       "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS (465/465)",
-      "detail": "exit 0；tests 465 / pass 465 / fail 0 / skipped 0"
+      "result": "PASS (466/466)",
+      "detail": "exit 0；tests 466 / pass 466 / fail 0 / skipped 0"
     },
     "check-plugin.mjs": {
       "result": "PASS",
@@ -97,12 +101,12 @@
     "version": "0.3.13",
     "filename": "ly-aios-deepstack-0.3.13.tgz",
     "entryCount": 115,
-    "sizeBytes": 296180,
-    "unpackedSizeBytes": 1089192,
-    "shasumSha1": "582f809a3ae4a8e06490c424b6e8b18cb94d8bd4",
-    "integrity": "sha512-fXiH/NuP3YK3by1W8P5gmrv4yZbbq9vTE0+Oz2URLc1eTHjDJ89ICTw0YKJb/7UWDAF4JrgFWgetkU7ovcPJYQ==",
-    "tarballSha256": "53a4eecd18c94146b3a94b65affde495d436b497538f3388439a97b571074a84",
-    "packedFrom": "clean tree at ae028acbdd691a737d042e74ffd4f8693da3d3fc (runtime closure)",
+    "sizeBytes": 296925,
+    "unpackedSizeBytes": 1092795,
+    "shasumSha1": "379a01be117434dec67facd15b7c987d1eaa2639",
+    "integrity": "sha512-/HKfDDaFrrC7sqXak2ZB6toEJDdOZjOcXynn8NwHX87bzcFjyZx1qMc+JhslGkwQH0X5g1ZnKs7F1YqnPWnXVw==",
+    "tarballSha256": "eef8f4fb598d7a4ec9dd7a6dff4b6357e596af7270aca353b597480b06b2c961",
+    "packedFrom": "clean tree at 95e925658cb5d45e8fa8602c049f29f78883caf5 (runtime closure)",
     "sensitiveFilenameScan": "PASS：115 个路径按 .env/keys/tokens/credentials/pem/id_rsa 模式扫描 0 命中",
     "sensitiveContentScan": "仅命中既有非凭据文本（FORMER_DEFAULT_TOKEN 禁用常量 deepstack-local、Access Token 表单标签、脚本报错文案及 sk- 子串误报），无真实凭据/私钥/令牌；新增登记模块仅包含错误原因字符串。",
     "includesNewModule": "lib/advisor-request-registry.mjs 在制品中"
@@ -122,8 +126,8 @@
     },
     "notExecuted": "未在真实 Pi-Web 浏览器面板内重复点击八页/顾问表单（既有 r3-real-host-acceptance.json 保持有效）；未重新 npm publish。",
     "finalArtifactRecheck": {
-      "tarballSha256": "53a4eecd18c94146b3a94b65affde495d436b497538f3388439a97b571074a84",
-      "result": "用最终制品重新执行同一隔离真实宿主复验，结果与上表一致（3 次 200 PENDING_ADVISOR、第 4 次 403 advisor-budget-exhausted、events_poll callsUsed=3/pending=3、账本/请求/待处理均=3；重启后仍 3/3 且拒绝；Pi-Web 扩展派发正常且无扩展错误）。"
+      "tarballSha256": "eef8f4fb598d7a4ec9dd7a6dff4b6357e596af7270aca353b597480b06b2c961",
+      "result": "用最终制品重新执行同一隔离真实宿主复验，结果一致（3 次 200 PENDING_ADVISOR、第 4 次 403 advisor-budget-exhausted、events_poll callsUsed=3/pending=3、账本/请求/待处理均=3；网关重启后仍 3/3 且拒绝；Pi-Web 扩展派发正常且无扩展错误，error=null）。"
     }
   },
   "ci": {
@@ -162,6 +166,38 @@
       "notVerifiedByReviewer": "该只读 Reviewer 未独立执行离线门禁、故障注入与浏览器验收"
     },
     "secondPass": {
+      "verdict": "FAIL",
+      "p0": 0,
+      "p1": 2,
+      "p2": 1,
+      "reviewer": "独立只读 Reviewer（本机 pi -p 只读会话，/tmp/ds-review2-out.txt）",
+      "reviewedHeadSha": "e9a7f469a21514b139e7c44bcb4c1652beb5cdb4",
+      "findings": [
+        {
+          "id": "P1-2",
+          "severity": "P1",
+          "status": "fixed",
+          "summary": "登记成功与幂等回执快照持久化之间的崩溃窗口重试可重复登记并扣预算",
+          "resolution": "登记层增加 requestId+binding 幂等并返回已有登记；冲突映射 409 idempotency-key-conflict；新增崩溃窗口判别测试先在修复前代码失败、修复后通过"
+        },
+        {
+          "id": "P2-1",
+          "severity": "P2",
+          "status": "fixed",
+          "summary": "合法 JSON 但 advisorCallsByTask 为非法类型时 Pi-Web 仍显示 0/3",
+          "resolution": "Pi-Web 校验与网关一致，requests 元素与账本类型/非负整数非法即视为损坏并显示未知；测试断言快照 advisorRegistryError=advisor-registry-corrupt"
+        },
+        {
+          "id": "P1-1",
+          "severity": "P1",
+          "status": "out_of_scope_unreleased",
+          "summary": "旧实现升级前已裁剪掉的历史无法恢复（含旧 bridge-state.json advisorCalls 未迁移）",
+          "resolution": "主证据：已发布 v0.3.12 不含 advisor_consult/advisor-contract（git show v0.3.12:adapters/mcp-bridge/ops-piweb-gateway.mjs | grep -c advisor_consult = 0），不存在持有旧登记文件的已发布版本；对现存未拒绝记录已在首次裁剪前折算入账本，已被旧代码删除的数据无持久来源可恢复，不新增第二数据源。"
+        }
+      ],
+      "notVerifiedByReviewer": "该只读 Reviewer 未运行测试、门禁、真实宿主或崩溃注入"
+    },
+    "thirdPass": {
       "status": "PENDING_UPDATE"
     }
   }

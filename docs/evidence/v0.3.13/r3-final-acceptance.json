@@ -5,22 +5,23 @@
   "branch": "feat/v0.3.13-g0-g4",
   "pr": 34,
   "candidate": {
-    "codeCommitSha": "ae028acbdd691a737d042e74ffd4f8693da3d3fc",
-    "codeTreeSha": "838f9e29832baef66f21d4ec626a39f4d415e513",
-    "runtimeClosureManifestSha256": "f308897a58d272fbddc35515271174ea277a1d046acd5fa362cd0baa1b3ee6f3",
+    "codeCommitSha": "95e925658cb5d45e8fa8602c049f29f78883caf5",
+    "codeTreeSha": "97d8306f9b4ae075d36cd3c96ef062cb848f94c4",
+    "runtimeClosureManifestSha256": "6542da9fd5acfa9a86a6f241da804a57adf06bd74178bb252614852c85e159bf",
     "runtimeClosureArtifactCount": 84,
     "closureEvidenceRebindCommit": "pending_E1",
-    "evidenceHeadSha": "pending_E2",
-    "note": "R3-FINAL-HOTFIX 代码闭包候选为 ae028acb（含独立复审 P1/P2 修复）；此前 3d82dbc 已被其取代。本轮按 R3-FINAL-HOTFIX 指令仅修复顾问预算与请求登记正确性，Issue #35 既有非阻塞残余保留。"
+    "evidenceHeadSha": "pending_E1",
+    "note": "R3-FINAL-HOTFIX 代码闭包候选为 95e92565（含两轮独立复审 P1/P2 修复）；此前 3d82dbc/ae028acb 已被其取代。本轮按 R3-FINAL-HOTFIX 指令仅修复顾问预算与请求登记正确性，Issue #35 既有非阻塞残余保留。",
+    "artifactCount": 84
   },
   "gatesRun": {
     "verify.mjs": {
       "result": "PASS (31/31)",
-      "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0（最终证据树实跑）"
+      "detail": "node scripts/verify.mjs exit 0；ok=true ran=31 passed=31 failed=0"
     },
     "node --test tests/*.test.mjs": {
-      "result": "PASS (465/465)",
-      "detail": "exit 0；tests 465 / pass 465 / fail 0 / skipped 0"
+      "result": "PASS (466/466)",
+      "detail": "exit 0；tests 466 / pass 466 / fail 0 / skipped 0"
     },
     "check-plugin.mjs": {
       "result": "PASS",
@@ -36,7 +37,7 @@
     },
     "npm pack（最终制品闭包）": {
       "result": "PASS",
-      "detail": "@ly-aios/deepstack@0.3.13；115 文件；296180 B；unpacked 1089192 B；shasum 582f809a3ae4a8e06490c424b6e8b18cb94d8bd4；integrity sha512-fXiH/NuP3YK3by1W8P5gmrv4yZbbq9vTE0+Oz2URLc1eTHjDJ89ICTw0YKJb/7UWDAF4JrgFWgetkU7ovcPJYQ==；sha256 53a4eecd18c94146b3a94b65affde495d436b497538f3388439a97b571074a84；敏感文件名扫描 0 命中；敏感内容扫描仅既有非凭据文本",
+      "detail": "@ly-aios/deepstack@0.3.13；115 文件；296925 B；unpacked 1092795 B；shasum 379a01be117434dec67facd15b7c987d1eaa2639；integrity sha512-/HKfDDaFrrC7sqXak2ZB6toEJDdOZjOcXynn8NwHX87bzcFjyZx1qMc+JhslGkwQH0X5g1ZnKs7F1YqnPWnXVw==；sha256 eef8f4fb598d7a4ec9dd7a6dff4b6357e596af7270aca353b597480b06b2c961；敏感文件名扫描 0 命中；敏感内容扫描仅既有非凭据文本",
       "file": "docs/evidence/v0.3.13/r3-npm-package-readiness.json"
     },
     "four-environment exact-SHA CI": {
@@ -125,11 +126,18 @@
         "p1": 2,
         "p2": 1,
         "reviewedHeadSha": "bf0527f6bff3b839126ed4baa1c2a404addbe2fe",
-        "status": "fixed_in_ae028acbdd691a737d042e74ffd4f8693da3d3fc"
+        "status": "fixed_in_ae028acb_then_superseded_by_95e925658cb5d45e8fa8602c049f29f78883caf5"
       },
       "secondPass": {
-        "status": "PENDING_UPDATE",
-        "detail": "待独立只读 Reviewer 对修复后增量复审。"
+        "verdict": "FAIL",
+        "p0": 0,
+        "p1": 2,
+        "p2": 1,
+        "reviewedHeadSha": "e9a7f469a21514b139e7c44bcb4c1652beb5cdb4",
+        "status": "p1_p2_fixed_in_95e925658cb5d45e8fa8602c049f29f78883caf5; legacy_pre_evicted_data_out_of_scope_unreleased"
+      },
+      "thirdPass": {
+        "status": "PENDING_UPDATE"
       }
     }
   },
@@ -170,7 +178,7 @@
     "docs/evidence/v0.3.13/screenshots/r3-piweb-light.png",
     "docs/evidence/v0.3.13/screenshots/r3-piweb-dark.png",
     "docs/evidence/v0.3.13/r2-06-final-acceptance.json (追加 supersededBy/corrections，保留历史原文)",
-    "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json (重绑至 ae028acb)"
+    "docs/evidence/v0.3.12-d4-d5/k01-k04-closure-evidence.json (重绑至 95e92565)"
   ],
   "residual": [
     {
@@ -218,10 +226,10 @@
   "hotfix": {
     "evidenceFile": "docs/evidence/v0.3.13/r3-final-hotfix-acceptance.json",
     "baselineHeadSha": "b1bac32ae5b855674725872afae70871c43f48e7",
-    "codeCommitSha": "ae028acbdd691a737d042e74ffd4f8693da3d3fc",
-    "codeTreeSha": "838f9e29832baef66f21d4ec626a39f4d415e513",
-    "runtimeClosureManifestSha256": "f308897a58d272fbddc35515271174ea277a1d046acd5fa362cd0baa1b3ee6f3",
+    "codeCommitSha": "95e925658cb5d45e8fa8602c049f29f78883caf5",
+    "codeTreeSha": "97d8306f9b4ae075d36cd3c96ef062cb848f94c4",
+    "runtimeClosureManifestSha256": "6542da9fd5acfa9a86a6f241da804a57adf06bd74178bb252614852c85e159bf",
     "runtimeClosureArtifactCount": 84,
-    "summary": "共享加锁登记模块（预算账本 advisorCallsByTask、待处理不淘汰、读写失败 fail-closed、旧文件写入前折算账本）+ Gateway 并发同 requestId 合并执行 + Pi-Web 等待真实登记结果且读取失败显示用量未知；旧实现三类反例与独立复审 P1/P2 均已复现并修复；新增 7 个判别测试；Issue #35 既有残余保留。"
+    "summary": "共享加锁登记模块（预算账本 advisorCallsByTask、待处理不淘汰、读写失败 fail-closed、旧文件写入前折算账本、requestId+binding 登记层幂等）+ Gateway 并发/崩溃窗口重放合并 + Pi-Web 校验与网关一致、读取失败显示用量未知；旧实现反例与两轮独立复审 P1/P2 均已修复；新增 8 个判别测试；Issue #35 既有残余保留。"
   }
 }
