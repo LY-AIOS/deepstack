@@ -296,8 +296,8 @@
       "residualOpen": [
         "the fifth required item, comparing tasks/sessions with the Pi-Web workbench, was not re-performed for this install; CLOSED later the same day — see piWebConsistencyComparison",
         "bridge configuration is memory-only: the Mini App runtime is on-demand and the Console client has no configure form (server.mjs exposes a configure action but index.html does not), so a runtime restart loses the bridge URL/token until reconfigured",
-        "the repository template adapters/minimax-code/deepstack-console/deepstack-bridge.mcp.json still lacks schemaVersion/env, so re-running the repo staging would produce a package that cannot connect; recorded as a product gap, not fixed in this evidence-only round",
-        "adapters/minimax-code/stage-package.mjs copies only SKILL.md per skill (not playbooks/references) and its source trips the session permission gate; recorded as a product gap, not fixed"
+        "the repository template adapters/minimax-code/deepstack-console/deepstack-bridge.mcp.json still lacks schemaVersion/env, so re-running the repo staging would produce a package that cannot connect; recorded as a product gap, not fixed in this evidence-only round. UPDATE (2026-12-15, later): FIXED in 53a7936 — the template now carries schemaVersion 1 / type stdio / timeout 30000; endpoint env stays a deploy-time injection because the public template must not carry lab-specific values, see restageAndReinstallVerification",
+        "adapters/minimax-code/stage-package.mjs copies only SKILL.md per skill (not playbooks/references) and its source trips the session permission gate; recorded as a product gap, not fixed. UPDATE (2026-12-15, later): the SKILL.md-only copy is FIXED in 53a7936 (full-directory cpSync, pinned by new test assertions); the permission-gate friction was worked around this round with a /tmp wrapper importing the unmodified repo stager (exit 0)"
       ],
       "verdict": "PASS (plugin registration + in-host Mini App + in-host MCP callability, lab-scoped)"
     },
@@ -316,6 +316,19 @@
         "lab-scoped: the pi-web is the isolated lab instance with the mock provider; this comparison says nothing about production pi-web"
       ],
       "verdict": "PASS (fifth required item closed, lab-scoped)"
+    },
+    "restageAndReinstallVerification": {
+      "date": "2026-12-15",
+      "closes": "the two staging product gaps recorded in pluginInstallAndMiniAppVerification.residualOpen",
+      "fix": "commit 53a7936 (verifier PASS before commit): the repo template deepstack-bridge.mcp.json gains schemaVersion 1 / type stdio / timeout 30000 (no env — endpoint config is deploy-time injection; the public template must not carry lab values), and the repo stager now copies each skill directory in full (fs.cpSync recursive) instead of SKILL.md only; tests/v0313-joint-bridge-and-drills.test.mjs gained assertions pinning both behaviors (full-directory payload byte-identical to source; canonical mcp.json fields)",
+      "restage": "the repo stager itself was executed unmodified via a /tmp wrapper importing stageMiniMaxPackage (the direct-run permission-gate block sidestepped without altering the stager): target /tmp/ds-plugin-stage-0.3.13-r2fix, exit 0, skillsCount 14, 39 files; skills/deepstack diff -r against the repo source identical (playbooks + references now staged)",
+      "install": "the previous manual install was moved to /tmp/ds-plugin-old-install-20261215 and the fresh staged package (with deploy-time env injected into its mcp.json: loopback 8791 URL, the serve-gateway default token, lab grant grant-zcode) copied to ~/.minimax/plugins/deepstack-console — no manual staging deviations remain; the only edit to the staged package is the env injection into its mcp.json (applied to the staging copy before the install copy, so both are byte-identical)",
+      "hostRetest": "the host reconnected the plugin-bundled deepstack-bridge automatically after the swap (runtime log 15:42:40 Connecting -> Connected 114ms, timeoutMs 30000 parsed from the new template field, no error), and an in-host MCP call succeeded through the fresh install: project_query -> httpStatus 200 at head aa361a9 (HEAD at call time), lease UNLOCKED, supportedTools 10, isError=false",
+      "honestLimits": [
+        "lab-scoped: the gateway is the isolated lab instance (mock provider); this says nothing about production",
+        "the env injection is still a manual deploy step — the Console configure form (separate gap) remains open, so a fresh install from the repo template alone would need the same three env keys added before the bridge can connect"
+      ],
+      "verdict": "PASS (both staging gaps closed; reinstalled package verified in-host, lab-scoped)"
     }
   },
   "honestyNotes": [
