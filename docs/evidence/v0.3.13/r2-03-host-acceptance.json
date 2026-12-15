@@ -3,10 +3,10 @@
   "task": "R2-03 — real ZCode and MiniMax Code host acceptance",
   "date": "2026-12-15",
   "verdict": "PARTIAL — ZCode PASS in-host; MiniMax Code still BLOCKED",
-  "summary": "Neither host exposes an operable interface for the required actions. Both halves are recorded BLOCKED with the exact manual steps and the evidence boundary of what was and was not verified.",
+  "summary": "ZCode half: PASS in-host, first-hand re-verified 2026-12-15 (10-tool list, task_submit, task_message, events_poll read-back, task_status — all HTTP 200; see zcode.inHostFirstHandReverification). MiniMax Code half: still BLOCKED, this session has no local plugin-install path; the manual steps stand.",
   "instructionRule": "§4: 如果宿主不提供可操作接口或必要权限，明确记录 BLOCKED/NOT_RUN 和具体人工操作需求。",
   "zcode": {
-    "status": "PASS (in-host)",
+    "status": "PASS (in-host, first-hand re-verified 2026-12-15)",
     "required": [
       "load DeepStack MCP",
       "query real tasks",
@@ -31,10 +31,8 @@
       "Submit one approved task and one follow-up message, and export the raw transcript for adjudication."
     ],
     "notRun": [
-      "query real tasks",
-      "submit an approved task",
-      "send a follow-up message",
-      "read actual events and results"
+      "cross-host task_message (a second real host messaging this host's task)",
+      "a production pi-web dispatch target (the 2026-12-15 in-host loop ran against the isolated-experimental-lab mock provider)"
     ],
     "registration": {
       "date": "2026-12-15",
@@ -76,9 +74,9 @@
       "verdict": "PASS (MCP entry works when launched as configured)"
     },
     "remainingGap": [
-      "ZCode itself has not loaded this server yet: the app reads its MCP config at startup and this session cannot restart or drive it. Loading cannot be claimed until ZCode is restarted.",
-      "The gateway must be running for the server to work: node adapters/mcp-bridge/serve-gateway.mjs --repo <repo> --port 8791 with DEEPSTACK_BRIDGE_TOKEN set to the value in the config.",
-      "ZCode submitting a task and sending a follow-up message (steps 3-5 of R2-04) still need the in-app session."
+      "The gateway must keep running for the MCP entry to work: node adapters/mcp-bridge/serve-gateway.mjs --repo <repo> --port 8791 with DEEPSTACK_BRIDGE_TOKEN set to the value in the config.",
+      "Cross-host task_message (R2-04 steps 1 and 5) still needs a second real host.",
+      "A production-grade run needs the real pi-web as dispatch target; the 2026-12-15 in-host loop used the isolated-experimental-lab mock provider."
     ],
     "inHostVerification": {
       "date": "2026-12-15",
@@ -128,6 +126,35 @@
         "The gateway must keep running in its Terminal window; closing it makes the MCP entry fail on the host's next session."
       ],
       "noScreenshot": "No screenshot file was saved for this run: the computer tool used here returns images to the conversation and exposes no save-to-path action. The evidence above is the host's own AX text."
+    },
+    "inHostFirstHandReverification": {
+      "date": "2026-12-15",
+      "method": "GUI-driven (Computer Use) in the real ZCode.app: new task in project deepstack; the ZCode agent called the gateway tools itself and reported the verbatim JSON responses.",
+      "toolListObserved": [
+        "task_submit",
+        "task_status",
+        "task_control",
+        "task_message",
+        "claimable_tasks",
+        "events_poll",
+        "evidence_query",
+        "review_submit",
+        "project_query",
+        "advisor_consult"
+      ],
+      "loop": {
+        "task_submit": { "httpStatus": 200, "ok": true, "taskId": "r2-inhost-3", "requestId": "r2-inhost-3-1215", "lifecyclePhase": "dispatched", "sessionId": "01a277cd-4787-76ef-bb65-032b0d328d7a", "promptDispatched": false },
+        "task_message": { "httpStatus": 200, "ok": true, "seq": 12, "piWebOk": true, "message": "跟进消息：请汇报当前进度" },
+        "events_poll_cursor0": { "httpStatus": 200, "nextCursor": 35, "accepted": "seq 1-35", "observed": "task_accepted (seq 1), session_bound (seq 2), piweb_sse frames incl. seq 12 task_message from mcp-stdio-client and lab-mock reply deltas (seq 15-25)" },
+        "events_poll_cursor35": { "httpStatus": 200, "accepted": [], "ignored": "seq 1-35 duplicate-or-stale-seq (idempotent re-poll)" },
+        "task_status": { "httpStatus": 200, "attempt": 1, "lifecyclePhase": "dispatched", "piWeb": "reachable=true running=true", "lease": "success=true running=false", "sse": "connected=true", "envelope": "schema 1, authority external grant-zcode, identityTrust caller-declared", "integrationRights": "none, granted=false", "acceptance": "requiresIndependentReview=true, reviewRecorded=false, deliveryEligible=false", "cursor": 35 }
+      },
+      "honestLimits": [
+        "Dispatch target was the isolated-experimental-lab mock provider (lab pi-web on 8787), NOT the user's real workbench; the ZCode agent itself flagged this and refused to present the result as production-host evidence.",
+        "No event literally named 'dispatched' exists in the stream; 'dispatched' is the lifecyclePhase. Event types observed: task_accepted, session_bound, piweb_sse, task_message.",
+        "The seq 26 piweb_sse raw frame was truncated at 'thinkingLevel' in the host's report; full-frame SSE passthrough integrity remains an open observation for a production run.",
+        "promptDispatched=false on task_submit: submission only binds the task; the follow-up task_message is what triggered the agent reply."
+      ]
     }
   },
   "minimaxCode": {

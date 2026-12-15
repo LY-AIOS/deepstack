@@ -40,8 +40,8 @@
       "detail": "Final head bf6a71c: validate (ubuntu-latest, 20) success; validate (ubuntu-latest, 22) success; validate (macos-latest, 20) success; validate-windows success. Same result was already obtained on f50846b, so the docs-only commits after it did not disturb the gates."
     },
     "real host end-to-end": {
-      "result": "BLOCKED",
-      "detail": "See r2-03-host-acceptance.json: no operable install/MCP interface on either host."
+      "result": "PARTIAL",
+      "detail": "ZCode in-host: first-hand verified 2026-12-15 (10 tools; task_submit/task_message/events_poll/task_status all 200; lab mock dispatch target). MiniMax Code: still BLOCKED (no local plugin-install path). See r2-03-host-acceptance.json."
     },
     "fault recovery and rollback": {
       "result": "NOT_RUN",
@@ -83,7 +83,7 @@
   },
   "verdict": "NOT_READY",
   "verdictReasons": [
-    "§8 requires real host end-to-end acceptance; R2-03 is BLOCKED because neither host exposes an operable install/MCP interface.",
+    "§8 requires real host end-to-end acceptance; R2-03's ZCode half is now first-hand exercised in-host (10 tools; task_submit/task_message/events_poll/task_status all 200), but the MiniMax Code half is still BLOCKED (no local plugin-install path) and the ZCode loop ran against the lab mock provider rather than production pi-web.",
     "R2-04's closed loop needs a second real host (steps 1 and 5) and a live Advisor run, which cannot start here (pi aborts with EPERM on ~/.pi/agent/trust.json.lock).",
     "R2-01A's post-R1 real-dispatch joint re-run produced no .r2 artifacts, so G1-D currently rests on pre-R1 evidence.",
     "npm publication is blocked on the occupied package name, private:true, and missing authorization. Nothing was published."
