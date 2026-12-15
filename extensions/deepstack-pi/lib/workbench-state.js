@@ -35,8 +35,20 @@ async function readAdvisorRegistrySafeAsync(filePath) {
     return { ok: false, reason: 'advisor-registry-corrupt' };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
-    || (parsed.schema !== undefined && parsed.schema !== 1) || !Array.isArray(parsed.requests)) {
+    || (parsed.schema !== undefined && parsed.schema !== 1) || !Array.isArray(parsed.requests)
+    || parsed.requests.some((request) => !request || typeof request !== 'object' || Array.isArray(request))) {
     return { ok: false, reason: 'advisor-registry-corrupt' };
+  }
+  const ledger = parsed.advisorCallsByTask;
+  if (ledger !== undefined) {
+    if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) {
+      return { ok: false, reason: 'advisor-registry-corrupt' };
+    }
+    for (const [taskId, count] of Object.entries(ledger)) {
+      if (typeof taskId !== 'string' || !Number.isInteger(count) || count < 0) {
+        return { ok: false, reason: 'advisor-registry-corrupt' };
+      }
+    }
   }
   return { ok: true, data: parsed };
 }

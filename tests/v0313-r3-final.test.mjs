@@ -945,6 +945,12 @@ test('R3 hotfix: registration failure and corrupt registry fail closed with no f
     const corruptPoll = await h.call('events_poll', { ...base, cursor: 0 });
     assert.equal(corruptPoll.status, 503);
     assert.equal(corruptPoll.body.ok, false);
+    // Valid JSON with an invalid ledger type is corrupt for both gateway and Pi-Web projection.
+    fs.writeFileSync(regPath, JSON.stringify({ schema: 1, requests: [], advisorCallsByTask: [] }), 'utf8');
+    const malformedPoll = await h.call('events_poll', { ...base, cursor: 0 });
+    assert.equal(malformedPoll.status, 503);
+    const malformedSnap = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: h.repo, deepstackRoot: ROOT });
+    assert.equal(malformedSnap.advisorRegistryError, 'advisor-registry-corrupt');
   } finally {
     await h.teardown();
   }
@@ -1127,6 +1133,70 @@ test('R3 hotfix: concurrent replay of one requestId registers and consumes budge
     assert.equal(poll.status, 200);
     assert.equal(poll.body.advisorBudget.callsUsed, 1);
   } finally {
+    await h.teardown();
+  }
+});
+
+test('R3 hotfix: retry after crash before receipt snapshot reuses the registered request once', async () => {
+  const h = await harness();
+  let restarted = null;
+  const startRestarted = async () => {
+    restarted = createOpsPiWebGateway({
+      repoRoot: h.repo,
+      piWebBaseUrl: 'http://127.0.0.1:' + h.stub.port,
+      clients: CLIENTS,
+      grants: {
+        gWorker: { repo: h.repo, clientId: 'worker-1', allowedTools: ['task_submit', 'task_message', 'task_control'] },
+        gWorkerAdv: { repo: h.repo, clientId: 'worker-1', allowedTools: ['advisor_consult'] },
+        gAdvisor: { repo: h.repo, clientId: 'advisor-1', role: 'Advisor', allowedTools: ['advisor_consult'] },
+      },
+    });
+    await restarted.start();
+    return (tool, extra, token = 'tokWorker') => restarted.handleToolCall(
+      { tool, requestId: extra.requestId || ('crash-r-' + Math.random()), ...extra }, clientFor(token),
+    );
+  };
+  try {
+    const submitted = await h.call('task_submit', {
+      requestId: 'crash-sub', taskId: 'task-crash', prompt: 'build', authorization: { grantId: 'gWorker' },
+    });
+    assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+    const base = { taskId: 'task-crash', attempt: submitted.body.attempt, sessionId: submitted.body.sessionId };
+    const payload = {
+      requestId: 'crash-adv-1', ...base, question: 'crash window retry', authorization: { grantId: 'gWorkerAdv' },
+    };
+    const first = await h.call('advisor_consult', { ...payload });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    await h.gateway.stop();
+    // Simulate a crash after the registry commit and before the receipt snapshot.
+    const statePath = path.join(h.dsDir, 'bridge-state.json');
+    const snap = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    snap.requests = [];
+    fs.writeFileSync(statePath, JSON.stringify(snap), 'utf8');
+    let call2 = await startRestarted();
+    const retry = await call2('advisor_consult', { ...payload });
+    assert.equal(retry.status, 200, JSON.stringify(retry.body));
+    assert.equal(retry.body.deduplicated, true, 'crash-window retry must reuse the registry record');
+    assert.equal(retry.body.bridgeRequestId, first.body.bridgeRequestId);
+    const file = JSON.parse(fs.readFileSync(path.join(h.dsDir, 'bridge-requests.json'), 'utf8'));
+    assert.equal(file.requests.filter((r) => r.taskId === 'task-crash').length, 1, 'no duplicate registration');
+    assert.equal(file.advisorCallsByTask['task-crash'], 1, 'no duplicate budget charge');
+    // Missing receipt again: same requestId with different content must conflict, not register.
+    await restarted.stop();
+    restarted = null;
+    const snap2 = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    snap2.requests = [];
+    fs.writeFileSync(statePath, JSON.stringify(snap2), 'utf8');
+    call2 = await startRestarted();
+    const conflict = await call2('advisor_consult', { ...payload, question: 'different content' });
+    assert.equal(conflict.status, 409, JSON.stringify(conflict.body));
+    assert.equal(conflict.body.reason, 'idempotency-key-conflict');
+    const poll = await call2('events_poll', { ...base, cursor: 0 });
+    assert.equal(poll.status, 200);
+    assert.equal(poll.body.advisorBudget.callsUsed, 1);
+    assert.equal(poll.body.accepted.filter((e) => e.type === 'advisor_requested' && e.taskId === 'task-crash').length, 1);
+  } finally {
+    await restarted?.stop().catch(() => {});
     await h.teardown();
   }
 });

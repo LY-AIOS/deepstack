@@ -976,6 +976,9 @@ export function createOpsPiWebGateway({
         maxCallsPerTask: DEFAULT_ADVISOR_POLICY.maxCallsPerTask,
       });
       if (!registered.ok) {
+        if (registered.reason === 'advisor-request-id-conflict') {
+          return { status: 409, body: { ok: false, reason: 'idempotency-key-conflict' } };
+        }
         if (registered.reason === 'advisor-budget-exhausted') {
           return {
             status: 403,
@@ -988,6 +991,40 @@ export function createOpsPiWebGateway({
           };
         }
         return { status: 503, body: { ok: false, reason: registered.reason } };
+      }
+      if (registered.deduplicated === true) {
+        // A retry after a crash before the receipt snapshot must reuse the already-registered
+        // request without charging budget again; only backfill a missing event.
+        const existing = registered.item;
+        const emitted = Array.isArray(taskRec.events) && taskRec.events.some((event) => event
+          && event.type === 'advisor_requested' && event.payload?.bridgeRequestId === existing.id);
+        if (!emitted) {
+          appendTaskEvent(taskRec, 'advisor_requested', {
+            bridgeRequestId: existing.id,
+            requestedBy: existing.requestedBy?.clientId || client.clientId,
+            attempt: existing.attempt,
+            boundedBytes: existing.boundedBytes,
+            truncated: existing.truncated === true,
+            question: typeof existing.question === 'string' ? existing.question.slice(0, 500) : '',
+          });
+          persistSnapshot();
+        }
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            queued: existing.status === 'PENDING_ADVISOR',
+            bridgeRequestId: existing.id,
+            status: existing.status,
+            taskId: existing.taskId,
+            attempt: existing.attempt,
+            sessionId: existing.sessionId,
+            boundedBytes: existing.boundedBytes ?? bounded.bytes,
+            truncated: existing.truncated === true,
+            authorityBoundary: adm.authorityBoundary,
+            deduplicated: true,
+          },
+        };
       }
       appendTaskEvent(taskRec, 'advisor_requested', {
         bridgeRequestId,

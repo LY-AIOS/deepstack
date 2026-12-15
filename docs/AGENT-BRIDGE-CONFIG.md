@@ -83,7 +83,7 @@ MiniMax Code Mini App（`adapters/minimax-code/deepstack-console`）：
 ## 4. 技术顾问（Advisor）真实闭环
 
 1. **Worker 请求**：调用 `advisor_consult`，携带 `taskId`、`attempt`、`sessionId`、`question`、`authorization.grantId`。网关校验任务存在、attempt 与 session 精确匹配、请求方为 `Worker`、授权允许 `advisor_consult`、预算未耗尽（每任务最多 3 次）。
-2. **登记**：请求经唯一加锁事务入口（`lib/advisor-request-registry.mjs`，Gateway 与 Pi-Web 共用）写入 `.git/deepstack/bridge-requests.json`（状态 `PENDING_ADVISOR`，绑定任务/attempt/会话/请求者）：同一锁内完成预算检查与登记，预算事实持久化在 `advisorCallsByTask` 账本（不依赖最多 50 条的展示历史，重启不重置），待处理请求不会被普通历史淘汰；成功后返回 `queued:true` 与真实 `bridgeRequestId`，并追加 `advisor_requested` 事件。读取/写入失败或登记状态无法核验时拒绝准入，不返回或显示虚假成功。写入旧版（无 `advisorCallsByTask`）登记文件时会先把历史中未拒绝的顾问请求折算进账本再裁剪；同一 `requestId` 的并发重放合并为一次执行与一次预算扣减。
+2. **登记**：请求经唯一加锁事务入口（`lib/advisor-request-registry.mjs`，Gateway 与 Pi-Web 共用）写入 `.git/deepstack/bridge-requests.json`（状态 `PENDING_ADVISOR`，绑定任务/attempt/会话/请求者）：同一锁内完成预算检查与登记，预算事实持久化在 `advisorCallsByTask` 账本（不依赖最多 50 条的展示历史，重启不重置），待处理请求不会被普通历史淘汰；成功后返回 `queued:true` 与真实 `bridgeRequestId`，并追加 `advisor_requested` 事件。读取/写入失败或登记状态无法核验时拒绝准入，不返回或显示虚假成功。写入旧版（无 `advisorCallsByTask`）登记文件时会先把历史中未拒绝的顾问请求折算进账本再裁剪；同一 `requestId` 的并发重放与回执快照丢失后的重试由登记层幂等合并为一次登记与一次预算扣减，内容不一致则返回 `idempotency-key-conflict`。
 3. **轮询**：`events_poll` 返回增量事件、`pendingRequests`、`advisorRequests`（含已回答结果）与 `advisorBudget`。
 4. **Advisor 回答**：由 `Advisor` 身份调用 `advisor_consult`，携带 `bridgeRequestId`、匹配的 `taskId`、`attempt`、`sessionId` 与结构化 `response`。网关严格校验：
    - 响应必须是对象，`recommendation` 为非空字符串（UTF-8 不超过 4096 字节）；
