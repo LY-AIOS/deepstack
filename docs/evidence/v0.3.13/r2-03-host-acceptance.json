@@ -159,6 +159,14 @@
   },
   "minimaxCode": {
     "status": "BLOCKED",
+    "localSkillsPlacement": {
+      "date": "2026-12-15",
+      "action": "copied all 14 repository skills/ directories into ~/.minimax/skills/ (architect, arena, deep-fix, deepstack, goal, interrogate, pickup, principles, quality-gate, refactor, reflect, ship, swarm, tdd); the flat layout preserves router/playbook relative references to sibling skills (../../<sibling>/SKILL.md resolves identically); references to ../../docs/* remain unreachable at the installed location",
+      "byteIdentical": "diff -rq reports IDENTICAL for all 14 directories against the repository source",
+      "runtimeRecognition": "session observation (not independently reproducible from the filesystem): same-session skill catalog update lists exactly these 14 as newly available skills; loading the skill deepstack resolves to files:///Users/pwl/.minimax/skills/deepstack/SKILL.md and returns the router text",
+      "newConfigGap": "from the installed location $DEEPSTACK_ROOT resolves two levels above SKILL.md to ~/.minimax/, which has no scripts/; model-policy preflight and governance scripts are unreachable from the installed skill unless DEEPSTACK_ROOT is set to the repository path",
+      "residualOpen": "plugin-package registration (plugin_list still lacks deepstack), in-host Mini App, MCP bridge env and Pi-Web consistency remain open; this placement satisfies only the unified Skills requirement"
+    },
     "required": [
       "install the DeepStack Plugin",
       "load the unified Skills",
