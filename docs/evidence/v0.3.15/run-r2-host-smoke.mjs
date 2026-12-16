@@ -7,7 +7,10 @@
  *     agent dirs; no ~/.pi or ~/.minimax profile is mutated.
  *   - The model turn uses the host's own configured local gateway profile (auth copied read-only
  *     into the isolated profile; no credential is logged).
- *   - MCode CLI is only detected; absent binary is recorded BLOCKED, never simulated.
+ *   - MCode CLI is exercised when a released CLI binary is supplied (MCODE_BIN or PATH/default
+ *     install path) in an isolated HOME profile with a local model provider; a placeholder
+ *     MiniMax API key only unlocks the CLI login gate and never makes a MiniMax account call.
+ *     Absent binary is recorded BLOCKED, never simulated.
  *
  * Usage: node docs/evidence/v0.3.15/run-r2-host-smoke.mjs [--out <json>]
  */
@@ -26,6 +29,9 @@ const PI_BIN = process.env.PI_BIN || path.join(os.homedir(), '.local', 'bin', 'p
 const PIWEB_BIN = process.env.PIWEB_BIN || ['/opt/homebrew/bin/pi-web', '/usr/local/bin/pi-web'].find((p) => fs.existsSync(p)) || 'pi-web';
 const PI_PROVIDER = process.env.PI_PROBE_PROVIDER || 'magpie';
 const PI_MODEL = process.env.PI_PROBE_MODEL || 'group/gm';
+const MCODE_PROBE_BASE_URL = process.env.MCODE_PROBE_BASE_URL || 'http://127.0.0.1:3425/v1';
+const MCODE_PROBE_MODEL = process.env.MCODE_PROBE_MODEL || 'group/gm';
+const MCODE_MODEL_REF = `custom_provider:magpie/${MCODE_PROBE_MODEL}`;
 
 function run(command, args, options = {}) {
   return spawnSync(command, args, { encoding: 'utf8', shell: false, timeout: 180_000, ...options });
@@ -33,8 +39,8 @@ function run(command, args, options = {}) {
 function parseJson(text) {
   try { return JSON.parse(String(text || '').trim()); } catch { return null; }
 }
-function cli(args) {
-  const res = run(process.execPath, [CLI, ...args, '--compact'], { cwd: ROOT });
+function cli(args, options = {}) {
+  const res = run(process.execPath, [CLI, ...args, '--compact'], { cwd: ROOT, ...options });
   return { exit: res.status, json: parseJson(res.stdout), stderr: String(res.stderr || '').slice(0, 500) };
 }
 function getFreePort() {
@@ -251,6 +257,413 @@ async function piwebSmoke(agentDir, work) {
   }
 }
 
+
+function findMcodeBin() {
+  const candidates = [];
+  if (process.env.MCODE_BIN) candidates.push(process.env.MCODE_BIN);
+  for (const name of ['minimax', 'minimax-code', 'mcode']) {
+    const found = run('which', [name], { timeout: 5000 });
+    if (found.status === 0 && String(found.stdout || '').trim()) candidates.push(String(found.stdout).trim());
+  }
+  candidates.push(path.join(os.homedir(), '.minimax-code', 'bin', 'mcode'));
+  return candidates.find((candidate) => candidate && fs.existsSync(candidate)) || null;
+}
+
+function cloneSource(lab, version) {
+  const dir = path.join(lab, `source-${version}`);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const rel of ['skills', 'docs', 'evals', 'lib', 'adapters', 'scripts', 'extensions']) {
+    fs.cpSync(path.join(ROOT, rel), path.join(dir, rel), { recursive: true });
+  }
+  for (const file of ['package.json', 'plugin.json']) {
+    fs.copyFileSync(path.join(ROOT, file), path.join(dir, file));
+  }
+  const bump = (rel) => {
+    const p = path.join(dir, rel);
+    const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    data.version = version;
+    fs.writeFileSync(p, JSON.stringify(data, null, 2));
+  };
+  for (const rel of [
+    'package.json',
+    'plugin.json',
+    'extensions/deepstack-pi/package.json',
+    'adapters/minimax-code/deepstack-console/.minimax-plugin/plugin.json',
+    'adapters/minimax-code/deepstack-console/package.json',
+  ]) bump(rel);
+  return dir;
+}
+
+function mcodeEnv(home, extra = {}) {
+  return { ...process.env, HOME: home, MAGPIE_API_KEY: 'local', MCODE_PROVIDER_API_KEY: 'local', ...extra };
+}
+
+function mcodeRun(bin, home, args, options = {}) {
+  return run(bin, args, { encoding: 'utf8', timeout: 120000, ...options, env: mcodeEnv(home, options.env || {}) });
+}
+
+function mcodeExec(bin, home, cwd, prompt, { permission = 'off', maxSteps = 1, extraArgs = [], env = {}, timeout = 150000 } = {}) {
+  const args = [
+    'exec', '--model', MCODE_MODEL_REF, '--cwd', cwd, '--permission', permission,
+    '--timeout', '120s', '--max-steps', String(maxSteps), '--output-format', 'json', ...extraArgs, prompt,
+  ];
+  const res = mcodeRun(bin, home, args, { cwd, env, timeout });
+  const json = parseJson(res.stdout);
+  return {
+    exit: res.status,
+    status: json?.status ?? null,
+    output: typeof json?.output === 'string' ? json.output : '',
+    sessionId: json?.sessionId ?? null,
+    model: json?.model ? { providerId: json.model.providerId ?? null, modelId: json.model.modelId ?? null } : null,
+    stderr: String(res.stderr || '').slice(0, 500),
+  };
+}
+
+function mcodePluginList(bin, home, cwd) {
+  const res = mcodeRun(bin, home, ['plugin', 'list', '--json'], { cwd, timeout: 30000 });
+  const json = parseJson(res.stdout);
+  const installed = Array.isArray(json?.installed) ? json.installed : [];
+  const plugin = installed.find((item) => item && (item.pluginId === 'deepstack-console@local' || item.name === 'deepstack-console')) || null;
+  return {
+    exit: res.status,
+    plugin: plugin ? {
+      pluginId: plugin.pluginId ?? null,
+      version: plugin.version ?? null,
+      enabled: plugin.enabled === true,
+      skillCount: plugin.capabilities?.skillCount ?? null,
+      mcpServerCount: plugin.capabilities?.mcpServerCount ?? null,
+    } : null,
+    installedCount: installed.length,
+  };
+}
+
+function stopChild(proc) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    proc.once('exit', finish);
+    try { proc.kill('SIGTERM'); } catch { finish(); }
+    setTimeout(finish, 1500);
+  });
+}
+
+async function fetchJsonWithTimeout(url, ms) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms);
+  try {
+    const res = await fetch(url, { signal: ac.signal });
+    return { ok: res.ok, json: await res.json().catch(() => null) };
+  } catch {
+    return { ok: false, json: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function withAcpSession(bin, home, cwd, fn) {
+  const proc = spawn(bin, ['acp'], { cwd, env: mcodeEnv(home), stdio: ['pipe', 'pipe', 'pipe'], shell: false });
+  let buf = '';
+  const pending = new Map();
+  let nextId = 1;
+  proc.stdout.on('data', (d) => {
+    buf += d.toString('utf8');
+    let i;
+    while ((i = buf.indexOf('\n')) !== -1) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      const msg = parseJson(line);
+      if (msg && msg.id !== undefined && pending.has(msg.id)) {
+        const holder = pending.get(msg.id);
+        pending.delete(msg.id);
+        holder(msg);
+      }
+    }
+  });
+  proc.stderr.on('data', () => { /* ACP logs are not evidence */ });
+  const req = (method, params, timeoutMs = 30000) => new Promise((resolve) => {
+    const id = nextId++;
+    const timer = setTimeout(() => { pending.delete(id); resolve({ timeout: true }); }, timeoutMs);
+    pending.set(id, (msg) => { clearTimeout(timer); resolve(msg); });
+    if (!proc.stdin.writable) { clearTimeout(timer); resolve({ stdinClosed: true }); return; }
+    proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+  });
+  try {
+    return await fn(req);
+  } finally {
+    await stopChild(proc);
+  }
+}
+
+async function mcodeGoalRecovery(bin, home, cwd) {
+  const objective = 'DeepStack R2 MCode ACP goal recovery smoke';
+  const first = await withAcpSession(bin, home, cwd, async (req) => {
+    const init = await req('initialize', { protocolVersion: 1, clientCapabilities: {} });
+    const createdSession = await req('session/new', { cwd, mcpServers: [] });
+    const sessionId = createdSession.result?.sessionId || null;
+    if (!sessionId) return { initOk: Boolean(init.result), sessionId: null };
+    const before = await req('mcode/session/goal/get', { sessionId });
+    const create = await req('mcode/session/goal/create', { sessionId, objective });
+    const after = await req('mcode/session/goal/get', { sessionId });
+    return {
+      initOk: Boolean(init.result),
+      agentVersion: init.result?.agentInfo?.version || null,
+      sessionId,
+      goalNullBeforeCreate: before.result?.goal === null,
+      createdGoal: create.result?.goal || null,
+      readBackGoal: after.result?.goal || null,
+      createError: create.error || null,
+    };
+  });
+  if (!first.sessionId || !first.createdGoal) return { ok: false, stage: 'create', first };
+  const second = await withAcpSession(bin, home, cwd, async (req) => {
+    const init = await req('initialize', { protocolVersion: 1, clientCapabilities: {} });
+    const load = await req('session/load', { sessionId: first.sessionId, cwd, mcpServers: [] });
+    const goal = await req('mcode/session/goal/get', { sessionId: first.sessionId });
+    return {
+      initOk: Boolean(init.result),
+      loadOk: !load.error && !load.timeout,
+      loadError: load.error || null,
+      goal: goal.result?.goal || null,
+    };
+  });
+  const recovered = second.goal;
+  const persisted = Boolean(
+    recovered
+      && recovered.goalId === first.createdGoal.goalId
+      && recovered.status === first.createdGoal.status
+      && recovered.objective === objective,
+  );
+  return {
+    ok: first.initOk === true && first.goalNullBeforeCreate === true && persisted && second.loadOk === true,
+    agentVersion: first.agentVersion,
+    sessionId: first.sessionId,
+    goalId: first.createdGoal.goalId || null,
+    status: first.createdGoal.status || null,
+    objective: recovered?.objective || objective,
+    readBackBeforeRestart: Boolean(first.readBackGoal && first.readBackGoal.goalId === first.createdGoal.goalId),
+    loadOkAfterRestart: second.loadOk === true,
+    persistedAfterRestart: persisted,
+    recoveredGoal: recovered ? { goalId: recovered.goalId, status: recovered.status, objective: recovered.objective } : null,
+  };
+}
+
+async function mcodeMcpSmoke(lab, bin, home, cwd, token) {
+  const gwRepo = path.join(lab, 'mcode-gw');
+  fs.mkdirSync(gwRepo, { recursive: true });
+  initWorkRepo(gwRepo);
+  const port = await getFreePort();
+  const configPath = path.join(lab, 'mcode-gw-config.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    schema: 1,
+    repoRoot: gwRepo,
+    port,
+    piWebBaseUrl: 'http://127.0.0.1:8787',
+    environment: 'isolated-experimental-lab',
+    clients: [{ token, clientId: 'mcode-1', hostId: 'mcode-cli', role: 'Worker' }],
+    grants: [{ id: 'gWorker', clientId: 'mcode-1', role: 'Worker', repo: gwRepo, allowedTools: ['project_query'] }],
+  }, null, 2) + '\n', 'utf8');
+  let logs = '';
+  const proc = spawn(process.execPath, [path.join(ROOT, 'adapters', 'mcp-bridge', 'serve-gateway.mjs'), '--config', configPath], {
+    cwd: ROOT, env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'], shell: false,
+  });
+  proc.stdout.on('data', (d) => { if (logs.length < 4000) logs += d.toString('utf8'); });
+  proc.stderr.on('data', (d) => { if (logs.length < 4000) logs += d.toString('utf8'); });
+  try {
+    let ready = false;
+    for (let i = 0; i < 40; i += 1) {
+      if (logs.includes('已监听')) { ready = true; break; }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!ready) return { ok: false, gatewayReady: false, error: 'gateway-not-ready' };
+    const prompt = 'Call the deepstack-bridge MCP tool project_query exactly once with arguments {"requestId":"r2-mcode-smoke","authorization":{"grantId":"gWorker"}}. Do not use run_code. Reply with the tool\'s raw JSON result verbatim.';
+    const res = mcodeRun(bin, home, [
+      'exec', '--no-ptc', '--model', MCODE_MODEL_REF, '--cwd', cwd, '--permission', 'smart',
+      '--timeout', '120s', '--max-steps', '6', '--output-format', 'stream-json', prompt,
+    ], {
+      cwd, timeout: 180000,
+      env: {
+        DEEPSTACK_BRIDGE_URL: 'http://127.0.0.1:' + port,
+        DEEPSTACK_BRIDGE_TOKEN: token,
+        DEEPSTACK_BRIDGE_GRANT_ID: 'gWorker',
+        DEEPSTACK_BRIDGE_CLIENT_ID: 'mcode-1',
+        DEEPSTACK_BRIDGE_HOST_ID: 'mcode-cli',
+      },
+    });
+    const events = String(res.stdout || '').split('\n').map((line) => parseJson(line)).filter(Boolean);
+    let call = null;
+    let execStatus = null;
+    for (const ev of events) {
+      if (ev.type === 'exec.completed') execStatus = ev.result?.status ?? null;
+      if (ev.type !== 'item.completed') continue;
+      const item = ev.item || {};
+      if (item.type === 'tool_call' && item.toolCall?.name === 'mcp__deepstack-bridge__project_query') {
+        const text = item.toolCall?.output?.content?.find?.((c) => c?.type === 'text')?.text || '';
+        call = { name: item.toolCall.name, input: item.toolCall.input || null, result: parseJson(text) };
+      }
+    }
+    return {
+      ok: call?.result?.ok === true && call?.result?.lease?.status === 'UNLOCKED',
+      gatewayReady: true,
+      execExit: res.status,
+      execStatus,
+      toolCall: call ? { name: call.name, input: call.input } : null,
+      projectQuery: call?.result ? {
+        ok: call.result.ok === true,
+        httpStatus: call.result.httpStatus ?? null,
+        leaseStatus: call.result.lease?.status ?? null,
+        supportedToolsCount: Array.isArray(call.result.supportedTools) ? call.result.supportedTools.length : null,
+      } : null,
+    };
+  } finally {
+    await stopChild(proc);
+  }
+}
+
+async function mcodeCliSmoke(bin, lab) {
+  const home = path.join(lab, 'mcode-home');
+  const agentDir = path.join(home, '.minimax');
+  const work = path.join(lab, 'mcode-work');
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(work, { recursive: true });
+  initWorkRepo(work);
+  const versionRes = mcodeRun(bin, home, ['--version'], { cwd: work, timeout: 15000 });
+  const hostVersion = String(versionRes.stdout || '').trim().split(/\r?\n/).pop() || 'unknown';
+  const gateway = await fetchJsonWithTimeout(MCODE_PROBE_BASE_URL.replace(/\/$/, '') + '/models', 5000);
+  if (!gateway.ok) {
+    return {
+      result: 'BLOCKED', hostVersion, reason: 'local-model-gateway-unavailable',
+      modelIdentity: MCODE_MODEL_REF, isolatedProfile: true,
+    };
+  }
+  const providerAdd = mcodeRun(bin, home, [
+    'provider', 'add', '--name', 'magpie', '--base-url', MCODE_PROBE_BASE_URL,
+    '--api-format', 'openai-completions', '--model', MCODE_PROBE_MODEL, '--api-key-env', 'MAGPIE_API_KEY',
+  ], { cwd: work, timeout: 30000 });
+  const keySelect = mcodeRun(bin, home, ['provider', 'set-minimax-key', '--api-key-env', 'MCODE_PROVIDER_API_KEY'], { cwd: work, timeout: 30000 });
+  const managedSource = cloneSource(lab, '0.3.15');
+  const installEnv = { ...process.env, HOME: home };
+  const plan = cli(['plan', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', ROOT, '--allow-user-profile'], { env: installEnv });
+  const install = cli(['install', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', ROOT, '--allow-user-profile', '--apply'], { env: installEnv });
+  const targetDir = path.join(agentDir, 'plugins', 'deepstack');
+  const listAfterInstall = mcodePluginList(bin, home, work);
+  const skillsDir = path.join(targetDir, 'skills');
+  const stagedSkillsOnDisk = fs.existsSync(skillsDir)
+    ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(skillsDir, e.name, 'SKILL.md'))).length
+    : 0;
+
+  const headless = mcodeExec(bin, home, work, 'Reply with exactly OK', { permission: 'off', maxSteps: 1 });
+  const skillProbe = mcodeExec(bin, home, work, '/deepstack 只做路由探针：只返回路由字段，不要执行或修改任何内容。', { permission: 'smart', maxSteps: 10 });
+  const routerFields = ['路由器状态', '路由', '模型策略', '降级', '可用模型'];
+  const skillProbeOk = skillProbe.status === 'succeeded' && routerFields.every((field) => skillProbe.output.includes(field));
+
+  const sessionWork = path.join(lab, 'mcode-session-work');
+  fs.mkdirSync(sessionWork, { recursive: true });
+  initWorkRepo(sessionWork);
+  const token = 'ALPHA-7419';
+  const turn1 = mcodeExec(bin, home, sessionWork, `Remember this token for later: ${token}. Reply with exactly STORED.`, { permission: 'off', maxSteps: 1 });
+  let turn2 = { status: null, output: '', sessionId: null };
+  if (turn1.sessionId) {
+    const res = mcodeRun(bin, home, [
+      'exec', '--session', turn1.sessionId, '--model', MCODE_MODEL_REF, '--cwd', sessionWork,
+      '--permission', 'off', '--timeout', '120s', '--max-steps', '1', '--output-format', 'json',
+      'Reply with only the token I asked you to remember.',
+    ], { cwd: sessionWork, timeout: 150000 });
+    const json = parseJson(res.stdout);
+    turn2 = { status: json?.status ?? null, output: typeof json?.output === 'string' ? json.output : '', sessionId: json?.sessionId ?? null };
+  }
+  const sessionRecovery = {
+    ok: turn1.status === 'succeeded' && turn2.status === 'succeeded' && turn2.output.includes(token),
+    sessionId: turn1.sessionId,
+    firstOutput: turn1.output.trim().slice(0, 80),
+    recalledToken: turn2.output.trim().slice(0, 80),
+    statusAfterResume: turn2.status,
+  };
+
+  const mcp = await mcodeMcpSmoke(lab, bin, home, work, crypto.randomBytes(24).toString('hex'));
+
+  const goalWork = path.join(lab, 'mcode-goal-work');
+  fs.mkdirSync(goalWork, { recursive: true });
+  initWorkRepo(goalWork);
+  let goalRecovery;
+  try {
+    goalRecovery = await mcodeGoalRecovery(bin, home, fs.realpathSync(goalWork));
+  } catch (error) {
+    goalRecovery = { ok: false, error: String(error?.message || error) };
+  }
+
+  const upgraded = cli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', managedSource, '--allow-user-profile', '--apply'], { env: installEnv });
+  const listAfterUpgrade = mcodePluginList(bin, home, work);
+  const rolledBack = cli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply'], { env: installEnv });
+  const listAfterRollback = mcodePluginList(bin, home, work);
+  const uninstalled = cli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply'], { env: installEnv });
+  const listAfterUninstall = mcodePluginList(bin, home, work);
+  const statusAfterUninstall = cli(['status', '--host', 'minimax-code', '--agent-dir', agentDir], { env: installEnv });
+
+  const installOk = plan.json?.ok === true && install.json?.ok === true;
+  const nativeLoad = {
+    installPlanOk: plan.json?.ok === true,
+    installAppliedOk: install.json?.ok === true,
+    stagedSkillsCount: install.json?.staged?.skillsCount ?? null,
+    stagedDocsCount: install.json?.staged?.docsCount ?? null,
+    skillsOnDisk: stagedSkillsOnDisk,
+    pluginListAfterInstall: listAfterInstall,
+  };
+  const nativeLoadOk = installOk
+    && stagedSkillsOnDisk === 14
+    && install.json?.staged?.docsCount === 7
+    && listAfterInstall.plugin?.enabled === true
+    && listAfterInstall.plugin?.version === '0.3.14'
+    && listAfterInstall.plugin?.skillCount === 14
+    && listAfterInstall.plugin?.mcpServerCount === 1;
+  const headlessOk = headless.status === 'succeeded' && /^OK\b/i.test(headless.output.trim());
+  const lifecycle = {
+    upgrade: { ok: upgraded.json?.ok === true, version: upgraded.json?.version ?? null, pluginVersionAfter: listAfterUpgrade.plugin?.version ?? null, pluginListAfter: listAfterUpgrade },
+    rollback: { ok: rolledBack.json?.ok === true, restoredVersion: rolledBack.json?.restoredVersion ?? null, pluginVersionAfter: listAfterRollback.plugin?.version ?? null, pluginListAfter: listAfterRollback },
+    uninstall: {
+      ok: uninstalled.json?.ok === true,
+      targetRemoved: !fs.existsSync(targetDir),
+      pluginAfter: listAfterUninstall.plugin,
+      statusAfter: statusAfterUninstall.json?.status ?? null,
+    },
+  };
+  const lifecycleOk = lifecycle.upgrade.ok && lifecycle.upgrade.pluginVersionAfter === '0.3.15'
+    && lifecycle.rollback.ok && lifecycle.rollback.pluginVersionAfter === '0.3.14'
+    && lifecycle.uninstall.ok && lifecycle.uninstall.targetRemoved === true
+    && lifecycle.uninstall.pluginAfter === null && lifecycle.uninstall.statusAfter === 'NOT_INSTALLED';
+  const allOk = nativeLoadOk && headlessOk && skillProbeOk && sessionRecovery.ok && mcp.ok === true && goalRecovery.ok === true && lifecycleOk;
+  return {
+    result: allOk ? 'PASS' : 'FAIL',
+    hostVersion,
+    isolatedProfile: true,
+    modelIdentity: `${MCODE_MODEL_REF} via local gateway ${MCODE_PROBE_BASE_URL} (placeholder MiniMax key only unlocks the CLI login gate; no MiniMax account call)`,
+    providerConfigured: providerAdd.status === 0 && keySelect.status === 0,
+    nativeLoad,
+    headless: {
+      ok: headlessOk,
+      status: headless.status,
+      output: headless.output.trim().slice(0, 80),
+      sessionId: headless.sessionId,
+      model: headless.model,
+    },
+    skills: {
+      ok: skillProbeOk,
+      pluginSkillCount: listAfterInstall.plugin?.skillCount ?? null,
+      probeStatus: skillProbe.status,
+      probeExit: skillProbe.exit,
+      probeStderr: skillProbe.stderr || null,
+      routerProbeOutput: skillProbe.output.trim().slice(0, 300),
+      routerFieldsPresent: routerFields.filter((field) => skillProbe.output.includes(field)),
+    },
+    sessionRecovery,
+    goalRecovery,
+    mcp,
+    lifecycle,
+    lifecycleOk,
+    profileDedup: 'single minimax-code plugin target (<agentDir>/plugins/deepstack); no shared Pi profile',
+  };
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   let outPath = null;
@@ -332,25 +745,38 @@ async function main() {
       },
     };
 
-    // --- MCode CLI availability (no simulation or Desktop substitution)
+    // --- MCode CLI: released artifact, native plugin load, Skills/MCP, Headless, recovery, lifecycle
+    // (no simulation or Desktop substitution; isolated HOME/profile only)
     const mcodeBinaries = {};
     for (const name of ['minimax', 'minimax-code', 'mcode']) {
       const found = run('which', [name], { timeout: 5000 });
       mcodeBinaries[name] = found.status === 0 ? String(found.stdout || '').trim() : null;
     }
-    const mcodeCli = {
-      result: Object.values(mcodeBinaries).some(Boolean) ? 'AVAILABLE_UNVERIFIED' : 'BLOCKED',
-      binaries: mcodeBinaries,
-      note: Object.values(mcodeBinaries).some(Boolean)
-        ? 'MCode CLI binary found; native install/runtime/Goal tests were not executed by this script.'
-        : 'No minimax/minimax-code/mcode CLI binary on this macOS host (Desktop app only); MCode CLI install/runtime/Goal/Skills/MCP/Headless evidence cannot be produced here.',
-    };
+    const mcodeBin = findMcodeBin();
+    let mcodeCli;
+    if (!mcodeBin) {
+      mcodeCli = {
+        result: 'BLOCKED',
+        binaries: mcodeBinaries,
+        note: 'No minimax/minimax-code/mcode CLI binary found (MCODE_BIN/PATH/default install path); MCode CLI install/runtime/Goal/Skills/MCP/Headless evidence cannot be produced here.',
+      };
+    } else {
+      try {
+        mcodeCli = { ...(await mcodeCliSmoke(mcodeBin, lab)), binaries: mcodeBinaries, binaryProvidedViaEnv: Boolean(process.env.MCODE_BIN) };
+      } catch (error) {
+        mcodeCli = { result: 'FAIL', binaries: mcodeBinaries, error: String(error?.message || error).slice(0, 500) };
+      }
+    }
 
     const piFamilyOk = piResult.planOk && piResult.installOk && piResult.host?.commands?.skills?.length === 14
       && piResult.host?.newTurnReset === true && piResult.host?.finalReviewCleared === true
       && piWebResult.host?.ready === true && piWebResult.host?.skills?.count === 14
       && piWebResult.host?.skills?.fromAgentDir === true;
     const mcodeExecuted = mcodeCli.result === 'PASS';
+    const blockedReasons = [];
+    if (mcodeExecuted !== true) {
+      blockedReasons.push(mcodeCli.result === 'BLOCKED' ? (mcodeCli.reason || 'mcode-cli-unavailable') : 'mcode-cli-verification-failed');
+    }
     const evidence = {
       schema: 1,
       recordedAt: new Date().toISOString(),
@@ -360,9 +786,8 @@ async function main() {
       piWeb: piWebResult,
       mcodeCli,
       piFamilyOk,
-      r2Gate: mcodeExecuted && piFamilyOk ? 'PASS' : 'BLOCKED',
-      blockedReasons: mcodeExecuted ? [] : ['mcode-cli-unavailable'],
-      // ok is deliberately false while any required R2 host (MCode CLI) is BLOCKED.
+      r2Gate: mcodeExecuted && piFamilyOk ? 'PASS' : (mcodeCli.result === 'FAIL' ? 'FAIL' : 'BLOCKED'),
+      blockedReasons,
       ok: piFamilyOk && mcodeExecuted,
     };
     if (outPath) {

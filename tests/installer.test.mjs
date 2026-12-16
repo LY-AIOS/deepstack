@@ -169,7 +169,7 @@ test('buildInstallPlan rejects invalid inputs and reports minimax source blocker
   assert.ok(mcode.blockers.includes('minimax-template-version-missing'));
   assert.ok(mcode.blockers.includes('minimax-source-missing:skills'));
   assert.equal(mcode.targetDir, path.join(path.resolve(agentDir), 'plugins', 'deepstack'));
-  assert.equal(mcode.backupDir, path.join(path.resolve(agentDir), 'plugins', '.deepstack.previous'));
+  assert.equal(mcode.backupDir, path.join(path.resolve(agentDir), '.deepstack.previous'));
   assert.equal(fs.existsSync(agentDir), false);
 });
 
@@ -632,7 +632,7 @@ test('minimax-code install, status, upgrade, rollback and uninstall round-trip w
   const sourceB = cloneSource(t, { version: '0.3.15' });
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-minimax');
   const targetDir = path.join(path.resolve(agentDir), 'plugins', 'deepstack');
-  const backupDir = path.join(path.resolve(agentDir), 'plugins', '.deepstack.previous');
+  const backupDir = path.join(path.resolve(agentDir), '.deepstack.previous');
 
   const plan = parseStdout(runCli(['plan', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceA, '--compact']));
   assert.equal(plan.ok, true);
@@ -688,6 +688,9 @@ test('minimax-code install, status, upgrade, rollback and uninstall round-trip w
   assert.equal(upgraded.fromVersion, '0.3.14');
   assert.equal(upgraded.version, '0.3.15');
   assert.equal(fs.existsSync(backupDir), true);
+  // MCode scans <agentDir>/plugins/* including hidden directories; the backup must stay outside it.
+  assert.equal(path.dirname(backupDir), path.resolve(agentDir));
+  assert.equal(fs.existsSync(path.join(path.resolve(agentDir), 'plugins', '.deepstack.previous')), false);
   const backupMarker = JSON.parse(fs.readFileSync(path.join(backupDir, MANAGED_MARKER), 'utf8'));
   assert.equal(backupMarker.version, '0.3.14');
   status = parseStdout(runCli(['status', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
@@ -732,7 +735,7 @@ test('Pi-family upgrade and rollback restore the previous managed install and un
   writeFakeSource(sourceB, { version: '0.3.15' });
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-upgrade');
   const targetDir = path.join(path.resolve(agentDir), 'extensions', 'deepstack-pi');
-  const backupDir = path.join(path.resolve(agentDir), 'extensions', '.deepstack-pi.previous');
+  const backupDir = path.join(path.resolve(agentDir), '.deepstack-pi.previous');
 
   const installed = parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact']));
   assert.equal(installed.ok, true);
@@ -750,6 +753,9 @@ test('Pi-family upgrade and rollback restore the previous managed install and un
   assert.equal(upgraded.fromVersion, '0.3.14');
   assert.equal(upgraded.version, '0.3.15');
   assert.equal(fs.existsSync(backupDir), true);
+  // Pi extension discovery scans <agentDir>/extensions; backup must stay outside it.
+  assert.equal(path.dirname(backupDir), path.resolve(agentDir));
+  assert.equal(fs.existsSync(path.join(path.resolve(agentDir), 'extensions', '.deepstack-pi.previous')), false);
   let status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
   assert.equal(status.status, 'INSTALLED_HEALTHY');
   assert.equal(status.version, '0.3.15');
@@ -792,6 +798,7 @@ test('upgrade refuses unmanaged targets without creating a backup', (t) => {
   const payload = JSON.parse(res.stdout);
   assert.equal(payload.ok, false);
   assert.ok(payload.blockers.includes('unmanaged-target'));
+  assert.equal(fs.existsSync(path.join(path.resolve(agentDir), '.deepstack-pi.previous')), false);
   assert.equal(fs.existsSync(path.join(path.resolve(agentDir), 'extensions', '.deepstack-pi.previous')), false);
   assert.equal(fs.readFileSync(path.join(targetDir, 'keep.txt'), 'utf8'), 'user data');
 });
