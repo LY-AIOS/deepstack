@@ -16,6 +16,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCoreModulesAsync } from './lib/core-loader.js';
 import {
+  summarizeAssistantStepFromEvent,
+  resolveAdvisorV2Mode,
+  summarizeAdvisorV2ForSnapshot,
+} from './lib/advisor-hooks.js';
+import {
   collectWorkbenchRuntimeSnapshotAsync,
   loadWorkbenchPrefsAsync,
   saveWorkbenchPrefsAsync,
@@ -666,6 +671,52 @@ export function createDeepStackExtension(options = {}) {
     };
   }
 
+  function advisorBindingFromSnapshot(state) {
+    const snap = state.readonlySnapshot || {};
+    const sessionAttempt = Number.isInteger(snap.bridgeSession?.attempt) ? snap.bridgeSession.attempt : null;
+    const envelopeAttempt = Number.isInteger(snap.attempt) ? snap.attempt : null;
+    const mismatch = sessionAttempt !== null && envelopeAttempt !== null && sessionAttempt !== envelopeAttempt;
+    return {
+      taskId: snap.bridgeSession?.taskId || snap.taskId || null,
+      attempt: sessionAttempt ?? envelopeAttempt,
+      sessionId: snap.bridgeSession?.sessionRef || null,
+      mismatch,
+      dsDir: snap.dsDir || null,
+    };
+  }
+
+  async function syncAdvisorV2StateAsync(state, bridge) {
+    const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+    const v2 = core?.advisorV2;
+    if (!v2) return null;
+    const effectiveConfig = core.effectiveConfig && state.repoRoot
+      ? await core.effectiveConfig.loadEffectiveConfigAsync({ repoRoot: state.repoRoot })
+      : null;
+    const mode = resolveAdvisorV2Mode({ prefsMode: state.workbenchPrefs?.advisorMode, effectiveConfig });
+    const nativeAdvisorAvailable = options.nativeAdvisorAvailable === true || envFallback.DEEPSTACK_NATIVE_ADVISOR === '1';
+    const owner = v2.selectAdvisorOwner({ mode, nativeAdvisorAvailable }).owner;
+    const binding = advisorBindingFromSnapshot(state);
+    if (!state.advisorV2) {
+      let loaded = null;
+      if (binding.dsDir) {
+        const res = await v2.loadAdvisorV2StateAsync(binding.dsDir);
+        if (res.ok && res.state && res.state.sessionId === state.sessionId) loaded = res.state;
+      }
+      state.advisorV2 = loaded || v2.createAdvisorV2State({
+        mode, nativeAdvisorAvailable, sessionId: state.sessionId, taskId: binding.taskId, attemptId: binding.attempt,
+      });
+    }
+    state.advisorV2.mode = mode;
+    state.advisorV2.owner = owner;
+    return { v2, core, binding };
+  }
+
+  async function persistAdvisorV2Async(state, core) {
+    const binding = advisorBindingFromSnapshot(state);
+    if (!binding.dsDir || !state.advisorV2 || !core?.advisorV2) return;
+    await core.advisorV2.saveAdvisorV2StateAsync(binding.dsDir, state.advisorV2);
+  }
+
   function register(pi) {
     pi.on('session_start', async (event, ctx) => {
       await initSessionState(ctx, `session_start:${event?.reason || 'startup'}`, { allowReopen: true });
@@ -699,6 +750,25 @@ export function createDeepStackExtension(options = {}) {
         : { riskTier: 'UNKNOWN', route: 'unknown' };
       state.lastAborted = false;
       state.lifecycle = 'running';
+      try {
+        // New user message = new advisor turn: resets step accounting and invalidates pending advice.
+        if (event?.messageType === 'user') {
+          const adv = await syncAdvisorV2StateAsync(state, bridge);
+          if (adv && store.isCurrent(state)) {
+            const binding = adv.binding;
+            const turn = adv.v2.beginAdvisorV2Turn(state.advisorV2, {
+              sessionId: state.sessionId,
+              taskId: binding.mismatch ? null : binding.taskId,
+              attemptId: binding.mismatch ? null : binding.attempt,
+              userMessageId: event?.messageId || event?.id || null,
+            });
+            state.advisorV2 = turn.state;
+            await persistAdvisorV2Async(state, adv.core);
+          }
+        }
+      } catch {
+        // Advisor bookkeeping must never break agent start.
+      }
       syncUi(ctx, state, store);
       return undefined;
     });
@@ -974,6 +1044,75 @@ export function createDeepStackExtension(options = {}) {
       const state = await getOrInitState(ctx, 'agent_end_pending');
       if (!state) return;
       state.lifecycle = 'agent_end_pending';
+      try {
+        // One completed assistant message = one advisor step (multi-tool calls stay one step).
+        const bridge = await getBridge();
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        const step = adv ? summarizeAssistantStepFromEvent(_event) : null;
+        if (adv && step && store.isCurrent(state)) {
+          const now = new Date().toISOString();
+          const recorded = adv.v2.recordAdvisorV2AssistantMessage(state.advisorV2, { ...step, now });
+          state.advisorV2 = recorded.state;
+          if (recorded.stepRecorded && state.advisorV2.mode === 'bounded-auto') {
+            const decision = adv.v2.evaluateAdvisorV2AfterStep(state.advisorV2, { finalDeliveryRequested: false, now });
+            state.advisorV2 = decision.state;
+            if (decision.action === 'consult') {
+              const binding = adv.binding;
+              let failure = null;
+              if (binding.mismatch) failure = 'advisor-binding-mismatch';
+              else if (!binding.taskId || !Number.isInteger(binding.attempt) || !binding.sessionId) failure = 'advisor-binding-unbound';
+              else if (!binding.dsDir) failure = 'advisor-registry-unavailable';
+              else {
+                const registry = adv.core?.advisorRequestRegistry;
+                if (!registry || typeof registry.registerAdvisorRequestAsync !== 'function') {
+                  failure = 'advisor-registry-unavailable';
+                } else {
+                  const bounded = adv.v2.buildAdvisorV2RequestPayload({
+                    taskId: binding.taskId,
+                    attempt: binding.attempt,
+                    trigger: decision.kind,
+                    question: `Automatic ${decision.kind} advisor review at step ${decision.request.step}.`,
+                    evidence: { sessionId: binding.sessionId, step: decision.request.step, fingerprint: decision.request.fingerprint },
+                    policy: state.advisorV2.policy,
+                  });
+                  const item = {
+                    id: decision.requestId,
+                    kind: 'advisor_consult',
+                    executionKind: `advisor-v2-${decision.kind}`,
+                    status: 'PENDING_ADVISOR',
+                    readOnly: true,
+                    taskId: binding.taskId,
+                    attempt: binding.attempt,
+                    sessionId: binding.sessionId,
+                    requestedBy: { clientId: state.sessionId, hostId: 'pi', role: 'Worker' },
+                    question: bounded.request.payload?.question || `Automatic ${decision.kind} advisor review`,
+                    boundedBytes: bounded.request.boundedBytes,
+                    truncated: bounded.request.truncated,
+                    createdAt: now,
+                  };
+                  const registration = await registry.registerAdvisorRequestAsync(binding.dsDir, {
+                    item,
+                    verify: () => verifyAdvisorBindingAsync(state.repoRoot, {
+                      taskId: binding.taskId, attempt: binding.attempt, sessionId: binding.sessionId,
+                    }),
+                  }).catch(() => null);
+                  if (!registration || registration.ok !== true) {
+                    failure = (registration && registration.reason) || 'advisor-registration-failed';
+                  }
+                }
+              }
+              if (failure) {
+                const cancelled = adv.v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
+                state.advisorV2 = cancelled.state;
+                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: failure };
+              }
+            }
+          }
+          await persistAdvisorV2Async(state, adv.core);
+        }
+      } catch {
+        // Advisor bookkeeping must never break agent_end.
+      }
       syncUi(ctx, state, store);
     });
 
@@ -1629,6 +1768,7 @@ export function createDeepStackExtension(options = {}) {
       },
       advisor: {
         mode: prefs.advisorMode || 'manual',
+        v2: summarizeAdvisorV2ForSnapshot(state?.advisorV2),
         // Unreadable/corrupt registry is unknown usage, never a fabricated 0/3.
         callsUsed: advisorRegistryError ? null : Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
         callsKnown: !advisorRegistryError,
