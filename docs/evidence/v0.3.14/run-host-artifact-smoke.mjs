@@ -248,6 +248,7 @@ async function main() {
     const stagedDocs = fs.readdirSync(path.join(stageOut, 'docs')).sort();
     if (stagedDocs.length !== 7) throw new Error('staged docs count mismatch');
     if (!fs.existsSync(path.join(stageOut, 'evals', 'hosts.json'))) throw new Error('staged evals/hosts.json missing');
+    if (!fs.existsSync(path.join(stageOut, 'evals', 'goal-adapters.json'))) throw new Error('staged evals/goal-adapters.json missing');
 
     const serverMod = await import(pathToFileURL(path.join(stageOut, 'miniapp/node/server.mjs')).href);
     const miniPort = await getFreePort();
@@ -303,6 +304,7 @@ async function main() {
         skills: staged.skillsCount,
         docs: stagedDocs,
         hostsJsonPresent: true,
+        goalAdaptersJsonPresent: true,
         skillReferences: { ok: stageRefs.ok, checkedFiles: stageRefs.checkedFiles },
         miniApp: {
           startAndDispose: true,

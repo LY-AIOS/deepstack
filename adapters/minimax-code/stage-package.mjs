@@ -68,11 +68,14 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
   }
-  // Shipped docs link ../evals/hosts.json as the host-capability source of truth.
-  const hostsSrc = path.join(repoRoot, 'evals', 'hosts.json');
-  if (!fs.existsSync(hostsSrc)) throw new Error('missing skill doc dependency: evals/hosts.json');
-  fs.mkdirSync(path.join(out, 'evals'), { recursive: true });
-  fs.copyFileSync(hostsSrc, path.join(out, 'evals', 'hosts.json'));
+  // Docs link ../evals/hosts.json and Skills read ../../evals/goal-adapters.json.
+  for (const rel of ['evals/hosts.json', 'evals/goal-adapters.json']) {
+    const src = path.join(repoRoot, rel);
+    if (!fs.existsSync(src)) throw new Error(`missing skill dependency: ${rel}`);
+    const dest = path.join(out, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
 
   // Stage self-contained MCP bridge entry under miniapp/node/
   const nodeOut = path.join(out, 'miniapp', 'node');

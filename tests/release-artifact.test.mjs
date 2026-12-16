@@ -125,6 +125,7 @@ test('minimax staged artifact ships the skill doc closure and passes skill refer
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     assert.equal(staged.docsCount, SKILL_DOC_CLOSURE.length);
     assert.equal(fs.existsSync(path.join(out, 'evals', 'hosts.json')), true);
+    assert.equal(fs.existsSync(path.join(out, 'evals', 'goal-adapters.json')), true);
     assert.deepEqual(
       fs.readdirSync(path.join(out, 'docs')).sort(),
       SKILL_DOC_CLOSURE.map((rel) => path.posix.basename(rel)).sort(),

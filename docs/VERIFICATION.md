@@ -34,7 +34,7 @@ GitHub Actions 工作流 `validate` 调用同一命令。
 | 门禁 | 入口 | 验收范围 | 是否随 npm 包分发 |
 |---|---|---|---|
 | 源码开发门禁 | `node scripts/verify.mjs` | 当前 git 检出：全量 `tests/`、`fixtures/`、CI 工作流测试清单漂移、插件契约、宿主注册表、质量门、只读守卫与 Goal 状态 | 否（`tests/`、`fixtures/`、`.github/` 不打包；在安装包内运行会显式返回 `SOURCE_REPOSITORY_ONLY`，退出码 2） |
-| 公开分发制品门禁 | `node scripts/release-artifact.mjs` | 实际 `npm pack` 制品：全新空目录解包根 `check-plugin`、Skill/文档引用闭包（含 README/CHANGELOG 相对链接）、Pi-Web 扩展与 14 项 Skills 模拟宿主注册（非真实宿主进程）、MiniMax Code 暂存（含 7 份 docs 闭包、`evals/hosts.json` 与暂存根引用校验）与运行依赖、CLI 入口真实行为、制品文件清单/哈希/敏感信息扫描/零外部依赖导入闭包 | 是（脚本随 `scripts/` 分发；可 `--tgz <file>` 复核既有制品，`--out <file>` 写出完整清单与哈希记录） |
+| 公开分发制品门禁 | `node scripts/release-artifact.mjs` | 实际 `npm pack` 制品：全新空目录解包根 `check-plugin`、Skill/文档引用闭包（含 README/CHANGELOG 相对链接）、Pi-Web 扩展与 14 项 Skills 模拟宿主注册（非真实宿主进程）、MiniMax Code 暂存（含 7 份 docs 闭包、被引用的 `evals/*.json` 与暂存根引用校验）与运行依赖、CLI 入口真实行为、制品文件清单/哈希/敏感信息扫描/零外部依赖导入闭包 | 是（脚本随 `scripts/` 分发；可 `--tgz <file>` 复核既有制品，`--out <file>` 写出完整清单与哈希记录） |
 
 `git checkout` 上通过 `verify` 不能替代制品门禁：v0.3.13 源码树 `check-plugin` 为 OK，但正式 tarball 缺插件清单与 7 份 Skill 引用文档，解包根出现 12 ERROR（Issue #36）。CI 工作流 `validate` 在 POSIX 矩阵与 Windows 作业均执行 `node scripts/release-artifact.mjs`；`verify` 的测试套件也会运行 `tests/release-artifact.test.mjs`。发布前以 `--tgz <拟上传的同一 tarball>` 复验并记录哈希，禁止验收一个制品后重新打包发布另一个未检查的制品。
 

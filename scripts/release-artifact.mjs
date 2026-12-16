@@ -117,14 +117,14 @@ export function validateSkillReferences(root) {
     const raw = fs.readFileSync(abs, "utf8");
     const text = stripFence(raw);
     const follow = [];
-    // Backticked relative references (mirrors check-plugin.mjs).
-    for (const match of raw.matchAll(/`((?:\.\.?\/)[^`\s]+\.md)`/g)) {
+    // Backticked relative file references (mirrors check-plugin.mjs; includes runtime JSON such as goal-adapters.json).
+    for (const match of raw.matchAll(/`((?:\.\.?\/)[^`\s]+)`/g)) {
       const ref = match[1];
       if (ref.includes("<") || ref.includes(">") || ref.includes("*")) continue;
       const targetRel = path.posix.normalize(path.posix.join(path.posix.dirname(rel), ref));
       if (targetRel.startsWith("../") || !fs.existsSync(path.join(root, targetRel))) {
         broken.push(`${rel}: broken local reference ${ref}`);
-      } else {
+      } else if (targetRel.endsWith(".md")) {
         follow.push(targetRel);
       }
     }
@@ -305,6 +305,7 @@ export async function validateMiniMaxStagedArtifact(outDir, pkg) {
     "miniapp/node/lib/agent-bridge.mjs",
     "miniapp/client/index.html",
     "evals/hosts.json",
+    "evals/goal-adapters.json",
   ];
   for (const rel of required) {
     if (!fs.existsSync(path.join(outDir, rel))) issues.push(`staged package missing ${rel}`);

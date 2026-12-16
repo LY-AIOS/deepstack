@@ -43,7 +43,7 @@ npm install -g ./ly-aios-deepstack-0.3.14.tgz
 
 ## 5. MiniMax Code 插件暂存
 
-在解包目录中运行暂存脚本（脚本会拒绝写入仓库内部与 `~/.minimax`；暂存制品包含完整 14 项 Skills、Skill 引用闭包的 7 份 `docs/*.md` 与 `evals/hosts.json`）：
+在解包目录中运行暂存脚本（脚本会拒绝写入仓库内部与 `~/.minimax`；暂存制品包含完整 14 项 Skills、Skill 引用闭包的 7 份 `docs/*.md` 与被引用的 `evals/hosts.json` / `evals/goal-adapters.json`）：
 
 ```bash
 node /opt/deepstack-0.3.14/adapters/minimax-code/stage-package.mjs /tmp/deepstack-minimax-0.3.14
