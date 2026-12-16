@@ -1,10 +1,11 @@
 {
   "schema": 1,
   "stage": "R3",
-  "generatedAt": "2026-12-16T10:02:59.399Z",
+  "generatedAt": "2026-12-16T10:40:38.599Z",
   "candidate": {
-    "sha": null,
-    "tree": null
+    "sha": "39e77e3b47beda97a5e656221e3ea8bc4ee52275",
+    "tree": "66015cfe738aeaf989750f6a558e0f98266f1fef",
+    "workingTreeClean": true
   },
   "runtime": {
     "node": "v26.13.0",
@@ -13,8 +14,8 @@
     "module": "lib/workbench-view.mjs + extensions/deepstack-pi/web/workbench.js"
   },
   "summary": {
-    "assertions": 71,
-    "passed": 71,
+    "assertions": 72,
+    "passed": 72,
     "failed": 0,
     "screenshots": 22,
     "consoleErrors": 0,
@@ -294,7 +295,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "msg-mxpypgh5-b8574d",
+        "commandId": "msg-mxq01vsa-7db079",
         "kind": "message",
         "target": {
           "taskId": "T-02",
@@ -315,10 +316,10 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "proposal-mxpypglb-2e0d14",
+        "commandId": "proposal-mxq01vwe-eb84a5",
         "kind": "propose",
         "target": {
-          "taskId": "T-560",
+          "taskId": "T-678",
           "projectId": "p1",
           "attempt": null
         },
@@ -344,7 +345,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "cmd-mxpypgs7-d6d491",
+        "commandId": "cmd-mxq01w2v-8bf0e6",
         "kind": "stop",
         "target": {
           "taskId": "T-02",
@@ -496,6 +497,15 @@
       "name": "320: insights no overflow",
       "pass": true,
       "detail": []
+    },
+    {
+      "name": "candidate.bound-to-head-tree",
+      "pass": true,
+      "observed": {
+        "sha": "39e77e3b47beda97a5e656221e3ea8bc4ee52275",
+        "tree": "66015cfe738aeaf989750f6a558e0f98266f1fef",
+        "workingTreeClean": true
+      }
     }
   ],
   "failed": [],
@@ -596,8 +606,8 @@
     {
       "name": "s02-stop-confirm-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s02-stop-confirm-480.png",
-      "bytes": 68752,
-      "sha256": "497577211efec3add8b56f8c8d1f3814b6bd3933fe3bfa68615ea0fb16479a21"
+      "bytes": 68709,
+      "sha256": "99475b12fa31a66baa536529f9c2a568e71116c15671599a9623161cfe592c91"
     },
     {
       "name": "s03-unknown-receipt-480.png",
