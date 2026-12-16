@@ -88,13 +88,28 @@ function initWorkRepo(work) {
   mustRun('git', ['commit', '-qm', 'init'], { cwd: work });
 }
 function seedModelProfile(agentDir) {
-  const src = path.join(os.homedir(), '.pi', 'agent');
-  const auth = path.join(src, 'auth.json');
-  const models = path.join(src, 'models.json');
-  if (!fs.existsSync(auth) || !fs.existsSync(models)) return false;
-  fs.copyFileSync(auth, path.join(agentDir, 'auth.json'));
-  fs.copyFileSync(models, path.join(agentDir, 'models.json'));
+  // Only the non-secret model catalog is copied into the isolated temp profile for get_commands;
+  // auth.json/credentials are intentionally never copied into temp or evidence.
+  const src = path.join(os.homedir(), '.pi', 'agent', 'models.json');
+  if (!fs.existsSync(src)) return false;
+  fs.copyFileSync(src, path.join(agentDir, 'models.json'));
   return true;
+}
+function packageVersionNear(filePath) {
+  try {
+    let dir = path.dirname(fs.realpathSync(filePath));
+    for (let i = 0; i < 8; i += 1) {
+      const pkgPath = path.join(dir, 'package.json');
+      if (fs.existsSync(pkgPath)) {
+        const version = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version;
+        if (typeof version === 'string' && version) return version;
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  } catch { /* ignore */ }
+  return null;
 }
 function findMcodeBin() {
   const candidates = [];
@@ -177,7 +192,7 @@ async function piwebHostProbe(agentDir, work) {
   let logs = '';
   const proc = spawn(PIWEB_BIN, ['--hostname', '127.0.0.1', '--port', String(port), '--no-open'], {
     cwd: work,
-    env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, PI_WEB_ALLOW_NO_AUTH: '1', PI_WEB_SKIP_VERSION_CHECK: '1', PI_WEB_IDLE_TIMEOUT_MS: '0' },
+    env: { ...process.env, HOME: path.dirname(path.dirname(agentDir)), PI_CODING_AGENT_DIR: agentDir, PI_WEB_ALLOW_NO_AUTH: '1', PI_WEB_SKIP_VERSION_CHECK: '1', PI_WEB_IDLE_TIMEOUT_MS: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: false,
   });
@@ -350,26 +365,32 @@ try {
   {
     const home = path.join(lab, 'pi-home');
     const agentDir = path.join(home, '.pi', 'agent');
-    results.pi = await lifecycle('pi', home, agentDir, {
-      label: 'pi-home/.pi/agent',
-      targetDir: path.join(agentDir, 'extensions', 'deepstack-pi'),
-      backupDir: path.join(agentDir, '.deepstack-pi.previous'),
-      forceRemove: true,
-      legacyPiInstall: true,
-      probe: (dir) => piHostProbe(dir, work),
-    });
+    results.pi = {
+      ...(await lifecycle('pi', home, agentDir, {
+        label: 'pi-home/.pi/agent',
+        targetDir: path.join(agentDir, 'extensions', 'deepstack-pi'),
+        backupDir: path.join(agentDir, '.deepstack-pi.previous'),
+        forceRemove: true,
+        legacyPiInstall: true,
+        probe: (dir) => piHostProbe(dir, work),
+      })),
+      hostVersion: packageVersionNear(PI_BIN) || 'unknown',
+    };
   }
   {
     const home = path.join(lab, 'web-home');
     const agentDir = path.join(home, '.pi', 'agent');
-    results.piWeb = await lifecycle('pi-web', home, agentDir, {
-      label: 'web-home/.pi/agent',
-      targetDir: path.join(agentDir, 'extensions', 'deepstack-pi'),
-      backupDir: path.join(agentDir, '.deepstack-pi.previous'),
-      forceRemove: true,
-      legacyPiInstall: true,
-      probe: (dir) => piwebHostProbe(dir, work),
-    });
+    results.piWeb = {
+      ...(await lifecycle('pi-web', home, agentDir, {
+        label: 'web-home/.pi/agent',
+        targetDir: path.join(agentDir, 'extensions', 'deepstack-pi'),
+        backupDir: path.join(agentDir, '.deepstack-pi.previous'),
+        forceRemove: true,
+        legacyPiInstall: true,
+        probe: (dir) => piwebHostProbe(dir, work),
+      })),
+      hostVersion: packageVersionNear(PIWEB_BIN) || 'unknown',
+    };
   }
   const mcodeBin = findMcodeBin();
   if (!mcodeBin) {

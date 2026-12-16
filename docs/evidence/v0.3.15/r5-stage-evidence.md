@@ -39,12 +39,12 @@
 
 - 回滚：三宿主均从 0.3.15 回滚到 0.3.14（target 与 agentDir owned resources 恢复），再次升级 0.3.15 后卸载；备份位于 agentDir 根（`.deepstack-pi.previous` / `.deepstack.previous`），不在 `extensions/`/`plugins/` 发现路径。
 - 安全/原子失败恢复：沿既有 `installer.test.mjs`（mid-stage 失败恢复、unmanaged/symlink/篡改 marker/路径穿越拒绝、本地修改需 force、活跃锁/任务保护）与 `security-audit.test.mjs`（零外部依赖、零隐藏网络、无动态执行/shell=true）。
-- 真实宿主加载仅做确定性命令/技能/插件发现；真实模型任务与跨机控制见 R2/R4 证据，不重复消耗模型。
+- 真实宿主加载仅做确定性命令/技能/插件发现；真实模型任务与跨机控制见 R2/R4 证据，不重复消耗模型。Pi CLI 探测仅把非密钥 `models.json` 复制进临时隔离 profile（不复制 `auth.json`，临时目录结束即删）；Pi-Web 探测同时隔离 `HOME` 与 `PI_CODING_AGENT_DIR`。
 
 ## 5. 门禁与 CI
 
 - 本地最终门禁（在 R5 证据/验收提交后的最终 HEAD 复跑）：`node scripts/verify.mjs` 31/31；`node --test tests/*.test.mjs` **573/573**；`node scripts/release-artifact.mjs` **9/9**；`node --test tests/d4-d5-kit.test.mjs` 4/4（K01 闭包已重绑）。
-- GitHub Actions：push 后对最终 HEAD 触发 `validate`，实际运行结果记录在本 Issue #45 评论（含 run URL/结论）；未把排队或旧 SHA 运行当作通过。
+- GitHub Actions：待最终推送后在最终 HEAD 上运行 `validate`，实际 run URL/结论记录于 Issue #45 评论；在运行通过前不得宣称 CI 已完成（旧 c8af40e 运行中 macOS 作业为 GitHub runner 未启动即 cancelled，steps 为空，不视为代码失败或通过）。
 - 独立 Reviewer：见 `evals/v0315-acceptance.json` 的 `independentReview` 与下方复核记录（待复核后回填）。
 
 ## 6. Residual
