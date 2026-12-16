@@ -2,12 +2,12 @@
   "schema": 1,
   "stage": "R4",
   "kind": "isolated-ops-lab-real-host",
-  "observedAt": "2026-12-16T12:57:38.632Z",
+  "observedAt": "2026-12-16T13:18:23.950Z",
   "authority": "experimental-isolated-lab",
   "evidenceAuthority": "experimental-isolated-lab",
   "productionChanged": false,
-  "candidateSha": "4dc27ec8f2e175bf9a0f8a58bd89f2ede13c4888",
-  "candidateTree": "85cb5bac85787ad3b51a6012493bbc1a4efadb06",
+  "candidateSha": "e5b565522f3a5b75331903ee079c0d2eecf54223",
+  "candidateTree": "6da8812aa798a5b4f4487093505ad3ab2d272a5e",
   "branch": "feat/v0.3.15-foundation",
   "workingTreeClean": true,
   "host": {
@@ -54,18 +54,18 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:57:43.691Z",
+          "submittedAt": "2026-12-16T13:18:29.650Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:57:44.155Z",
+          "acceptedAt": "2026-12-16T13:18:30.113Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:57:44.155Z",
+          "deliveredAt": "2026-12-16T13:18:30.113Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-A",
           "attempt": 1,
-          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
@@ -76,18 +76,18 @@
         "reason": "message-delivered",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:57:44.166Z",
+          "submittedAt": "2026-12-16T13:18:30.131Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:57:44.265Z",
+          "acceptedAt": "2026-12-16T13:18:30.210Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:57:44.265Z",
+          "deliveredAt": "2026-12-16T13:18:30.210Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-A",
           "attempt": 1,
-          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
           "hostAccepted": true
         }
       },
@@ -122,23 +122,23 @@
             "candidateHead": null,
             "candidateTree": null,
             "authorization": "r4-a-propose-1",
-            "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+            "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
             "observedActive": true,
-            "updatedAt": "2026-12-16T12:57:44.265Z"
+            "updatedAt": "2026-12-16T13:18:30.210Z"
           }
         ]
       },
-      "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
-      "disconnectedAt": "2026-12-16T12:57:44.556Z",
+      "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
+      "disconnectedAt": "2026-12-16T13:18:30.502Z",
       "completedWhileDisconnected": {
         "ok": true,
-        "elapsedMs": 7753,
-        "observedAt": "2026-12-16T12:57:52.309Z"
+        "elapsedMs": 3245,
+        "observedAt": "2026-12-16T13:18:33.747Z"
       },
-      "completionObservedAt": "2026-12-16T12:57:52.310Z",
+      "completionObservedAt": "2026-12-16T13:18:33.748Z",
       "reconnected": {
-        "localPort": 61863,
-        "at": "2026-12-16T12:57:52.590Z"
+        "localPort": 52679,
+        "at": "2026-12-16T13:18:34.022Z"
       },
       "afterReconnect": {
         "cursor": 4,
@@ -159,12 +159,12 @@
             "project": "isolated-ops-lab",
             "status": "executed",
             "attempt": 1,
-            "candidateHead": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+            "candidateHead": "8466ef09dc5f62e1dd1912b9f54fc0f488a1dcd4",
             "candidateTree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
             "authorization": "r4-a-propose-1",
-            "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+            "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
             "observedActive": false,
-            "updatedAt": "2026-12-16T12:57:54.711Z"
+            "updatedAt": "2026-12-16T13:18:34.061Z"
           }
         ]
       },
@@ -175,17 +175,17 @@
         "cursorAdvanced": false
       },
       "inspect": {
-        "repo": "/tmp/r4-lab/run-a-1797425861108/repo",
+        "repo": "/tmp/r4-lab/run-a-1797427107120/repo",
         "taskId": "T-R4-A",
-        "observedAt": "2026-12-16T12:57:55.157Z",
+        "observedAt": "2026-12-16T13:18:34.483Z",
         "git": {
-          "head": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+          "head": "8466ef09dc5f62e1dd1912b9f54fc0f488a1dcd4",
           "tree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
           "commitCount": 3,
           "log": [
-            "cf1b5a6 Add NOTES.md",
-            "90bd764 Fix sum to add operands",
-            "91840f8 init"
+            "8466ef0 Add NOTES.md",
+            "b013a18 Fix sum to add instead of subtract",
+            "9a10ec9 init"
           ],
           "status": "",
           "files": [
@@ -210,12 +210,12 @@
           "state": "executed",
           "resultStatus": "completed",
           "stopReason": null,
-          "candidateHeadSha": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+          "candidateHeadSha": "8466ef09dc5f62e1dd1912b9f54fc0f488a1dcd4",
           "candidateTreeSha": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
           "evidenceRefs": [
-            "worker:commit:cf1b5a67a3e06070d38def32d1943a2654f28b14@2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b"
+            "worker:commit:8466ef09dc5f62e1dd1912b9f54fc0f488a1dcd4@2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b"
           ],
-          "leaseId": "c39fd479-663c-425a-acee-fd5f4d6e8ed0",
+          "leaseId": "e6227702-1c18-4ce3-b7b9-0c177271b07e",
           "authorizationRef": "r4-a-propose-1",
           "problems": [],
           "notes": []
@@ -228,10 +228,10 @@
         },
         "stateTask": {
           "attempt": 1,
-          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
           "status": "executed",
-          "leaseId": "c39fd479-663c-425a-acee-fd5f4d6e8ed0",
-          "leaseTokenSha256Prefix": "34c952e983329552",
+          "leaseId": "e6227702-1c18-4ce3-b7b9-0c177271b07e",
+          "leaseTokenSha256Prefix": "6f3b2f47e3ee4465",
           "leaseReleased": true,
           "previousLeaseCount": 0,
           "previousLeaseTokenHashes": []
@@ -239,8 +239,8 @@
         "oldWriterChecks": [
           {
             "attempt": 1,
-            "leaseId": "c39fd479-663c-425a-acee-fd5f4d6e8ed0",
-            "tokenHash": "34c952e983329552",
+            "leaseId": "e6227702-1c18-4ce3-b7b9-0c177271b07e",
+            "tokenHash": "6f3b2f47e3ee4465",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           }
@@ -253,7 +253,7 @@
         },
         "tests": {
           "exitCode": 0,
-          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 96.688514 | "
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 91.930903 | "
         }
       },
       "sessionInactive": {
@@ -284,18 +284,18 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:57:59.526Z",
+          "submittedAt": "2026-12-16T13:18:38.812Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:00.006Z",
+          "acceptedAt": "2026-12-16T13:18:39.263Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:00.006Z",
+          "deliveredAt": "2026-12-16T13:18:39.263Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-B",
           "attempt": 1,
-          "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+          "sessionId": "01a27f01-4318-7425-883d-9659bfd0c296",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
@@ -307,19 +307,19 @@
           "reason": "stopped-and-fenced",
           "stages": {
             "submitted": true,
-            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "submittedAt": "2026-12-16T13:18:39.316Z",
             "accepted": true,
-            "acceptedAt": "2026-12-16T12:58:00.167Z",
+            "acceptedAt": "2026-12-16T13:18:39.433Z",
             "delivered": true,
-            "deliveredAt": "2026-12-16T12:58:00.167Z",
+            "deliveredAt": "2026-12-16T13:18:39.433Z",
             "effected": true,
-            "effectedAt": "2026-12-16T12:58:00.167Z"
+            "effectedAt": "2026-12-16T13:18:39.433Z"
           },
           "detail": {
             "taskId": "T-R4-B",
             "attempt": 1,
-            "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
-            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+            "sessionId": "01a27f01-4318-7425-883d-9659bfd0c296",
+            "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
             "envelopeState": "executed",
             "termination": "host-confirmed"
           }
@@ -330,7 +330,7 @@
           "reason": "attempt-not-active",
           "stages": {
             "submitted": true,
-            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "submittedAt": "2026-12-16T13:18:39.316Z",
             "accepted": false,
             "acceptedAt": null,
             "delivered": false,
@@ -365,7 +365,7 @@
         "reason": "attempt-not-active",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:00.201Z",
+          "submittedAt": "2026-12-16T13:18:39.479Z",
           "accepted": false,
           "acceptedAt": null,
           "delivered": false,
@@ -378,15 +378,15 @@
         }
       },
       "inspect": {
-        "repo": "/tmp/r4-lab/run-b-1797425876975/repo",
+        "repo": "/tmp/r4-lab/run-b-1797427116325/repo",
         "taskId": "T-R4-B",
-        "observedAt": "2026-12-16T12:58:00.588Z",
+        "observedAt": "2026-12-16T13:18:39.885Z",
         "git": {
-          "head": "d76493fc2053b21b5f337f0ba7c16d628f6da5c9",
+          "head": "feaccc38fdffb2230556c721db281926b66c99aa",
           "tree": "d46662e1203e64c1c0ac00d056961947270543be",
           "commitCount": 1,
           "log": [
-            "d76493f init"
+            "feaccc3 init"
           ],
           "status": "",
           "files": [
@@ -410,12 +410,12 @@
           "state": "executed",
           "resultStatus": "stopped",
           "stopReason": "controller-stop:controller A stop",
-          "candidateHeadSha": "d76493fc2053b21b5f337f0ba7c16d628f6da5c9",
+          "candidateHeadSha": "feaccc38fdffb2230556c721db281926b66c99aa",
           "candidateTreeSha": "d46662e1203e64c1c0ac00d056961947270543be",
           "evidenceRefs": [
             "lab:stop:r4-b-stop-a@d46662e1203e64c1c0ac00d056961947270543be"
           ],
-          "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+          "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
           "authorizationRef": "r4-b-propose-1",
           "problems": [],
           "notes": []
@@ -428,10 +428,10 @@
         },
         "stateTask": {
           "attempt": 1,
-          "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+          "sessionId": "01a27f01-4318-7425-883d-9659bfd0c296",
           "status": "executed",
-          "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
-          "leaseTokenSha256Prefix": "280654d0d3e84a9c",
+          "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
+          "leaseTokenSha256Prefix": "b9d71258014a5e8e",
           "leaseReleased": false,
           "previousLeaseCount": 0,
           "previousLeaseTokenHashes": []
@@ -439,8 +439,8 @@
         "oldWriterChecks": [
           {
             "attempt": 1,
-            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
-            "tokenHash": "280654d0d3e84a9c",
+            "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
+            "tokenHash": "b9d71258014a5e8e",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           }
@@ -468,28 +468,28 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:04.787Z",
+          "submittedAt": "2026-12-16T13:18:44.053Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:05.251Z",
+          "acceptedAt": "2026-12-16T13:18:44.502Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:05.251Z",
+          "deliveredAt": "2026-12-16T13:18:44.502Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-C",
           "attempt": 1,
-          "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+          "sessionId": "01a27f01-5792-74c0-a2b5-3b1792020005",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
       },
       "preTakeoverState": {
         "attempt": 1,
-        "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+        "sessionId": "01a27f01-5792-74c0-a2b5-3b1792020005",
         "status": "running",
-        "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
-        "leaseTokenSha256Prefix": "c8b8c79a72978389",
+        "leaseId": "aa502b39-dbad-47cb-912e-88642f993b82",
+        "leaseTokenSha256Prefix": "89c308907db5e0e5",
         "leaseReleased": false,
         "previousLeaseCount": 0,
         "previousLeaseTokenHashes": []
@@ -497,8 +497,8 @@
       "preTakeoverOldWriter": [
         {
           "attempt": 1,
-          "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
-          "tokenHash": "c8b8c79a72978389",
+          "leaseId": "aa502b39-dbad-47cb-912e-88642f993b82",
+          "tokenHash": "89c308907db5e0e5",
           "verifyStatus": "PASS",
           "reason": null
         }
@@ -509,20 +509,20 @@
         "reason": "takeover-verified",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:05.655Z",
+          "submittedAt": "2026-12-16T13:18:44.910Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:05.860Z",
+          "acceptedAt": "2026-12-16T13:18:45.103Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:05.860Z",
+          "deliveredAt": "2026-12-16T13:18:45.103Z",
           "effected": true,
-          "effectedAt": "2026-12-16T12:58:05.860Z"
+          "effectedAt": "2026-12-16T13:18:45.103Z"
         },
         "detail": {
           "taskId": "T-R4-C",
           "attempt": 2,
           "previousAttempt": 1,
-          "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
-          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "sessionId": "01a27f01-5b34-74c0-a2b5-3b18c486afd6",
+          "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
           "envelopeState": "dispatched",
           "termination": "host-confirmed"
         }
@@ -540,7 +540,7 @@
         "reason": "stale-attempt",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:05.878Z",
+          "submittedAt": "2026-12-16T13:18:45.129Z",
           "accepted": false,
           "acceptedAt": null,
           "delivered": false,
@@ -555,8 +555,8 @@
       },
       "attempt2Completed": {
         "ok": true,
-        "elapsedMs": 12271,
-        "observedAt": "2026-12-16T12:58:18.197Z"
+        "elapsedMs": 9230,
+        "observedAt": "2026-12-16T13:18:54.408Z"
       },
       "afterAttempt2": {
         "tasks": [
@@ -567,12 +567,12 @@
             "project": "isolated-ops-lab",
             "status": "executed",
             "attempt": 2,
-            "candidateHead": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+            "candidateHead": "348136aa408ff3cf8dd5bd45edc16dc081165193",
             "candidateTree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
             "authorization": "r4-c-take-1",
-            "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
+            "sessionId": "01a27f01-5b34-74c0-a2b5-3b18c486afd6",
             "observedActive": false,
-            "updatedAt": "2026-12-16T12:58:19.277Z"
+            "updatedAt": "2026-12-16T13:18:56.505Z"
           }
         ],
         "events": [
@@ -603,16 +603,16 @@
         ]
       },
       "inspect": {
-        "repo": "/tmp/r4-lab/run-c-1797425882240/repo",
+        "repo": "/tmp/r4-lab/run-c-1797427121546/repo",
         "taskId": "T-R4-C",
-        "observedAt": "2026-12-16T12:58:19.716Z",
+        "observedAt": "2026-12-16T13:18:56.846Z",
         "git": {
-          "head": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+          "head": "348136aa408ff3cf8dd5bd45edc16dc081165193",
           "tree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
           "commitCount": 2,
           "log": [
-            "f1c2b0f Fix sum to add instead of subtract",
-            "58f85d2 init"
+            "348136a Fix sum to add instead of subtract",
+            "93f13eb init"
           ],
           "status": "",
           "files": [
@@ -636,12 +636,12 @@
           "state": "executed",
           "resultStatus": "completed",
           "stopReason": null,
-          "candidateHeadSha": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+          "candidateHeadSha": "348136aa408ff3cf8dd5bd45edc16dc081165193",
           "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
           "evidenceRefs": [
-            "worker:commit:f1c2b0f0de23e3b7e6110962e58a181b94723a43@88a2346692d094867a26b5383cd0a63dabd40c0f"
+            "worker:commit:348136aa408ff3cf8dd5bd45edc16dc081165193@88a2346692d094867a26b5383cd0a63dabd40c0f"
           ],
-          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
           "authorizationRef": "r4-c-take-1",
           "problems": [],
           "notes": []
@@ -654,28 +654,28 @@
         },
         "stateTask": {
           "attempt": 2,
-          "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
+          "sessionId": "01a27f01-5b34-74c0-a2b5-3b18c486afd6",
           "status": "completed",
-          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
-          "leaseTokenSha256Prefix": "bc54fb04695324ae",
+          "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
+          "leaseTokenSha256Prefix": "6177ea3268c89f62",
           "leaseReleased": true,
           "previousLeaseCount": 1,
           "previousLeaseTokenHashes": [
-            "c8b8c79a72978389"
+            "89c308907db5e0e5"
           ]
         },
         "oldWriterChecks": [
           {
             "attempt": 1,
-            "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
-            "tokenHash": "c8b8c79a72978389",
+            "leaseId": "aa502b39-dbad-47cb-912e-88642f993b82",
+            "tokenHash": "89c308907db5e0e5",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           },
           {
             "attempt": 2,
-            "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
-            "tokenHash": "bc54fb04695324ae",
+            "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
+            "tokenHash": "6177ea3268c89f62",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           }
@@ -688,7 +688,7 @@
         },
         "tests": {
           "exitCode": 0,
-          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 91.397462 | "
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 92.659839 | "
         }
       },
       "result": "COMPLETED"
@@ -703,26 +703,26 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:24.023Z",
+          "submittedAt": "2026-12-16T13:19:01.174Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:24.493Z",
+          "acceptedAt": "2026-12-16T13:19:01.645Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:24.493Z",
+          "deliveredAt": "2026-12-16T13:19:01.645Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-D",
           "attempt": 1,
-          "sessionId": "01a27eee-b9da-7696-8d0e-76fee974d7f3",
+          "sessionId": "01a27f01-9a72-7409-8805-fc51b7c10407",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
       },
       "completed": {
         "ok": true,
-        "elapsedMs": 25720,
-        "observedAt": "2026-12-16T12:58:50.220Z"
+        "elapsedMs": 27186,
+        "observedAt": "2026-12-16T13:19:28.847Z"
       },
       "after": {
         "tasks": [
@@ -733,12 +733,12 @@
             "project": "isolated-ops-lab",
             "status": "executed",
             "attempt": 1,
-            "candidateHead": "f809eb371f15f980419e2f5c183986e10e746573",
+            "candidateHead": "6f0d0f994a025eb29cf7c40b65d9899cc1c8e882",
             "candidateTree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
             "authorization": "r4-d-propose-1",
-            "sessionId": "01a27eee-b9da-7696-8d0e-76fee974d7f3",
+            "sessionId": "01a27f01-9a72-7409-8805-fc51b7c10407",
             "observedActive": false,
-            "updatedAt": "2026-12-16T12:58:51.307Z"
+            "updatedAt": "2026-12-16T13:19:30.959Z"
           }
         ]
       },
@@ -749,12 +749,12 @@
           "state": "executed",
           "resultStatus": "completed",
           "stopReason": null,
-          "candidateHeadSha": "f809eb371f15f980419e2f5c183986e10e746573",
+          "candidateHeadSha": "6f0d0f994a025eb29cf7c40b65d9899cc1c8e882",
           "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
           "evidenceRefs": [
-            "worker:commit:f809eb371f15f980419e2f5c183986e10e746573@88a2346692d094867a26b5383cd0a63dabd40c0f"
+            "worker:commit:6f0d0f994a025eb29cf7c40b65d9899cc1c8e882@88a2346692d094867a26b5383cd0a63dabd40c0f"
           ],
-          "leaseId": "91455155-42c9-4e50-b5ce-7e2c5e2f0d06",
+          "leaseId": "ef6c3ff8-a4a9-454e-a2bc-b92297dccc3e",
           "authorizationRef": "r4-d-propose-1",
           "problems": [],
           "notes": []
@@ -773,15 +773,15 @@
         },
         "tests": {
           "exitCode": 0,
-          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 85.3664 | "
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 90.611055 | "
         },
         "git": {
-          "head": "f809eb371f15f980419e2f5c183986e10e746573",
+          "head": "6f0d0f994a025eb29cf7c40b65d9899cc1c8e882",
           "tree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
           "commitCount": 2,
           "log": [
-            "f809eb3 fix: sum should add its arguments",
-            "4c206de init"
+            "6f0d0f9 Fix sum to add its arguments",
+            "21ff89a init"
           ],
           "status": "",
           "files": [
@@ -807,7 +807,7 @@
             "title": "Task T-R4-D",
             "status": "executed",
             "attempt": 1,
-            "updatedAt": "2026-12-16T12:58:51.307Z"
+            "updatedAt": "2026-12-16T13:19:30.959Z"
           }
         ],
         "nextCursor": 3
@@ -826,18 +826,18 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:57:43.691Z",
+          "submittedAt": "2026-12-16T13:18:29.650Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:57:44.155Z",
+          "acceptedAt": "2026-12-16T13:18:30.113Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:57:44.155Z",
+          "deliveredAt": "2026-12-16T13:18:30.113Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-A",
           "attempt": 1,
-          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
@@ -853,18 +853,18 @@
         "reason": "message-delivered",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:57:44.166Z",
+          "submittedAt": "2026-12-16T13:18:30.131Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:57:44.265Z",
+          "acceptedAt": "2026-12-16T13:18:30.210Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:57:44.265Z",
+          "deliveredAt": "2026-12-16T13:18:30.210Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-A",
           "attempt": 1,
-          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
           "hostAccepted": true
         }
       }
@@ -874,7 +874,7 @@
       "name": "controller link actually disconnected",
       "pass": true,
       "observed": {
-        "localPort": 61822,
+        "localPort": 52647,
         "healthReachable": false
       }
     },
@@ -883,7 +883,7 @@
       "name": "authorized Linux task continued and finished while controller was disconnected",
       "pass": true,
       "observed": {
-        "elapsedMs": 7753
+        "elapsedMs": 3245
       }
     },
     {
@@ -899,12 +899,12 @@
           "project": "isolated-ops-lab",
           "status": "executed",
           "attempt": 1,
-          "candidateHead": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+          "candidateHead": "8466ef09dc5f62e1dd1912b9f54fc0f488a1dcd4",
           "candidateTree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
           "authorization": "r4-a-propose-1",
-          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "sessionId": "01a27f01-1f4f-76c7-ae93-ce63fa79aef4",
           "observedActive": false,
-          "updatedAt": "2026-12-16T12:57:54.711Z"
+          "updatedAt": "2026-12-16T13:18:34.061Z"
         }
       }
     },
@@ -926,9 +926,9 @@
       "observed": {
         "commitCount": 3,
         "log": [
-          "cf1b5a6 Add NOTES.md",
-          "90bd764 Fix sum to add operands",
-          "91840f8 init"
+          "8466ef0 Add NOTES.md",
+          "b013a18 Fix sum to add instead of subtract",
+          "9a10ec9 init"
         ],
         "notes": "R4_INTERVENTION_TOKEN_7f3a"
       }
@@ -955,7 +955,7 @@
       "observed": {
         "tests": {
           "exitCode": 0,
-          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 96.688514 | "
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 91.930903 | "
         },
         "lease": {
           "status": "UNLOCKED",
@@ -990,18 +990,18 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:57:59.526Z",
+          "submittedAt": "2026-12-16T13:18:38.812Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:00.006Z",
+          "acceptedAt": "2026-12-16T13:18:39.263Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:00.006Z",
+          "deliveredAt": "2026-12-16T13:18:39.263Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-B",
           "attempt": 1,
-          "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+          "sessionId": "01a27f01-4318-7425-883d-9659bfd0c296",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
@@ -1047,19 +1047,19 @@
           "reason": "stopped-and-fenced",
           "stages": {
             "submitted": true,
-            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "submittedAt": "2026-12-16T13:18:39.316Z",
             "accepted": true,
-            "acceptedAt": "2026-12-16T12:58:00.167Z",
+            "acceptedAt": "2026-12-16T13:18:39.433Z",
             "delivered": true,
-            "deliveredAt": "2026-12-16T12:58:00.167Z",
+            "deliveredAt": "2026-12-16T13:18:39.433Z",
             "effected": true,
-            "effectedAt": "2026-12-16T12:58:00.167Z"
+            "effectedAt": "2026-12-16T13:18:39.433Z"
           },
           "detail": {
             "taskId": "T-R4-B",
             "attempt": 1,
-            "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
-            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+            "sessionId": "01a27f01-4318-7425-883d-9659bfd0c296",
+            "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
             "envelopeState": "executed",
             "termination": "host-confirmed"
           }
@@ -1070,7 +1070,7 @@
           "reason": "attempt-not-active",
           "stages": {
             "submitted": true,
-            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "submittedAt": "2026-12-16T13:18:39.316Z",
             "accepted": false,
             "acceptedAt": null,
             "delivered": false,
@@ -1115,7 +1115,7 @@
         "reason": "attempt-not-active",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:00.201Z",
+          "submittedAt": "2026-12-16T13:18:39.479Z",
           "accepted": false,
           "acceptedAt": null,
           "delivered": false,
@@ -1142,8 +1142,8 @@
         "oldChecks": [
           {
             "attempt": 1,
-            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
-            "tokenHash": "280654d0d3e84a9c",
+            "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
+            "tokenHash": "b9d71258014a5e8e",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           }
@@ -1165,12 +1165,12 @@
           "state": "executed",
           "resultStatus": "stopped",
           "stopReason": "controller-stop:controller A stop",
-          "candidateHeadSha": "d76493fc2053b21b5f337f0ba7c16d628f6da5c9",
+          "candidateHeadSha": "feaccc38fdffb2230556c721db281926b66c99aa",
           "candidateTreeSha": "d46662e1203e64c1c0ac00d056961947270543be",
           "evidenceRefs": [
             "lab:stop:r4-b-stop-a@d46662e1203e64c1c0ac00d056961947270543be"
           ],
-          "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+          "leaseId": "b30f59b1-b2f3-4c27-8aa1-8a15ff5b9ea8",
           "authorizationRef": "r4-b-propose-1",
           "problems": [],
           "notes": []
@@ -1198,18 +1198,18 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:04.787Z",
+          "submittedAt": "2026-12-16T13:18:44.053Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:05.251Z",
+          "acceptedAt": "2026-12-16T13:18:44.502Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:05.251Z",
+          "deliveredAt": "2026-12-16T13:18:44.502Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-C",
           "attempt": 1,
-          "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+          "sessionId": "01a27f01-5792-74c0-a2b5-3b1792020005",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
@@ -1241,10 +1241,10 @@
       "observed": {
         "stateTask": {
           "attempt": 1,
-          "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+          "sessionId": "01a27f01-5792-74c0-a2b5-3b1792020005",
           "status": "running",
-          "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
-          "leaseTokenSha256Prefix": "c8b8c79a72978389",
+          "leaseId": "aa502b39-dbad-47cb-912e-88642f993b82",
+          "leaseTokenSha256Prefix": "89c308907db5e0e5",
           "leaseReleased": false,
           "previousLeaseCount": 0,
           "previousLeaseTokenHashes": []
@@ -1252,8 +1252,8 @@
         "oldWriterChecks": [
           {
             "attempt": 1,
-            "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
-            "tokenHash": "c8b8c79a72978389",
+            "leaseId": "aa502b39-dbad-47cb-912e-88642f993b82",
+            "tokenHash": "89c308907db5e0e5",
             "verifyStatus": "PASS",
             "reason": null
           }
@@ -1270,25 +1270,25 @@
         "reason": "takeover-verified",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:05.655Z",
+          "submittedAt": "2026-12-16T13:18:44.910Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:05.860Z",
+          "acceptedAt": "2026-12-16T13:18:45.103Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:05.860Z",
+          "deliveredAt": "2026-12-16T13:18:45.103Z",
           "effected": true,
-          "effectedAt": "2026-12-16T12:58:05.860Z"
+          "effectedAt": "2026-12-16T13:18:45.103Z"
         },
         "detail": {
           "taskId": "T-R4-C",
           "attempt": 2,
           "previousAttempt": 1,
-          "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
-          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "sessionId": "01a27f01-5b34-74c0-a2b5-3b18c486afd6",
+          "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
           "envelopeState": "dispatched",
           "termination": "host-confirmed"
         },
-        "firstSessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
-        "secondSessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3"
+        "firstSessionId": "01a27f01-5792-74c0-a2b5-3b1792020005",
+        "secondSessionId": "01a27f01-5b34-74c0-a2b5-3b18c486afd6"
       }
     },
     {
@@ -1313,7 +1313,7 @@
         "reason": "stale-attempt",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:05.878Z",
+          "submittedAt": "2026-12-16T13:18:45.129Z",
           "accepted": false,
           "acceptedAt": null,
           "delivered": false,
@@ -1333,8 +1333,8 @@
       "pass": true,
       "observed": {
         "ok": true,
-        "elapsedMs": 12271,
-        "observedAt": "2026-12-16T12:58:18.197Z"
+        "elapsedMs": 9230,
+        "observedAt": "2026-12-16T13:18:54.408Z"
       }
     },
     {
@@ -1348,12 +1348,12 @@
           "state": "executed",
           "resultStatus": "completed",
           "stopReason": null,
-          "candidateHeadSha": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+          "candidateHeadSha": "348136aa408ff3cf8dd5bd45edc16dc081165193",
           "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
           "evidenceRefs": [
-            "worker:commit:f1c2b0f0de23e3b7e6110962e58a181b94723a43@88a2346692d094867a26b5383cd0a63dabd40c0f"
+            "worker:commit:348136aa408ff3cf8dd5bd45edc16dc081165193@88a2346692d094867a26b5383cd0a63dabd40c0f"
           ],
-          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
           "authorizationRef": "r4-c-take-1",
           "problems": [],
           "notes": []
@@ -1375,15 +1375,15 @@
         "oldWriterChecks": [
           {
             "attempt": 1,
-            "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
-            "tokenHash": "c8b8c79a72978389",
+            "leaseId": "aa502b39-dbad-47cb-912e-88642f993b82",
+            "tokenHash": "89c308907db5e0e5",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           },
           {
             "attempt": 2,
-            "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
-            "tokenHash": "bc54fb04695324ae",
+            "leaseId": "adbee9e4-32bf-46e2-9a87-cc106981ed3c",
+            "tokenHash": "6177ea3268c89f62",
             "verifyStatus": "FAIL",
             "reason": "writer-lease-not-held"
           }
@@ -1402,7 +1402,7 @@
       "pass": true,
       "observed": {
         "exitCode": 0,
-        "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 91.397462 | "
+        "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 92.659839 | "
       }
     },
     {
@@ -1415,18 +1415,18 @@
         "reason": "isolated-ops-dispatched",
         "stages": {
           "submitted": true,
-          "submittedAt": "2026-12-16T12:58:24.023Z",
+          "submittedAt": "2026-12-16T13:19:01.174Z",
           "accepted": true,
-          "acceptedAt": "2026-12-16T12:58:24.493Z",
+          "acceptedAt": "2026-12-16T13:19:01.645Z",
           "delivered": true,
-          "deliveredAt": "2026-12-16T12:58:24.493Z",
+          "deliveredAt": "2026-12-16T13:19:01.645Z",
           "effected": false,
           "effectedAt": null
         },
         "detail": {
           "taskId": "T-R4-D",
           "attempt": 1,
-          "sessionId": "01a27eee-b9da-7696-8d0e-76fee974d7f3",
+          "sessionId": "01a27f01-9a72-7409-8805-fc51b7c10407",
           "lifecyclePhase": "running",
           "promptDispatched": true
         }
@@ -1443,12 +1443,12 @@
           "state": "executed",
           "resultStatus": "completed",
           "stopReason": null,
-          "candidateHeadSha": "f809eb371f15f980419e2f5c183986e10e746573",
+          "candidateHeadSha": "6f0d0f994a025eb29cf7c40b65d9899cc1c8e882",
           "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
           "evidenceRefs": [
-            "worker:commit:f809eb371f15f980419e2f5c183986e10e746573@88a2346692d094867a26b5383cd0a63dabd40c0f"
+            "worker:commit:6f0d0f994a025eb29cf7c40b65d9899cc1c8e882@88a2346692d094867a26b5383cd0a63dabd40c0f"
           ],
-          "leaseId": "91455155-42c9-4e50-b5ce-7e2c5e2f0d06",
+          "leaseId": "ef6c3ff8-a4a9-454e-a2bc-b92297dccc3e",
           "authorizationRef": "r4-d-propose-1",
           "problems": [],
           "notes": []
@@ -1461,7 +1461,7 @@
         },
         "tests": {
           "exitCode": 0,
-          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 85.3664 | "
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 90.611055 | "
         }
       }
     },
@@ -1482,7 +1482,7 @@
             "title": "Task T-R4-D",
             "status": "executed",
             "attempt": 1,
-            "updatedAt": "2026-12-16T12:58:51.307Z"
+            "updatedAt": "2026-12-16T13:19:30.959Z"
           }
         ],
         "nextCursor": 3
@@ -1528,8 +1528,8 @@
     "Pi-Web 0.22.2 and model gateway are the current configured artifacts on this host; version drift is possible."
   ],
   "sourceSnapshot": {
-    "remoteDir": "/tmp/r4-lab/src-4dc27ec8f2e1",
-    "fromCommit": "4dc27ec8f2e175bf9a0f8a58bd89f2ede13c4888"
+    "remoteDir": "/tmp/r4-lab/src-e5b565522f3a",
+    "fromCommit": "e5b565522f3a5b75331903ee079c0d2eecf54223"
   },
   "modelReverseTunnel": {
     "remoteLoopbackPort": 34625,
