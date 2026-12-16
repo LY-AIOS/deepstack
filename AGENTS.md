@@ -37,3 +37,7 @@ Parallel capability is expressed through the existing Writer lease + Task Envelo
 - **Still targets**: automatic scheduling, cross-host distributed locks, filling in the per-host parallel capability matrix with real observations, multi-package authority arbitration, and the actual creation/isolation of workspaces.
 - Execution-package and session identities default to **caller-declared** (`identityTrust: 'caller-declared'`) unless backed by an external authority grant (`authority-authorized`, opt-in/experimental via `DEEPSTACK_MANAGED_EXPERIMENTAL=1`, `NOT_QUALIFIED` for production); parallel admission still requires per-capability current-version PASS evidence (DS-0310-B) and degrades to sequential execution otherwise.
 - This repository stays free of any single downstream project's internals: networks, credentials, private contracts, server paths, and raw run records never enter this public repo.
+
+## Active v0.3.15 work
+
+For authorized v0.3.15 implementation, read [the version contract](docs/V0.3.15-CONTRACT.md) first; use [architecture](docs/ARCHITECTURE.md), [Workbench](docs/WORKBENCH.md) and [acceptance matrix](evals/v0315-acceptance.json) on demand. Start R1, preserve existing invariants, use stage evidence and independent review. Do not expand scope, merge historical branches wholesale, publish, or switch production on the strength of this design.

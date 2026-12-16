@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "version": "0.3.15",
+  "status": "DESIGN_ONLY",
+  "baseline": {
+    "commit": "9322223b0b0ca0da4fc26002e008428156be72ae",
+    "tree": "548087cb21988d0b96071bbfdbee80a2476e2611"
+  },
+  "allowedStatuses": [
+    "PASS",
+    "FAIL",
+    "NOT_RUN",
+    "BLOCKED",
+    "SUPERSEDED",
+    "RETIRED"
+  ],
+  "releaseRule": "All required implementation gates PASS with exact candidate evidence; final public publication and OPS production qualification are separate decisions. Parallel unsupported may be explicitly declined; missing mandatory functionality remains BLOCKED.",
+  "evidenceRequired": [
+    "candidateSha",
+    "candidateTree",
+    "hostVersionIfApplicable",
+    "modelIdentityIfApplicable",
+    "commandOrRunRef",
+    "observedAt",
+    "result",
+    "residual"
+  ],
+  "criteria": [
+    {
+      "id": "AC-01",
+      "stage": "R1",
+      "title": "Standalone without OPS/GitHub credentials",
+      "requiredEvidence": "fresh isolated profile; no network or external account required for core",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-02",
+      "stage": "R2",
+      "title": "One artifact / three host installs",
+      "requiredEvidence": "native load, skills closure, profile dedup, actual CLI/headless, upgrade/uninstall",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-03",
+      "stage": "R1",
+      "title": "Effective configuration and provenance",
+      "requiredEvidence": "defaults, override conflicts, policy cannot be widened, invalid configuration fails closed",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-04",
+      "stage": "R1",
+      "title": "Core regression and boundaries",
+      "requiredEvidence": "verify + full node:test; unchanged protocol consumers; dependency gate; H04 mapping and rerun",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-05",
+      "stage": "R2",
+      "title": "Advisor modes",
+      "requiredEvidence": "one assistant message = one step, multi-tool, final review, new turn, native owner, failure/loop budgets",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-06",
+      "stage": "R4",
+      "title": "Remote real task and intervention",
+      "requiredEvidence": "Mac controller to authorized Linux task; receipts, actual consumed instruction, no second scheduler",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-07",
+      "stage": "R4",
+      "title": "Reconnect",
+      "requiredEvidence": "disconnect without task cancellation, cursor gaps, restart and idempotent reconciliation",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-08",
+      "stage": "R4",
+      "title": "Writer fencing on stop/takeover",
+      "requiredEvidence": "termination verified; stale writer and old authorization rejected; two controllers conflict test",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-09",
+      "stage": "R1",
+      "title": "Shared projection and evidence binding",
+      "requiredEvidence": "wrong tree/SHA/attempt/task, unbound CI and review, stale data; same normalized verdict",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-10",
+      "stage": "R3",
+      "title": "Workbench V2",
+      "requiredEvidence": "real rendering, local/remote, theme/i18n, 320px, stream focus, CLI equivalents",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-11",
+      "stage": "R4",
+      "title": "Real model and host qualification",
+      "requiredEvidence": "actual DeepSeek and MiniMax configured IDs; real tasks; current artifact, host/feature evidence; sequential decline if parallel unqualified",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-12",
+      "stage": "R4",
+      "title": "Security negative tests",
+      "requiredEvidence": "authorization/replay, privacy, credentials, unsafe commands, loopback/isolated guard, native capability unsupported",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-13",
+      "stage": "R5",
+      "title": "Compatibility",
+      "requiredEvidence": "0.3.14 state and approved consumers; exact migration/compatibility evidence",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-14",
+      "stage": "R5",
+      "title": "Rollback",
+      "requiredEvidence": "active task guard, atomic failure recovery, owned-only uninstall, evidence retained",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    },
+    {
+      "id": "AC-15",
+      "stage": "R5",
+      "title": "Release artifact",
+      "requiredEvidence": "pack/extract, clean real installs, hashes, manifests, CI, independent exact candidate review; public publication separately authorized",
+      "required": true,
+      "status": "NOT_RUN",
+      "evidence": []
+    }
+  ],
+  "experiments": {
+    "context": {
+      "conditionalMerge": true,
+      "qualityNonInferior": true,
+      "targetCostReductionPercent": 15,
+      "minimumFreshReplicatesPerCriticalCondition": 3
+    },
+    "advisor": {
+      "defaultEnabled": false,
+      "compare": [
+        "off",
+        "on-demand",
+        "proactive"
+      ],
+      "requireActualUsageAndQuality": true
+    }
+  },
+  "history": {
+    "research": "c8dee7ce86d2b9050d91b54b67934c43becd7e23",
+    "hostVerification": "f6dd992b7fcd4bbdc0a9506c84ac27855bd255a7"
+  }
+}
