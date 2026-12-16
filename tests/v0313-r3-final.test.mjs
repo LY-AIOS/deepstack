@@ -25,6 +25,7 @@ import { stageMiniMaxPackage } from '../adapters/minimax-code/stage-package.mjs'
 import { createDeepStackExtension } from '../extensions/deepstack-pi/index.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+const CANONICAL_VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8')).version;
 
 function makeTempGitRepo(prefix = 'ds-r3-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -431,7 +432,7 @@ test('R3 workbench props: default zh locale, persisted locale switch, and review
 
     const cmds = new Map();
     const emitted = [];
-    const ext = createDeepStackExtension({ version: '0.3.13' });
+    const ext = createDeepStackExtension({ version: CANONICAL_VERSION });
     ext.register({
       on: () => {},
       registerCommand: (n, o) => cmds.set(n, o),
@@ -467,6 +468,24 @@ test('R3 workbench props: default zh locale, persisted locale switch, and review
 });
 
 // ---------------------------------------------------------------- R3-3/4 serve-gateway config
+test('R35 gateway library rejects non-loopback listen host and non-isolated environment', async () => {
+  const repo = makeTempGitRepo('ds-r35-');
+  try {
+    assert.throws(
+      () => createOpsPiWebGateway({ repoRoot: repo, piWebBaseUrl: 'http://127.0.0.1:1', environment: 'production' }),
+      /environment-not-admitted/,
+    );
+    const gateway = createOpsPiWebGateway({ repoRoot: repo, piWebBaseUrl: 'http://127.0.0.1:1' });
+    await assert.rejects(() => gateway.start({ host: '0.0.0.0' }), /loopback-host-required/);
+    await assert.rejects(() => gateway.start({ host: '192.168.1.10' }), /loopback-host-required/);
+    const started = await gateway.start();
+    assert.equal(started.host, '127.0.0.1');
+    await gateway.stop();
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test('R3 serve-gateway: explicit multi-client role config, no default token, loopback-only lab environment', () => {
   const base = {
     schema: 1,
@@ -732,7 +751,7 @@ test('R3 MiniApp dispose/timeout: hung upstream calls are time-bounded and dispo
 async function openPiWebWorkbenchForHotfix(repo, sessionId = 'sess-pw-hotfix') {
   const cmds = new Map();
   const emitted = [];
-  const ext = createDeepStackExtension({ version: '0.3.13' });
+  const ext = createDeepStackExtension({ version: CANONICAL_VERSION });
   ext.register({
     on: () => {},
     registerCommand: (name, options) => cmds.set(name, options),

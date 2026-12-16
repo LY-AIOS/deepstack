@@ -45,7 +45,7 @@ export function createMcpRouter({ bridgeUrl, clientToken, hostId = 'mcp-client',
         result: {
           protocolVersion: '2024-11-05',
           capabilities: { tools: {} },
-          serverInfo: { name: 'deepstack-agent-bridge', version: '0.3.13' },
+          serverInfo: { name: 'deepstack-agent-bridge', version: '0.3.14' },
         },
       };
     }

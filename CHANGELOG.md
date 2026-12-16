@@ -2,6 +2,31 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.14] — 2026-12-16
+
+### Added
+
+- **公开分发制品门禁（Issue #36）**：新增 `scripts/release-artifact.mjs` 与 `tests/release-artifact.test.mjs`，并接入 `.github/workflows/validate.yml` 的 POSIX 矩阵与 Windows 作业。门禁实际执行 `npm pack` → 全新空目录解包 → 解包根 `check-plugin` → Skill/文档引用闭包 → Pi-Web 扩展真实加载与 14 项 Skills → MiniMax Code 暂存及运行依赖加载 → 包内 CLI 行为（`deepstack-hook` / `deepstack-install-hooks` / `deepstack-doctor`、`verify.mjs` 显式源码限定、`offline-bench`）→ 制品文件清单/哈希/敏感信息/零外部依赖导入闭包；`--out` 输出逐文件字节数与 SHA-256 记录。
+- **跨版本兼容性说明（Issue #37）**：新增 `docs/COMPATIBILITY.md`，复用 AIOS-OPS `test-ds-crossversion.py` 的实测合同，记录 0.3.8 不识别 `.tx.lock`、旧读者不可见 relay 记账、`rework-cap-reached` 与 `relay-cap-reached` 语义差异、MCP Gateway 仅跟踪自派发任务，以及 OPS #21 对既有任务远程控制与授权的权威归属。
+- **中文安装说明**：新增 `docs/INSTALL-v0.3.14.md`（制品校验、解包根自检、Pi-Web 扩展安装、MiniMax Code 暂存、公开 CLI 与门禁复跑、升级/兼容边界）。
+- **制品完整性记录**：`docs/evidence/v0.3.14/release-artifact.json`（tarball SHA-256、逐文件清单与哈希、全部门禁检查结果）与 `docs/evidence/v0.3.14/v0.3.13-tarball-repro.json`（修复前 v0.3.13 正式 tarball 失败反例）。
+
+### Fixed
+
+- **Issue #36 正式 tarball 不完整**：`package.json` 的 `files` 纳入 `.claude-plugin/`、`.zcode-plugin/` 及 Skill 引用闭包的 7 份文档（`HOST-CAPABILITIES`、`HOST-ACCEPTANCE`、`HOST-VALIDATION`、`MODEL-POLICY`、`ENGINEERING-GOVERNANCE`、`TASK-ENVELOPE`、`VERIFICATION`）与 `CHANGELOG.md`；不打包 `docs/evidence/`、`tests/`、`fixtures/`、`templates/` 等非运行时材料，保持单一权威 `skills/`。修复前 v0.3.13 正式 tarball（SHA256 `bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762`，115 文件）在解包根 `check-plugin` 报 12 ERROR；修复后解包根为 `OK plugin manifests=3 skills=14 route_cases=10`。
+- **不可运行的公开 CLI 入口**：从 `bin` 移除依赖 `tests/`、`fixtures/` 与 CI 工作流的 `deepstack-verify`；`scripts/verify.mjs` 在非源码树中显式返回 `status:"SOURCE_REPOSITORY_ONLY"`（退出码 2）并指向制品门禁，不再留下模糊崩溃的入口。
+- **Issue #35 网关库层纵深约束**：`createOpsPiWebGateway` 库层直接拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（仅允许 `127.0.0.1` / `::1` / `localhost`），并新增反例测试；正式入口 `serve-gateway` 配置层约束保持不变。
+
+### Changed
+
+- **版本与清单升至 `0.3.14`**：`package.json`、`plugin.json`、`.claude-plugin/*`、`.zcode-plugin/*`、Pi 扩展清单、MiniMax Code 适配器清单与源码兜底版本同步。
+- **诚实证据边界**：本版未进行新的真实宿主观测，`evals/hosts.json` 中 `pi-web` 与 `minimax-code` 的 0.3.13 观测转为 `historical`，全部宿主 `evidenceBoundary.currentPluginVersion=0.3.14`、`verifiedAtCurrentVersion=false`、`status=HISTORICAL_ONLY`；README 与宿主测试同步。
+- **文档口径**：`docs/VERIFICATION.md` 明确区分源码开发门禁（`scripts/verify.mjs`）与公开分发制品门禁（`scripts/release-artifact.mjs`）；`docs/AGENT-BRIDGE-CONFIG.md`、`docs/PI-EXTENSION.md`、`README.md`、`README.en.md` 同步 0.3.14 与分发状态。
+
+### 资格边界
+
+- 四级资格边界不变：本候选为发布候选（READY_FOR_RELEASE），正式 Tag/Release 与 `npm publish` 需显式授权；OPS 生产消费与正式 Managed 生产运行仍为 `NOT_QUALIFIED` 且默认关闭；UI 不绕过 `deepstack.config.json`、Writer Lease 或 OPS 权威。
+
 ## [0.3.13] — 2026-12-16
 
 ### Added

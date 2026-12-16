@@ -61,6 +61,11 @@ export function createOpsPiWebGateway({
 } = {}) {
   if (!repoRoot) throw new Error('repoRoot is required');
   if (!piWebBaseUrl) throw new Error('piWebBaseUrl is required');
+  // Defence in depth (Issue #35): the formal serve-gateway config validates these, but embedded
+  // callers construct the library directly, so the library must refuse the same unsafe inputs.
+  if (environment !== 'isolated-experimental-lab') {
+    throw new Error('environment-not-admitted: only isolated-experimental-lab is allowed');
+  }
 
   const resolvedRepo = path.resolve(repoRoot);
   const dsDir = resolveCommonDeepstackDir(resolvedRepo);
@@ -1239,6 +1244,10 @@ export function createOpsPiWebGateway({
     // Port 0 (the default) keeps the tests on an ephemeral port; a host needing a stable
     // URL for its MCP entry passes an explicit port.
     start: ({ port: listenPort = 0, host: listenHost = '127.0.0.1' } = {}) => new Promise((resolve, reject) => {
+      if (!['127.0.0.1', '::1', 'localhost'].includes(listenHost)) {
+        reject(new Error(`loopback-host-required: refusing to listen on ${listenHost}`));
+        return;
+      }
       server.once('error', reject);
       server.listen(listenPort, listenHost, () => {
         const addr = server.address();

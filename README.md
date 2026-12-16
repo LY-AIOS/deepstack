@@ -4,7 +4,7 @@
 
 **先想清楚问题，再写足够少、能够证明的代码。**
 
-[![Release](https://img.shields.io/github/v/release/LY-AIOS/deepstack?label=Release&color=2563eb)](https://github.com/LY-AIOS/deepstack/releases/tag/v0.3.13)
+[![Release](https://img.shields.io/github/v/release/LY-AIOS/deepstack?label=Release&color=2563eb)](https://github.com/LY-AIOS/deepstack/releases/tag/v0.3.14)
 [![npm](https://img.shields.io/npm/v/%40ly-aios%2Fdeepstack?label=npm&color=cb3837)](https://www.npmjs.com/package/@ly-aios/deepstack)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
 [![Node.js ESM](https://img.shields.io/badge/Node.js-ESM%20%C2%B7%20Zero%20Deps-339933.svg)](package.json)
@@ -40,7 +40,7 @@
 > 清单版本以根目录 [plugin.json](plugin.json) 为准。安装后若显示旧版本，请停用并重装；旧缓存探针结果只能记 `ROUTER_UNVERIFIED`。首次验证建议使用临时或可恢复工作区。
 
 <details open>
-<summary><b>Pi / Pi-Web（已发布正式 NPM 包 <code>@ly-aios/deepstack@0.3.13</code>）</b></summary>
+<summary><b>Pi / Pi-Web（正式包 <code>@ly-aios/deepstack@0.3.14</code>）</b></summary>
 
 1. **通过 npm 安装正式包**（包含 `pi-package` 扩展、14 项技能、工作台前端及跨宿主适配器）：
 
@@ -48,7 +48,7 @@
 npm install -g @ly-aios/deepstack
 ```
 
-或直接下载 [GitHub Release v0.3.13](https://github.com/LY-AIOS/deepstack/releases/tag/v0.3.13) 附带的 `ly-aios-deepstack-0.3.13.tgz`（附 `SHA256SUMS` 校验文件与安装说明）。
+或从 GitHub Release 下载 `ly-aios-deepstack-0.3.14.tgz`（附 `SHA256SUMS` 校验文件与中文安装说明 [docs/INSTALL-v0.3.14.md](docs/INSTALL-v0.3.14.md)；正式 Tag/Release 与 npm 发布需显式授权）。**0.3.14 起 tarball 自包含插件清单与 Skill 引用文档，解包根可直接运行 `node scripts/check-plugin.mjs` 自检（期望 `OK plugin manifests=3 skills=14 route_cases=10`）**；v0.3.13 正式 tarball 曾因缺少这些文件在该步骤报 12 ERROR（Issue #36）。
 
 2. **通过源码安装器安装**（支持 `dev-link` 软链开发模式与 `--mode pinned` 不可变构建校验模式）：
 
@@ -171,7 +171,7 @@ node adapters/mcp-bridge/serve-gateway.mjs --config /path/to/bridge-config.json
 
 宿主能力的单一事实源是 [evals/hosts.json](evals/hosts.json)（探测协议见 [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md)，实机范围见 [docs/HOST-VALIDATION.md](docs/HOST-VALIDATION.md)）。
 
-- **当前版本验证边界**：`pi-web` 在 `0.3.13` 隔离实验环境下为 `PARTIAL_CURRENT`；`claude-code`、`codex-cli`、`pi-agent`、`dsh`、`zcode`、`minimax-code` 保持 `HISTORICAL_ONLY`。
+- **当前版本验证边界**：`0.3.14` 未进行新的真实宿主观测，全部宿主（含 `pi-web` 的 `0.3.13` 隔离实验观测与 `minimax-code` 的 `0.3.13` 观测，均已转为历史）为 `HISTORICAL_ONLY`；未确认能力继续顺序降级。
 - **历史证据不自动继承**：并行准入要求 `verifiedAtCurrentVersion=true` 且每个必需能力各自具备当前版本 PASS 证据（DS-0310-B）；未确认能力一律顺序降级（`skill-gate` 返回 `DECLINE`）。
 - **四级资格边界**：软件发布为 `RELEASED`；OPS 实验消费依据隔离实验真实证据；**OPS 生产消费** 与 **正式 Managed** 均为 `NOT_QUALIFIED` / `OFF`。
 
@@ -198,6 +198,9 @@ node adapters/mcp-bridge/serve-gateway.mjs --config /path/to/bridge-config.json
 | [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) | 可选 Pi / Pi-Web 原生 Extension 安装、配置与回滚指南 |
 | [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md) | 跨宿主连接网关配置、角色授权、Mini App 接入与技术顾问闭环 |
 | [docs/HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md) | 宿主验收流程与证据导入 |
+| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | 0.3.8 ↔ 0.3.13/0.3.14 跨版本兼容边界（`.tx.lock`、relay、断路器、MCP 网关跟踪范围） |
+| [docs/INSTALL-v0.3.14.md](docs/INSTALL-v0.3.14.md) | v0.3.14 中文安装说明与制品校验 |
+| [docs/VERIFICATION.md](docs/VERIFICATION.md) | 离线验证契约：源码开发门禁与公开分发制品门禁 |
 | [docs/V0.3.12-DESIGN.md](docs/V0.3.12-DESIGN.md) | 原生宿主薄适配设计归档与里程碑路线 |
 | [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) | 借鉴来源与实现边界 |
 | [CHANGELOG.md](CHANGELOG.md) | 完整版本变更记录 |
@@ -221,7 +224,13 @@ node scripts/offline-bench.mjs --markdown
 node scripts/host-acceptance.mjs suite
 ```
 
-`verify` 串联内建测试套件、结构检查、宿主注册表约束、质量门 fixture 与只读守卫；`node --test` 运行全部反例测试（并发、强杀、伪造证据）。贡献请保持核心零依赖与诚实证据原则；版本变更须同步所有发布清单（`check-plugin.mjs` 会拦截漂移）。
+公开分发制品门禁（实际 `npm pack` → 全新空目录解包验收，CI 同步执行）：
+
+```bash
+node scripts/release-artifact.mjs
+```
+
+`verify` 是源码开发门禁，串联内建测试套件、结构检查、宿主注册表约束、质量门 fixture 与只读守卫（依赖不随包分发的 `tests/`、`fixtures/` 与 CI 工作流，在安装包内会显式返回 `SOURCE_REPOSITORY_ONLY`）；`release-artifact` 验收公开制品本身：解包根 `check-plugin`、Skill 文档引用闭包、Pi-Web 扩展与 Skills 实际加载、MiniMax Code 暂存与运行依赖、包内 CLI 行为、文件清单/哈希/敏感信息与零外部依赖导入闭包。`node --test` 运行全部反例测试（并发、强杀、伪造证据）。贡献请保持核心零依赖与诚实证据原则；版本变更须同步所有发布清单（`check-plugin.mjs` 会拦截漂移）。
 
 ---
 

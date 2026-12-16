@@ -56,15 +56,15 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 
 安装器若发现未托管同名目录会拒绝覆盖或移除（除非显式 `--force`）。
 
-### 2.1 npm 分发状态（截至 2026-12-14）
+### 2.1 分发状态（截至 2026-12-16，v0.3.14 候选）
 
-DeepStack 当前**未发布到 npm**，`npm install deepstack` 不可用。已验证的安装路径即上文所述：取得源码（git clone 或官方 tarball）后运行 `install.mjs`。
+v0.3.13 曾以 `@ly-aios/deepstack@0.3.13` 发布到 npm 与 GitHub Release，但正式 tarball 缺少插件清单与 Skill 引用的文档（Issue #36：解包根 `check-plugin` 12 ERROR）。v0.3.14 修复了分发闭包；正式 Tag/Release 与 `npm publish` 仍需显式授权，本仓库不自行执行。
 
-npm 产品化就绪但发布阻塞（证据：`docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`）：
-
-- `npm pack --dry-run` 通过：113 个文件、解压约 944 KB，不含 tests/docs/凭据；完整清单、哈希与内容级敏感扫描结果见 `docs/evidence/v0.3.13/r2-02-npm-package-readiness.json`。
-- 发布身份（2026-12-15 用户决策）：npm 包名为 `@ly-aios/deepstack`；`private: true` 已移除，`publishConfig.access` 设为 `public`。插件身份仍为无作用域的 `deepstack`（`plugin.json`、`.claude-plugin`、`.zcode-plugin` 三处一致），`check-plugin` 比较 npm 名时剥离 scope，并有测试覆盖「允许 scope、禁止 basename 不一致」。
-- 仍阻塞项：**发布需显式授权** —— 未执行任何 `npm publish`；另外发布前需该 scope 的 npm 权限。
+- `package.json` 的 `files` 现包含 `.claude-plugin/`、`.zcode-plugin/` 与 Skill 引用闭包的 7 份 `docs/*.md`（以及 `CHANGELOG.md`）；不打包 `docs/evidence/`、`tests/`、`fixtures/`、`templates/` 等非运行时材料。解包根可直接运行 `node scripts/check-plugin.mjs`（期望 `OK plugin manifests=3 skills=14 route_cases=10`）。
+- 公开制品门禁 `node scripts/release-artifact.mjs` 执行真实 `npm pack` → 全新空目录解包 → 解包根 `check-plugin` → Skill 文档引用闭包 → Pi-Web 扩展与 Skills 实际加载 → MiniMax Code 暂存及运行依赖 → CLI 入口真实行为 → 文件清单/哈希/敏感信息/零外部依赖导入闭包；完整记录见 `docs/evidence/v0.3.14/release-artifact.json`。
+- `deepstack-verify` 不再作为公开 CLI 发布；`scripts/verify.mjs` 是源码仓库开发门禁，在安装包内会显式返回 `SOURCE_REPOSITORY_ONLY`（退出码 2）。安装与校验步骤见 `docs/INSTALL-v0.3.14.md`。
+- 发布身份不变：npm 包名为 `@ly-aios/deepstack`；`publishConfig.access` 为 `public`。插件身份仍为无作用域的 `deepstack`（`plugin.json`、`.claude-plugin`、`.zcode-plugin` 三处一致），`check-plugin` 比较 npm 名时剥离 scope，并有测试覆盖「允许 scope、禁止 basename 不一致」。
+- 仍阻塞项：**发布需显式授权** —— 未执行任何 `npm publish` 或正式 Tag；另外发布前需该 scope 的 npm 权限。
 - pi-web 包源解析已验证支持 `npm:` 前缀与绝对路径；官方安装为路径式（`install.mjs` → `<agent-dir>/extensions/`，已实测被 Pi-Web 0.22.2 加载），不依赖 npm 名称解析，名称占用不影响上述安装路径。
 
 ---
