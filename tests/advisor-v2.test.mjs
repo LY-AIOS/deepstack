@@ -147,15 +147,11 @@ test('advisor v2: material concerns bound correction rounds, deduplicate identic
   res = recordAdvisorV2Result(consult.state, { requestId: consult.requestId, outcome: 'ANSWERED', concerns: ['risk-b'], usage: 'UNKNOWN' });
   assert.equal(res.state.correctionRounds, 2);
   state = res.state;
-  consult = stepAndConsult('d3');
-  assert.equal(consult.action, 'consult');
-  res = recordAdvisorV2Result(consult.state, { requestId: consult.requestId, outcome: 'ANSWERED', concerns: ['risk-c'], usage: 'UNKNOWN' });
-  assert.equal(res.state.correctionRounds, 3);
-  state = res.state;
-  const exhausted = stepAndConsult('d4');
+  const exhausted = stepAndConsult('d3');
   assert.equal(exhausted.action, 'quiet');
   assert.equal(exhausted.reason, 'correction-rounds-exhausted');
   assert.equal(exhausted.requiresUserAttention, true);
+  assert.equal(exhausted.state.correctionRounds, 2, 'maxCorrectionRounds=2 never opens a third correction round');
 });
 
 test('advisor v2: per-turn and per-task budgets are enforced and persisted across turns', () => {

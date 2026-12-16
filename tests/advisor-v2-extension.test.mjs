@@ -323,3 +323,57 @@ test('advisor step digest ignores message id so repeated identical work deduplic
   const c = summarizeAssistantStepFromEvent({ messages: [{ role: 'assistant', id: 'msg-c', content: 'different text' }] });
   assert.notEqual(a.contentDigest, c.contentDigest);
 });
+test('advisor v2 Pi hooks: every completed assistant message in one run is one step and message_end/agent_end dedupe', async (t) => {
+  const { dir } = seedRepo(t, { sessionId: 'sess-multi', advisorMode: 'bounded-auto' });
+  const host = createMockPiHost({ sessionId: 'sess-multi', cwd: dir });
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'run a tool loop' });
+  const entry = ext.store.findBySessionId('sess-multi')[0];
+  // Real Pi AssistantMessage has no id; timestamp/responseId identifies the completed response.
+  const m1 = { role: 'assistant', timestamp: 1001, responseId: 'resp-1', content: [{ type: 'text', text: 'first' }, { type: 'toolCall', id: 't1', name: 'read' }] };
+  const m2 = { role: 'assistant', timestamp: 1002, responseId: 'resp-2', content: [{ type: 'text', text: 'second' }] };
+  const m3 = { role: 'assistant', timestamp: 1003, responseId: 'resp-3', content: [{ type: 'text', text: 'third' }, { type: 'toolCall', id: 't2', name: 'bash' }, { type: 'toolCall', id: 't3', name: 'read' }] };
+  await host.emit('message_end', { message: m1 });
+  await host.emit('message_end', { message: m2 });
+  await host.emit('agent_end', { messages: [{ role: 'user', timestamp: 900, content: 'run a tool loop' }, { role: 'toolResult', timestamp: 950, content: 'result' }, m1, m2, m3] });
+  assert.equal(entry.advisorV2.stepsThisTurn, 3, 'm1/m2 were counted at message_end, m3 at agent_end; duplicates skipped');
+  assert.equal(entry.advisorV2.totalSteps, 3);
+  assert.equal(entry.advisorV2.lastToolCallCount, 2, 'parallel tool calls stay one step');
+  await host.emit('agent_end', { messages: [m1, m2, m3] });
+  assert.equal(entry.advisorV2.stepsThisTurn, 3, 'replayed agent_end does not double count');
+  const state = JSON.parse(fs.readFileSync(path.join(dir, '.git', 'deepstack', 'advisor-v2-state.json'), 'utf8'));
+  assert.equal(state.stepsThisTurn, 3);
+});
+
+test('advisor v2 Pi hooks: corrupt persisted state fails closed without overwriting the corrupt file', async (t) => {
+  const { dir, dsDir } = seedRepo(t, { sessionId: 'sess-corrupt', advisorMode: 'bounded-auto' });
+  const stateFile = path.join(dsDir, 'advisor-v2-state.json');
+  fs.writeFileSync(stateFile, '{not valid json', 'utf8');
+  const host = createMockPiHost({ sessionId: 'sess-corrupt', cwd: dir });
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+  await host.emit('agent_end', { messages: [assistantMessage(1)] });
+  const entry = ext.store.findBySessionId('sess-corrupt')[0];
+  assert.equal(entry.advisorV2, null);
+  assert.ok(String(entry.advisorV2LoadError || '').includes('advisor-v2-state-corrupt'));
+  assert.equal(fs.readFileSync(stateFile, 'utf8'), '{not valid json');
+  assert.equal(fs.existsSync(path.join(dsDir, 'bridge-requests.json')), false);
+});
+
+test('advisor v2 Pi hooks: invalid saved advisorMode falls back to effective config off instead of manual', async (t) => {
+  const { dir, dsDir } = seedRepo(t, { sessionId: 'sess-prefs-invalid', advisorMode: null });
+  fs.writeFileSync(path.join(dsDir, 'workbench-prefs.json'), JSON.stringify({ schema: 1, advisorMode: 'bogus' }), 'utf8');
+  const host = createMockPiHost({ sessionId: 'sess-prefs-invalid', cwd: dir });
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+  const entry = ext.store.findBySessionId('sess-prefs-invalid')[0];
+  assert.equal(entry.advisorV2.mode, 'off');
+  assert.equal(entry.advisorV2.owner, 'none');
+  assert.equal(host.activeTools.includes('advisor_consult'), false);
+});

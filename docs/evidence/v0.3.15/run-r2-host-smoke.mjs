@@ -22,8 +22,10 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '../../..');
 const CLI = path.join(ROOT, 'scripts', 'deepstack.mjs');
-const PI_BIN = process.env.PI_BIN || '/Users/pwl/.local/bin/pi';
-const PIWEB_BIN = process.env.PIWEB_BIN || '/opt/homebrew/bin/pi-web';
+const PI_BIN = process.env.PI_BIN || path.join(os.homedir(), '.local', 'bin', 'pi');
+const PIWEB_BIN = process.env.PIWEB_BIN || ['/opt/homebrew/bin/pi-web', '/usr/local/bin/pi-web'].find((p) => fs.existsSync(p)) || 'pi-web';
+const PI_PROVIDER = process.env.PI_PROBE_PROVIDER || 'magpie';
+const PI_MODEL = process.env.PI_PROBE_MODEL || 'group/gm';
 
 function run(command, args, options = {}) {
   return spawnSync(command, args, { encoding: 'utf8', shell: false, timeout: 180_000, ...options });
@@ -73,7 +75,7 @@ function pkgVersion(pkgJson) {
 async function piCliRpcTurn(agentDir, work, lines) {
   const proc = spawn(PI_BIN, [
     '--mode', 'rpc', '--agent-dir', agentDir, '--offline', '--no-session',
-    '--no-tools', '--thinking', 'off', '--provider', 'magpie', '--model', 'group/gm',
+    '--no-tools', '--thinking', 'off', '--provider', PI_PROVIDER, '--model', PI_MODEL,
   ], {
     cwd: work,
     env: { ...process.env, HOME: path.dirname(agentDir), PI_CODING_AGENT_DIR: agentDir },
@@ -102,20 +104,59 @@ async function piCliRpcTurn(agentDir, work, lines) {
     return false;
   };
   const stateFile = path.join(work, '.git', 'deepstack', 'advisor-v2-state.json');
+  const registryFile = path.join(work, '.git', 'deepstack', 'bridge-requests.json');
   const readState = () => {
     try { return JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { return null; }
   };
+  // The external advisor identity is not a separate model process in this smoke: the script acts
+  // as the answering registry client (scripted no-concerns answer) so the real host hook path
+  // (request -> pause -> answer -> finalGate) is exercised end to end.
+  const answerTimer = setInterval(() => {
+    try {
+      const reg = JSON.parse(fs.readFileSync(registryFile, 'utf8'));
+      let changed = false;
+      for (const item of reg.requests || []) {
+        if (!item || item.status !== 'PENDING_ADVISOR') continue;
+        if (!String(item.executionKind || '').startsWith('advisor-v2-')) continue;
+        item.status = 'ANSWERED';
+        item.recommendation = 'no material concerns (scripted host-smoke advisor answer)';
+        item.risks = [];
+        item.verifications = [];
+        item.adopted = null;
+        item.answeredAt = new Date().toISOString();
+        changed = true;
+      }
+      if (changed) fs.writeFileSync(registryFile, JSON.stringify(reg, null, 2) + '\n', 'utf8');
+    } catch { /* registry not created yet or transient */ }
+  }, 100);
+  send({ id: 's0', type: 'get_state' });
+  await waitFor(() => lines.some((l) => l.includes('"id":"s0"')), 20_000);
+  const hostSessionId = parseJson(lines.find((l) => l.includes('"id":"s0"')))?.data?.sessionId || null;
+  // Bind the task/attempt/session record the same way a real controller would, so advisor
+  // requests pass the locked binding verification in the host extension.
+  const dsDir = path.join(work, '.git', 'deepstack');
+  fs.mkdirSync(dsDir, { recursive: true });
+  fs.writeFileSync(path.join(dsDir, 'bridge-session.json'), JSON.stringify({
+    schema: 1, status: 'CONNECTED', taskId: 'task-r2-smoke', attempt: 1, sessionRef: hostSessionId,
+  }, null, 2) + '\n', 'utf8');
   send({ id: 'c1', type: 'get_commands' });
   await waitFor(() => lines.some((l) => l.includes('"id":"c1"')), 20_000);
   const commands = parseJson(lines.find((l) => l.includes('"id":"c1"')))?.data?.commands ?? [];
   send({ id: 'p1', type: 'prompt', message: 'Reply with exactly OK' });
   await waitFor(() => lines.some((l) => l.includes('"id":"p1"')), 20_000);
-  const turn1 = await waitFor(() => (readState()?.totalSteps ?? 0) >= 1, 150_000);
+  const turn1 = await waitFor(() => {
+    const s = readState();
+    return (s?.totalSteps ?? 0) >= 1 && s?.finalGate?.status === 'CLEARED';
+  }, 180_000);
   const state1 = readState();
   send({ id: 'p2', type: 'prompt', message: 'Reply with exactly OK again' });
   await waitFor(() => lines.some((l) => l.includes('"id":"p2"')), 20_000);
-  const turn2 = await waitFor(() => (readState()?.totalSteps ?? 0) >= 2, 150_000);
+  const turn2 = await waitFor(() => {
+    const s = readState();
+    return (s?.turnId ?? 0) >= 2 && (s?.totalSteps ?? 0) >= 2 && s?.finalGate?.status === 'CLEARED';
+  }, 180_000);
   const state2 = readState();
+  clearInterval(answerTimer);
   const assistantEvents = lines
     .map((l) => parseJson(l))
     .filter((m) => m && m.type === 'message_end' && m.message?.role === 'assistant').length;
@@ -136,14 +177,18 @@ async function piCliRpcTurn(agentDir, work, lines) {
     state1: state1 ? {
       schema: state1.schema, mode: state1.mode, owner: state1.owner, turnId: state1.turnId,
       stepsThisTurn: state1.stepsThisTurn, totalSteps: state1.totalSteps, callsThisTurn: state1.callsThisTurn,
-      finalGate: state1.finalGate?.status || null,
+      finalGate: state1.finalGate?.status || null, finalGateReason: state1.finalGate?.reason || null,
+      lastOutcomeStatus: state1.lastOutcome?.status || null, lastFailureReason: state1.lastOutcome?.failureReason || null,
     } : null,
     state2: state2 ? {
       schema: state2.schema, mode: state2.mode, owner: state2.owner, turnId: state2.turnId,
       stepsThisTurn: state2.stepsThisTurn, totalSteps: state2.totalSteps, callsThisTurn: state2.callsThisTurn,
-      finalGate: state2.finalGate?.status || null,
+      finalGate: state2.finalGate?.status || null, finalGateReason: state2.finalGate?.reason || null,
+      lastOutcomeStatus: state2.lastOutcome?.status || null, lastFailureReason: state2.lastOutcome?.failureReason || null,
     } : null,
     newTurnReset: Boolean(state1 && state2 && state1.turnId !== state2.turnId && state2.stepsThisTurn === 1 && state2.totalSteps === 2),
+    finalReviewCleared: Boolean(state1?.finalGate?.status === 'CLEARED' && state2?.finalGate?.status === 'CLEARED'),
+    advisorAnswerSource: 'scripted registry answer by smoke script (not a separate advisor model call)',
     stderr: stderr.slice(0, 500),
   };
 }
@@ -224,7 +269,7 @@ async function main() {
     const piWork = path.join(lab, 'pi-work');
     fs.mkdirSync(piAgent, { recursive: true });
     fs.mkdirSync(piWork, { recursive: true });
-    initWorkRepo(piWork, { advisorMode: 'manual' });
+    initWorkRepo(piWork, { advisorMode: 'bounded-auto' });
     const plan = cli(['plan', '--host', 'pi', '--agent-dir', piAgent, '--source-root', ROOT]);
     const install = cli(['install', '--host', 'pi', '--agent-dir', piAgent, '--source-root', ROOT, '--apply']);
     const statusBefore = cli(['status', '--host', 'pi', '--agent-dir', piAgent]);
@@ -241,7 +286,8 @@ async function main() {
     const statusUninstalled = cli(['status', '--host', 'pi', '--agent-dir', piAgent]);
     const piResult = {
       hostVersion: piVersion,
-      modelIdentity: 'magpie/group/gm via http://127.0.0.1:3425/v1 (Pi configured local profile)',
+      modelIdentity: `${PI_PROVIDER}/${PI_MODEL} via the Pi configured local profile`,
+      advisorMode: 'bounded-auto',
       isolatedAgentDir: true,
       planOk: plan.json?.ok === true,
       installOk: install.json?.ok === true,
@@ -268,6 +314,9 @@ async function main() {
     const statusWeb = cli(['status', '--host', 'pi-web', '--agent-dir', webAgent]);
     const statusPiShared = cli(['status', '--host', 'pi', '--agent-dir', webAgent]);
     const webHost = await piwebSmoke(webAgent, webWork);
+    if (webHost?.skills?.deepstackFilePath) {
+      webHost.skills.deepstackFilePath = webHost.skills.deepstackFilePath.split(lab).join('<lab>');
+    }
     const webUninstall = cli(['uninstall', '--host', 'pi-web', '--agent-dir', webAgent, '--apply', '--force-remove']);
     const piWebResult = {
       hostVersion: piWebVersion,
@@ -297,23 +346,31 @@ async function main() {
         : 'No minimax/minimax-code/mcode CLI binary on this macOS host (Desktop app only); MCode CLI install/runtime/Goal/Skills/MCP/Headless evidence cannot be produced here.',
     };
 
+    const piFamilyOk = piResult.planOk && piResult.installOk && piResult.host?.commands?.skills?.length === 14
+      && piResult.host?.newTurnReset === true && piResult.host?.finalReviewCleared === true
+      && piWebResult.host?.ready === true && piWebResult.host?.skills?.count === 14
+      && piWebResult.host?.skills?.fromAgentDir === true;
+    const mcodeExecuted = mcodeCli.result === 'PASS';
     const evidence = {
       schema: 1,
       recordedAt: new Date().toISOString(),
       candidate: { sha: head, tree },
-      hostPlatform: process.platform + ' ' + process.release?.name + ' ' + os.arch() + ', node ' + process.version,
+      hostPlatform: process.platform + ' ' + os.arch() + ', node ' + process.version,
       piCli: piResult,
       piWeb: piWebResult,
       mcodeCli,
-      ok: piResult.planOk && piResult.installOk && piResult.host?.commands?.skills?.length === 14
-        && piResult.host?.newTurnReset === true && piWebResult.host?.ready === true
-        && piWebResult.host?.skills?.count === 14 && piWebResult.host?.skills?.fromAgentDir === true,
+      piFamilyOk,
+      r2Gate: mcodeExecuted && piFamilyOk ? 'PASS' : 'BLOCKED',
+      blockedReasons: mcodeExecuted ? [] : ['mcode-cli-unavailable'],
+      // ok is deliberately false while any required R2 host (MCode CLI) is BLOCKED.
+      ok: piFamilyOk && mcodeExecuted,
     };
     if (outPath) {
       fs.mkdirSync(path.dirname(outPath), { recursive: true });
       fs.writeFileSync(outPath, JSON.stringify(evidence, null, 2) + '\n', 'utf8');
     }
     console.log(JSON.stringify(evidence, null, 2));
+    if (!evidence.ok) process.exitCode = 1;
   } finally {
     fs.rmSync(lab, { recursive: true, force: true });
   }

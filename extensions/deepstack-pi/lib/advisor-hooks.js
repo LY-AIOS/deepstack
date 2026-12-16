@@ -4,36 +4,56 @@
  */
 import crypto from 'node:crypto';
 
+/** Summarize one completed assistant message (never tool results or streaming fragments). */
+export function summarizeAssistantMessage(msg) {
+  if (!msg || typeof msg !== 'object') return null;
+  const role = msg.role || msg.type;
+  if (role !== 'assistant') return null;
+  let text = '';
+  if (typeof msg.content === 'string') text = msg.content;
+  else if (Array.isArray(msg.content)) {
+    text = msg.content
+      .map((part) => (typeof part === 'string' ? part : (part && typeof part.text === 'string' ? part.text : '')))
+      .join('\n');
+  } else if (typeof msg.text === 'string') text = msg.text;
+  // Real Pi AssistantMessage has no id field; responseId/timestamp are stable per response and
+  // let message_end and agent_end deduplicate the same message without relying on list indexes.
+  const rawId = msg.id || msg.messageId || msg.uuid || msg.responseId
+    || (Number.isFinite(msg.timestamp) ? `ts-${msg.timestamp}` : null);
+  const messageId = rawId === null || rawId === undefined ? null : String(rawId);
+  // Fingerprint the substantive content only, so repeated identical work is deduplicated
+  // even when the host assigns a fresh message id to each step.
+  const contentDigest = crypto.createHash('sha256').update(text).digest('hex').slice(0, 24);
+  return { messageId, contentDigest, toolCallCount: countToolCalls(msg), textPreview: text.slice(0, 1200) };
+}
+
+function countToolCalls(msg) {
+  let toolCallCount = 0;
+  if (Array.isArray(msg.toolCalls)) toolCallCount = msg.toolCalls.length;
+  else if (Array.isArray(msg.tool_calls)) toolCallCount = msg.tool_calls.length;
+  if (Array.isArray(msg.content)) {
+    const parts = msg.content
+      .filter((part) => part && (part.type === 'tool_use' || part.type === 'toolCall' || part.type === 'tool_call')).length;
+    if (parts > toolCallCount) toolCallCount = parts;
+  }
+  return toolCallCount;
+}
+
+/** Extract every completed assistant message in an agent_end event, in order. */
+export function summarizeAssistantStepsFromEvent(event = {}) {
+  const messages = Array.isArray(event?.messages) ? event.messages : [];
+  const steps = [];
+  for (const msg of messages) {
+    const step = summarizeAssistantMessage(msg);
+    if (step) steps.push(step);
+  }
+  return steps;
+}
+
 /** Extract the last completed assistant message from a real Pi agent_end event. */
 export function summarizeAssistantStepFromEvent(event = {}) {
-  const messages = Array.isArray(event?.messages) ? event.messages : [];
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const msg = messages[i];
-    if (!msg || typeof msg !== 'object') continue;
-    const role = msg.role || msg.type;
-    if (role !== 'assistant') continue;
-    let text = '';
-    if (typeof msg.content === 'string') text = msg.content;
-    else if (Array.isArray(msg.content)) {
-      text = msg.content
-        .map((part) => (typeof part === 'string' ? part : (part && typeof part.text === 'string' ? part.text : '')))
-        .join('\n');
-    } else if (typeof msg.text === 'string') text = msg.text;
-    let toolCallCount = 0;
-    if (Array.isArray(msg.toolCalls)) toolCallCount = msg.toolCalls.length;
-    else if (Array.isArray(msg.tool_calls)) toolCallCount = msg.tool_calls.length;
-    if (Array.isArray(msg.content)) {
-      const parts = msg.content
-        .filter((part) => part && (part.type === 'tool_use' || part.type === 'toolCall' || part.type === 'tool_call')).length;
-      if (parts > toolCallCount) toolCallCount = parts;
-    }
-    const messageId = msg.id || msg.messageId || msg.uuid || `idx-${i}`;
-    // Fingerprint the substantive content only, so repeated identical work is deduplicated
-    // even when the host assigns a fresh message id to each step.
-    const contentDigest = crypto.createHash('sha256').update(text).digest('hex').slice(0, 24);
-    return { messageId: String(messageId), contentDigest, toolCallCount };
-  }
-  return null;
+  const steps = summarizeAssistantStepsFromEvent(event);
+  return steps.length > 0 ? steps[steps.length - 1] : null;
 }
 
 /** Effective advisor mode: explicit workbench preference wins, otherwise effective config (default off). */

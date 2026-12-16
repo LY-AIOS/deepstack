@@ -160,7 +160,7 @@ export async function loadWorkbenchPrefsAsync(dsDir) {
   const prefs = await readJsonOrNullAsync(path.join(dsDir, 'workbench-prefs.json'));
   if (!prefs || typeof prefs !== 'object') return null;
   return {
-    advisorMode: ['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? prefs.advisorMode : 'manual',
+    advisorMode: ['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? prefs.advisorMode : null,
     searchRewriteEnabled: prefs.searchRewriteEnabled === true,
     locale: prefs.locale === 'zh' || prefs.locale === 'en' ? prefs.locale : null,
   };
@@ -172,7 +172,7 @@ export async function saveWorkbenchPrefsAsync(dsDir, prefs = {}) {
     await fs.mkdir(dsDir, { recursive: true });
     const safe = {
       schema: 1,
-      advisorMode: ['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? prefs.advisorMode : 'manual',
+      ...(['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? { advisorMode: prefs.advisorMode } : {}),
       searchRewriteEnabled: prefs.searchRewriteEnabled === true,
       ...((prefs.locale === 'zh' || prefs.locale === 'en') ? { locale: prefs.locale } : {}),
       updatedAt: new Date().toISOString(),

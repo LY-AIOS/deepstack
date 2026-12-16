@@ -855,3 +855,81 @@ test('Pi-family install refuses to overwrite unmanaged agent-dir skills without 
   assert.equal(blocked2.status, 1);
   assert.equal(fs.readFileSync(foreignDoc, 'utf8'), 'user custom doc\n');
 });
+test('Pi-family cross-version upgrade replaces managed docs/skills and rollback restores agentDir resources', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const docRel = path.join('docs', 'HOST-CAPABILITIES.md');
+  const skillRel = path.join('skills', 'deepstack', 'SKILL.md');
+  fs.appendFileSync(path.join(sourceB, docRel), '\n<!-- v15 doc -->\n');
+  fs.appendFileSync(path.join(sourceB, skillRel), '\n<!-- v15 skill -->\n');
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-resource-upgrade');
+  const agentDoc = path.join(agentDir, docRel);
+  const agentSkill = path.join(agentDir, skillRel);
+
+  const installed = parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact']));
+  assert.equal(installed.ok, true);
+  assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceA, docRel), 'utf8'));
+  assert.equal(fs.readFileSync(agentSkill, 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));
+
+  const upgraded = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']));
+  assert.equal(upgraded.ok, true, 'managed old docs/skills must be replaceable without --force');
+  assert.equal(upgraded.version, '0.3.15');
+  assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceB, docRel), 'utf8'));
+  assert.equal(fs.readFileSync(agentSkill, 'utf8'), fs.readFileSync(path.join(sourceB, skillRel), 'utf8'));
+  let status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.deepEqual(status.driftReasons, []);
+
+  const rolledBack = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']));
+  assert.equal(rolledBack.ok, true);
+  assert.equal(rolledBack.agentResourcesRestored, true);
+  assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceA, docRel), 'utf8'));
+  assert.equal(fs.readFileSync(agentSkill, 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));
+  status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.deepEqual(status.driftReasons, []);
+
+  // A locally modified managed doc still requires explicit --force to overwrite.
+  fs.appendFileSync(agentDoc, '\nlocal user edit\n');
+  const blocked = runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']);
+  assert.equal(blocked.status, 1);
+  assert.ok(JSON.parse(blocked.stdout).plan.blockers.includes('unmanaged-agent-resource:docs/HOST-CAPABILITIES.md'));
+  const forced = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--force', '--compact']));
+  assert.equal(forced.ok, true);
+  assert.equal(forced.version, '0.3.15');
+  assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceB, docRel), 'utf8'));
+
+  // Content drift inside an installed agent-dir skill is detected, not hidden behind existence checks.
+  fs.appendFileSync(agentSkill, '\nlocal skill edit\n');
+  status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_DRIFT');
+  assert.ok(status.driftReasons.includes('agent-skills-drift'));
+});
+
+test('minimax-code plan blocks missing docs closure and mid-stage upgrade failure restores the previous managed install', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const missingDocs = cloneSource(t, { version: '0.3.15' });
+  fs.rmSync(path.join(missingDocs, 'docs', 'HOST-CAPABILITIES.md'));
+  const missingPlan = runCli(['plan', '--host', 'minimax-code', '--agent-dir', path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-minimax-missing-docs'), '--source-root', missingDocs, '--compact']);
+  assert.equal(missingPlan.status, 1);
+  assert.ok(JSON.parse(missingPlan.stdout).blockers.includes('minimax-source-missing:docs/HOST-CAPABILITIES.md'));
+
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-minimax-failed-upgrade');
+  const targetDir = path.join(path.resolve(agentDir), 'plugins', 'deepstack');
+  assert.equal(parseStdout(runCli(['install', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact'])).ok, true);
+
+  // Plan still passes (existence check), but staging fails after replacing the target directory.
+  const brokenMcp = path.join(sourceB, 'adapters', 'mcp-bridge', 'mcp-stdio-server.mjs');
+  fs.rmSync(brokenMcp);
+  fs.mkdirSync(brokenMcp);
+  const failed = runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']);
+  assert.equal(failed.status, 1);
+  const payload = JSON.parse(failed.stdout);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.rolledBackOnFailure, true);
+  const status = parseStdout(runCli(['status', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.equal(status.version, '0.3.14');
+  assert.equal(fs.existsSync(path.join(targetDir, '.minimax-plugin', 'plugin.json')), true);
+});

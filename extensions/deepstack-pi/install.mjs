@@ -111,7 +111,30 @@ function isOwnedSkillDir(dir) {
   return owner?.managedBy === 'deepstack-pi-installer';
 }
 
-function agentResourcePlan(sourceRoot, agentDir, force) {
+function sha256DirectoryOrNull(dir) {
+  const files = [];
+  const walk = (current, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.name === SKILL_OWNER_FILE) continue;
+      const full = path.join(current, entry.name);
+      const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) { files.push(`l:${nextRel}`); continue; }
+      if (entry.isDirectory()) { walk(full, nextRel); continue; }
+      if (entry.isFile()) {
+        const sha = sha256FileOrNull(full);
+        if (!sha) return;
+        files.push(`f:${nextRel}:${sha}`);
+      }
+    }
+  };
+  walk(dir, '');
+  return files.length > 0 ? crypto.createHash('sha256').update(files.join('\n')).digest('hex') : null;
+}
+
+function agentResourcePlan(sourceRoot, agentDir, force, marker = null) {
   const skills = [];
   const files = [];
   const blockers = [];
@@ -128,6 +151,9 @@ function agentResourcePlan(sourceRoot, agentDir, force) {
     }
   }
   const rels = [...SKILL_DOC_CLOSURE, 'evals/hosts.json', 'evals/goal-adapters.json'];
+  const prevFiles = new Map((Array.isArray(marker?.agentResources?.files) ? marker.agentResources.files : [])
+    .filter((item) => item && typeof item.rel === 'string')
+    .map((item) => [item.rel, typeof item.sha256 === 'string' ? item.sha256 : null]));
   for (const rel of rels) {
     const src = path.join(sourceRoot, rel);
     if (!fs.existsSync(src)) continue;
@@ -135,8 +161,10 @@ function agentResourcePlan(sourceRoot, agentDir, force) {
     const dest = path.join(agentDir, rel);
     const destStat = safeLstat(dest);
     if (destStat && !force) {
-      const same = destStat.isFile() && sha && sha256FileOrNull(dest) === sha;
-      if (!same) blockers.push(`unmanaged-agent-resource:${rel}`);
+      const currentSha = destStat.isFile() ? sha256FileOrNull(dest) : null;
+      const sameSource = Boolean(currentSha) && currentSha === sha;
+      const managedPrevious = Boolean(currentSha) && prevFiles.has(rel) && prevFiles.get(rel) === currentSha;
+      if (!sameSource && !managedPrevious) blockers.push(`unmanaged-agent-resource:${rel}`);
     }
     files.push({ rel, sha256: sha });
   }
@@ -144,6 +172,7 @@ function agentResourcePlan(sourceRoot, agentDir, force) {
 }
 
 function stageAgentResources(sourceRoot, agentDir, plan) {
+  const skillDigests = {};
   for (const name of plan.skills) {
     const dest = path.join(agentDir, 'skills', name);
     fs.rmSync(dest, { recursive: true, force: true });
@@ -152,6 +181,7 @@ function stageAgentResources(sourceRoot, agentDir, plan) {
     fs.writeFileSync(path.join(dest, SKILL_OWNER_FILE), `${JSON.stringify({
       managedBy: 'deepstack-pi-installer', skill: name, installedAt: new Date().toISOString(),
     }, null, 2)}\n`, 'utf8');
+    skillDigests[name] = sha256DirectoryOrNull(dest);
   }
   for (const item of plan.files) {
     const src = path.join(sourceRoot, item.rel);
@@ -159,6 +189,7 @@ function stageAgentResources(sourceRoot, agentDir, plan) {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
   }
+  return { skillDigests };
 }
 
 function cleanupAgentResources(marker, agentDir) {
@@ -380,7 +411,7 @@ async function run() {
       process.exit(1);
     }
 
-    const agentResPlan = agentResourcePlan(sourceRoot, opts.agentDir, opts.force);
+    const agentResPlan = agentResourcePlan(sourceRoot, opts.agentDir, opts.force, marker);
     if (agentResPlan.blockers.length > 0) {
       console.error(`install: refusing to overwrite unmanaged agent resources (${agentResPlan.blockers.join(', ')}) without --force`);
       process.exit(1);
@@ -408,7 +439,7 @@ async function run() {
         fs.writeFileSync(manifestOutPath, `${JSON.stringify(fullManifest, null, 2)}\n`, 'utf8');
       }
       const stagedSkills = stagePiSkillsClosure(sourceRoot, targetDir);
-      stageAgentResources(sourceRoot, opts.agentDir, agentResPlan);
+      const stagedAgentResources = stageAgentResources(sourceRoot, opts.agentDir, agentResPlan);
       fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion, { withSkills: stagedSkills.staged }), 'utf8');
       fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry, runtimeConfig), 'utf8');
       fs.writeFileSync(
@@ -423,7 +454,7 @@ async function run() {
           entrySha256,
           skillsCount: stagedSkills.skillsCount,
           skillsStaged: stagedSkills.staged,
-          agentResources: { skills: agentResPlan.skills, files: agentResPlan.files },
+          agentResources: { skills: agentResPlan.skills, files: agentResPlan.files, skillDigests: stagedAgentResources.skillDigests },
           ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount, buildManifestPath: manifestOutPath } : {}),
           gitStatus: gitInfo.status,
           gitReason: gitInfo.reason,

@@ -249,11 +249,13 @@ async function main() {
         '--compact',
       ], sourceRoot);
       if (!ran.ok) {
-        const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir });
+        const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true });
         emit({
           ok: false, action: 'upgrade', applied: false, host: plan.host, agentDir: plan.agentDir,
           targetDir: plan.targetDir, backupDir: backup.backupDir, native: ran.native,
           stderr: ran.stderr, exitCode: ran.exitCode, rolledBackOnFailure: restored.ok === true,
+          restoreReason: restored.ok === true ? null : restored.reason || null,
+          agentResourcesRestored: restored.agentResourcesRestored === true,
         }, opts.compact);
         process.exit(1);
       }
@@ -283,10 +285,12 @@ async function main() {
         fromVersion: plan.fromVersion, version: plan.version, mode, staged, marker,
       }, opts.compact);
     } catch (error) {
-      const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir });
+      const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true });
       emit({
         ok: false, action: 'upgrade', applied: false, reason: error?.message || String(error),
         rolledBackOnFailure: restored.ok === true,
+        restoreReason: restored.ok === true ? null : restored.reason || null,
+        agentResourcesRestored: restored.agentResourcesRestored === true,
       }, opts.compact);
       process.exit(1);
     }
@@ -314,6 +318,7 @@ async function main() {
       ok: true, action: 'rollback', applied: true, host: plan.host, hostFamily: plan.hostFamily,
       agentDir: plan.agentDir, targetDir: plan.targetDir,
       fromVersion: plan.currentVersion, restoredVersion: restored.restoredVersion,
+      agentResourcesRestored: restored.agentResourcesRestored === true,
     }, opts.compact);
     return;
   }
