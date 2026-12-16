@@ -88,8 +88,9 @@ function initWorkRepo(work) {
   mustRun('git', ['commit', '-qm', 'init'], { cwd: work });
 }
 function seedModelProfile(agentDir) {
-  // Only the non-secret model catalog is copied into the isolated temp profile for get_commands;
-  // auth.json/credentials are intentionally never copied into temp or evidence.
+  // Copy models.json into the isolated temp profile for get_commands; auth.json is never copied.
+  // models.json may contain provider apiKey fields: it stays only in the temp profile (deleted in finally)
+  // and is never written into evidence or the repository.
   const src = path.join(os.homedir(), '.pi', 'agent', 'models.json');
   if (!fs.existsSync(src)) return false;
   fs.copyFileSync(src, path.join(agentDir, 'models.json'));
