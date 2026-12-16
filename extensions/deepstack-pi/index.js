@@ -1539,10 +1539,10 @@ export function createDeepStackExtension(options = {}) {
     }
 
     if (typeof pi.registerTool === 'function') {
-      const existingAdvisorTool = typeof pi.getAllTools === 'function'
-        && Array.isArray(pi.getAllTools())
-        && pi.getAllTools().some((tool) => tool && tool.name === 'advisor_consult');
-      if (!existingAdvisorTool) {
+      // Registration happens during extension loading, where host action APIs (getActiveTools,
+      // getAllTools, setActiveTools) are not initialized yet. Tool exposure is toggled later in
+      // before_agent_start; a host already owning advisor_consult keeps it (native preferred).
+      try {
         pi.registerTool({
           name: 'advisor_consult',
           description: '只读、有界地向技术顾问咨询当前工作与风险（仅在按需 manual 模式暴露）。',
@@ -1607,6 +1607,8 @@ export function createDeepStackExtension(options = {}) {
             }
           },
         });
+      } catch {
+        // A host that already owns advisor_consult keeps its native tool (native preferred).
       }
     }
 
