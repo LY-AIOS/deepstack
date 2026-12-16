@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "stage": "R3",
-  "generatedAt": "2026-12-16T10:40:38.599Z",
+  "generatedAt": "2026-12-16T11:13:39.127Z",
   "candidate": {
-    "sha": "39e77e3b47beda97a5e656221e3ea8bc4ee52275",
-    "tree": "66015cfe738aeaf989750f6a558e0f98266f1fef",
+    "sha": "8b6884c72d8a5c34b027940ec572fe0e9a7b1167",
+    "tree": "fcd8dd00605ae578ebc8a3206f1921606005eed6",
     "workingTreeClean": true
   },
   "runtime": {
@@ -14,10 +14,10 @@
     "module": "lib/workbench-view.mjs + extensions/deepstack-pi/web/workbench.js"
   },
   "summary": {
-    "assertions": 72,
-    "passed": 72,
+    "assertions": 74,
+    "passed": 74,
     "failed": 0,
-    "screenshots": 22,
+    "screenshots": 23,
     "consoleErrors": 0,
     "pageErrors": 0
   },
@@ -197,6 +197,93 @@
       "detail": null
     },
     {
+      "name": "EN 480: stage badges and tabs do not overlap or clip",
+      "pass": true,
+      "detail": {
+        "overlaps": [],
+        "clipped": [],
+        "offscreen": 0,
+        "tabOverlaps": [],
+        "tabClipped": [],
+        "widths": [
+          [
+            "Goal",
+            39,
+            37,
+            37
+          ],
+          [
+            "Execution",
+            72,
+            70,
+            70
+          ],
+          [
+            "Verification",
+            78,
+            76,
+            76
+          ],
+          [
+            "Review",
+            54,
+            52,
+            52
+          ],
+          [
+            "Acceptance",
+            254,
+            252,
+            252
+          ]
+        ]
+      }
+    },
+    {
+      "name": "EN 320: stage badges and tabs do not overlap or clip",
+      "pass": true,
+      "detail": {
+        "overlaps": [],
+        "clipped": [],
+        "offscreen": 0,
+        "tabOverlaps": [],
+        "tabClipped": [],
+        "tabs": [
+          {
+            "text": "Overview",
+            "w": 66,
+            "scrollW": 66,
+            "clientW": 66
+          },
+          {
+            "text": "Tasks",
+            "w": 41,
+            "scrollW": 41,
+            "clientW": 41
+          },
+          {
+            "text": "Collaboration",
+            "w": 84,
+            "scrollW": 84,
+            "clientW": 84
+          },
+          {
+            "text": "Quality",
+            "w": 48,
+            "scrollW": 48,
+            "clientW": 48
+          },
+          {
+            "text": "Insights",
+            "w": 53,
+            "scrollW": 53,
+            "clientW": 53
+          }
+        ],
+        "rootWidth": 320
+      }
+    },
+    {
       "name": "keyboard: ArrowRight moves tab selection and focus",
       "pass": true,
       "detail": {
@@ -295,7 +382,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "msg-mxq01vsa-7db079",
+        "commandId": "msg-mxq18bx1-a08862",
         "kind": "message",
         "target": {
           "taskId": "T-02",
@@ -316,10 +403,10 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "proposal-mxq01vwe-eb84a5",
+        "commandId": "proposal-mxq18c17-b6ce01",
         "kind": "propose",
         "target": {
-          "taskId": "T-678",
+          "taskId": "T-618",
           "projectId": "p1",
           "attempt": null
         },
@@ -345,7 +432,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "cmd-mxq01w2v-8bf0e6",
+        "commandId": "cmd-mxq18c7o-14c42a",
         "kind": "stop",
         "target": {
           "taskId": "T-02",
@@ -502,8 +589,8 @@
       "name": "candidate.bound-to-head-tree",
       "pass": true,
       "observed": {
-        "sha": "39e77e3b47beda97a5e656221e3ea8bc4ee52275",
-        "tree": "66015cfe738aeaf989750f6a558e0f98266f1fef",
+        "sha": "8b6884c72d8a5c34b027940ec572fe0e9a7b1167",
+        "tree": "fcd8dd00605ae578ebc8a3206f1921606005eed6",
         "workingTreeClean": true
       }
     }
@@ -558,8 +645,14 @@
     {
       "name": "local-overview-en-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-en-480.png",
-      "bytes": 56639,
-      "sha256": "a4042fbab712e26de9386b7c0d147116b364d8e7f82e359436bd2fc47a9c1ac9"
+      "bytes": 57038,
+      "sha256": "f77e5b08e36cc328b1fd845cfd7b2cab65e37601880d26ca42181e1b169d6a76"
+    },
+    {
+      "name": "local-overview-en-320.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-en-320.png",
+      "bytes": 51374,
+      "sha256": "0a942a9fd353996b123f6322d9ec68ef8b8c48cc09f33503a0bbf853ec3815e9"
     },
     {
       "name": "remote-overview-480.png",
@@ -606,8 +699,8 @@
     {
       "name": "s02-stop-confirm-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s02-stop-confirm-480.png",
-      "bytes": 68709,
-      "sha256": "99475b12fa31a66baa536529f9c2a568e71116c15671599a9623161cfe592c91"
+      "bytes": 68572,
+      "sha256": "484fa5823dad41f680225ce17633e0193055ee7e1261bfb8c01c47dc4ade936e"
     },
     {
       "name": "s03-unknown-receipt-480.png",
@@ -642,8 +735,8 @@
     {
       "name": "local-overview-320.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-320.png",
-      "bytes": 52641,
-      "sha256": "19dc80702a569f5fe03a3f1317926cb31f653c8dd629fe2ecb7f3cf34d84a71f"
+      "bytes": 49806,
+      "sha256": "1829b069df817973a14aa638e8d4c0a9fd92ca7562e6e7bff99856b7f31a8af0"
     },
     {
       "name": "local-insights-320.png",
