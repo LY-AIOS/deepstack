@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-16T05:37:25.346Z",
+  "candidate": {
+    "sha": "13bf235fc26b59421439cab134a6c85a5b95f752",
+    "tree": "583c8392923a1d982b4424c933f6dfd8d2bec6ca"
+  },
+  "hostPlatform": "darwin node arm64, node v26.13.0",
+  "piCli": {
+    "hostVersion": "1.10.0",
+    "modelIdentity": "magpie/group/gm via http://127.0.0.1:3425/v1 (Pi configured local profile)",
+    "isolatedAgentDir": true,
+    "planOk": true,
+    "installOk": true,
+    "statusInstalled": "INSTALLED_HEALTHY",
+    "agentSkillsStaged": 14,
+    "host": {
+      "commands": {
+        "extension": [
+          "deepstack",
+          "deepstack-batch",
+          "deepstack-rollback-check",
+          "deepstack-status"
+        ],
+        "skills": [
+          "skill:architect",
+          "skill:arena",
+          "skill:deep-fix",
+          "skill:deepstack",
+          "skill:goal",
+          "skill:interrogate",
+          "skill:pickup",
+          "skill:principles",
+          "skill:quality-gate",
+          "skill:refactor",
+          "skill:reflect",
+          "skill:ship",
+          "skill:swarm",
+          "skill:tdd"
+        ]
+      },
+      "turn1Observed": true,
+      "turn2Observed": true,
+      "assistantMessageEvents": 2,
+      "agentEndEvents": 2,
+      "state1": {
+        "schema": 1,
+        "mode": "manual",
+        "owner": "extension",
+        "turnId": 1,
+        "stepsThisTurn": 1,
+        "totalSteps": 1,
+        "callsThisTurn": 0,
+        "finalGate": "OPEN"
+      },
+      "state2": {
+        "schema": 1,
+        "mode": "manual",
+        "owner": "extension",
+        "turnId": 2,
+        "stepsThisTurn": 1,
+        "totalSteps": 2,
+        "callsThisTurn": 0,
+        "finalGate": "OPEN"
+      },
+      "newTurnReset": true,
+      "stderr": ""
+    },
+    "statusAfterTurns": "INSTALLED_HEALTHY",
+    "uninstall": {
+      "ok": true,
+      "removedSkills": [
+        "architect",
+        "arena",
+        "deep-fix",
+        "deepstack",
+        "goal",
+        "interrogate",
+        "pickup",
+        "principles",
+        "quality-gate",
+        "refactor",
+        "reflect",
+        "ship",
+        "swarm",
+        "tdd"
+      ],
+      "targetRemoved": true,
+      "agentSkillRemoved": true,
+      "statusAfter": "NOT_INSTALLED"
+    }
+  },
+  "piWeb": {
+    "hostVersion": "0.22.2",
+    "installOk": true,
+    "status": "INSTALLED_HEALTHY",
+    "sharedProfileStatusForPi": "INSTALLED_HEALTHY",
+    "profileDedup": true,
+    "host": {
+      "ready": true,
+      "commandsOk": true,
+      "extensionCommands": [
+        "deepstack",
+        "deepstack-batch",
+        "deepstack-rollback-check",
+        "deepstack-status"
+      ],
+      "skillCommandCount": 14,
+      "deepstackSkillCommand": true,
+      "skills": {
+        "count": 14,
+        "deepstackFilePath": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r2-host-ZJOWTv/web-agent/skills/deepstack/SKILL.md",
+        "fromAgentDir": true,
+        "skillContentOk": true
+      }
+    },
+    "uninstall": {
+      "ok": true,
+      "targetRemoved": true,
+      "agentSkillRemoved": true
+    }
+  },
+  "mcodeCli": {
+    "result": "BLOCKED",
+    "binaries": {
+      "minimax": null,
+      "minimax-code": null,
+      "mcode": null
+    },
+    "note": "No minimax/minimax-code/mcode CLI binary on this macOS host (Desktop app only); MCode CLI install/runtime/Goal/Skills/MCP/Headless evidence cannot be produced here."
+  },
+  "ok": true
+}
