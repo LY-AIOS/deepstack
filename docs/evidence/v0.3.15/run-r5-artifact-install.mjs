@@ -276,7 +276,17 @@ try {
     const allow = opts.allowUserProfile ? ['--allow-user-profile'] : [];
     const env = envFor(home);
     const plan = cliJson(candCli, ['plan', ...common, '--source-root', candRoot, ...allow], { env });
-    const baseInstall = cliJson(baseCli, ['install', ...common, '--source-root', baseRoot, ...allow, '--apply'], { env });
+    let baseInstall;
+    if (opts.legacyPiInstall) {
+      const legacyRes = run(process.execPath, [
+        path.join(baseRoot, 'extensions', 'deepstack-pi', 'install.mjs'),
+        '--agent-dir', agentDir, '--install', '--source-root', baseRoot, '--compact',
+      ], { env, timeout: 120000 });
+      const legacyJson = parseJson(legacyRes.stdout);
+      baseInstall = { exit: legacyRes.status, ok: legacyRes.status === 0 && legacyJson?.ok === true, json: legacyJson };
+    } else {
+      baseInstall = cliJson(candCli, ['install', ...common, '--source-root', baseRoot, ...allow, '--apply'], { env });
+    }
     const statusBaseViaCandidateCli = cliJson(candCli, ['status', ...common], { env });
     const upgrade = cliJson(candCli, ['upgrade', ...common, '--source-root', candRoot, ...allow, '--apply'], { env });
     const statusUpgraded = cliJson(candCli, ['status', ...common], { env });
@@ -345,6 +355,7 @@ try {
       targetDir: path.join(agentDir, 'extensions', 'deepstack-pi'),
       backupDir: path.join(agentDir, '.deepstack-pi.previous'),
       forceRemove: true,
+      legacyPiInstall: true,
       probe: (dir) => piHostProbe(dir, work),
     });
   }
@@ -356,6 +367,7 @@ try {
       targetDir: path.join(agentDir, 'extensions', 'deepstack-pi'),
       backupDir: path.join(agentDir, '.deepstack-pi.previous'),
       forceRemove: true,
+      legacyPiInstall: true,
       probe: (dir) => piwebHostProbe(dir, work),
     });
   }
