@@ -943,6 +943,7 @@ test('R3 hotfix: registration failure and corrupt registry fail closed with no f
 
     const piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-fail');
     try {
+      piweb.claim.data.onMessage({ type: 'set-advisor-mode', mode: 'manual' });
       piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'Pi-Web failure case' });
       const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
       assert.equal(history.length, 1, JSON.stringify(history));
@@ -1454,6 +1455,7 @@ test('R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of regist
     fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: base.taskId, package: null }), 'utf8');
     fs.writeFileSync(path.join(taskDir, '2.dispatched.json'), JSON.stringify({ attempt: base.attempt + 1, class: 'dispatched' }), 'utf8');
     piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-cross');
+    piweb.claim.data.onMessage({ type: 'set-advisor-mode', mode: 'manual' });
     piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'cross attempt request' });
     const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
     assert.equal(history.length, 1, JSON.stringify(history));
@@ -1544,6 +1546,7 @@ test('R3 hotfix: Pi-Web re-verifies live binding inside registration when snapsh
     assert.equal(piweb.claim.data.props().envelope.attempt, base.attempt);
     // Envelope advances after the workbench snapshot was taken; the session stays on attempt 1.
     fs.writeFileSync(path.join(taskDir, '2.dispatched.json'), JSON.stringify({ attempt: base.attempt + 1, class: 'dispatched' }), 'utf8');
+    piweb.claim.data.onMessage({ type: 'set-advisor-mode', mode: 'manual' });
     piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'stale snapshot request' });
     const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
     assert.equal(history.length, 1, JSON.stringify(history));
