@@ -199,7 +199,14 @@ async function main() {
     });
     if (!commandsPayload.success) throw new Error('get_commands failed: ' + JSON.stringify(commandsPayload));
     const commands = commandsPayload.data?.commands ?? [];
-    const extensionCommands = commands.filter((c) => c.source === 'extension').map((c) => c.name).sort();
+    const extensionCommands = commands
+      .filter((c) => c.source === 'extension' && String(c.sourceInfo?.path || '').startsWith(installedPath))
+      .map((c) => c.name)
+      .sort();
+    const otherHostCommands = commands
+      .filter((c) => c.source === 'extension' && !String(c.sourceInfo?.path || '').startsWith(installedPath))
+      .map((c) => c.name)
+      .sort();
     const skillCommands = commands.filter((c) => c.source === 'skill').map((c) => c.name).sort();
     const deepstackExt = commands.find((c) => c.name === 'deepstack' && c.source === 'extension');
     const extPath = deepstackExt?.sourceInfo?.path || '';
@@ -286,6 +293,7 @@ async function main() {
         pluginListed: true,
         counts: installedPackage.counts,
         extensionCommands,
+        otherHostCommands,
         skillCommandCount: skillCommands.length,
         skillCommands,
         skillRead: { name: 'deepstack', relativePath: skillRelPath, frontmatterName: 'deepstack', contentBytes: Buffer.byteLength(String(contentPayload.content || ''), 'utf8') },

@@ -5,18 +5,12 @@
   "version": "0.3.14",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.14.tgz",
-    "bytes": 363997,
-    "sha256": "b72ed1e3a5e5d2ae8319ac679c532169d9a4fea9ec0284a77e876aee78686a6d",
+    "bytes": 365958,
+    "sha256": "5a8221e9b933462f92bb280212e54460d0fefb75e320753bbb46ed83e52c7ae9",
     "unpackedFileCount": 127,
-    "unpackedBytes": 1271888
+    "unpackedBytes": 1278426
   },
   "checks": [
-    {
-      "name": "npm-pack",
-      "ok": true,
-      "detail": "ly-aios-deepstack-0.3.14.tgz",
-      "issues": []
-    },
     {
       "name": "check-plugin",
       "ok": true,
@@ -26,7 +20,7 @@
     {
       "name": "skill-doc-references",
       "ok": true,
-      "detail": "checked 35 markdown files",
+      "detail": "checked 38 markdown files",
       "issues": []
     },
     {
@@ -38,7 +32,7 @@
     {
       "name": "minimax-code-staging",
       "ok": true,
-      "detail": "staged skills=14 mcpEntry=mcp-entry.mjs miniapp=server.mjs",
+      "detail": "staged skills=14 docs=7 refs=35 mcpEntry=mcp-entry.mjs miniapp=server.mjs",
       "issues": []
     },
     {
@@ -84,8 +78,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 31704,
-      "sha256": "27538365fe23745d4df2b3a8e9ca615df5de2fdb22533a3a32615aadf87d1f50"
+      "bytes": 33340,
+      "sha256": "b235cfd1f6dd0c14e4a857f8d454558bce72628223bbce2b8e494077947ed502"
     },
     {
       "path": "LICENSE",
@@ -94,13 +88,13 @@
     },
     {
       "path": "README.en.md",
-      "bytes": 14369,
-      "sha256": "7ef7cf8043f82ad4611a3ce46f160f72dbfce150cdb064f1a90b42abe1e33883"
+      "bytes": 15293,
+      "sha256": "9ea1ab4adee8e857a5fa05d4b7f5483d2df068023204e9031cc47314a06cfeea"
     },
     {
       "path": "README.md",
-      "bytes": 13625,
-      "sha256": "017f3c77bbfba7c9d6308516450ccd013c2105e224060e65796548e9ba94c51a"
+      "bytes": 14548,
+      "sha256": "f6209cf52c8e199875039e0ca1aee34ef5cdbab0d57316e787910b4863bc3715"
     },
     {
       "path": "adapters/mcp-bridge/advisor-runner.mjs",
@@ -114,8 +108,8 @@
     },
     {
       "path": "adapters/mcp-bridge/ops-piweb-gateway.mjs",
-      "bytes": 55190,
-      "sha256": "bbf789b6e33fe3b7f3a6d22b84d0ebe4d776003f05b3718e3a6c568236cc531b"
+      "bytes": 55177,
+      "sha256": "874d0b686f358d49668fe67959ee7f266e83b82539edbe6c65b469dc6e2123bf"
     },
     {
       "path": "adapters/mcp-bridge/sdk-client.mjs",
@@ -164,8 +158,8 @@
     },
     {
       "path": "adapters/minimax-code/stage-package.mjs",
-      "bytes": 4664,
-      "sha256": "b13407f4bceeb618e93e2c60717155a9ad9b400acad40555d63bb87c215fd0cf"
+      "bytes": 5530,
+      "sha256": "c0d091fd99c158ebc0ff3a0d84c71054454b28cef5254fda9de3f2406524357e"
     },
     {
       "path": "docs/ENGINEERING-GOVERNANCE.md",
@@ -199,8 +193,8 @@
     },
     {
       "path": "docs/VERIFICATION.md",
-      "bytes": 10222,
-      "sha256": "d6d8b2c3e3c94a57180d416530f59f5b01d65dab942efc1ddc00b94f1d08117b"
+      "bytes": 11488,
+      "sha256": "67a13f48176d0c5ef81097403e3349621c3a6541ef76955f2d0d010bf7d8b3f7"
     },
     {
       "path": "evals/goal-adapters.json",
@@ -524,8 +518,8 @@
     },
     {
       "path": "scripts/release-artifact.mjs",
-      "bytes": 25081,
-      "sha256": "065418b8280bc868e1a14457cd9fd3d22861b1bc07aea91a36ccd0096dc1aceb"
+      "bytes": 26017,
+      "sha256": "0c8658bee5c6eb06afd2a191b5cc4cc8d6052c38832b6c3dc654f3bc46ae067f"
     },
     {
       "path": "scripts/review-evidence.mjs",
