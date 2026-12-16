@@ -1,0 +1,561 @@
+{
+  "schema": 1,
+  "stage": "R3",
+  "kind": "real-piweb-host",
+  "observedAt": "2026-12-16T09:57:22.521Z",
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v26.13.0"
+  },
+  "candidateSha": "3a93fdc576651e9ef6837a26a6d165b3a33db5f3",
+  "candidateTree": "b81ccd851b13ffbe344db1e8c438270c79cbfa9d",
+  "workingTreeClean": true,
+  "piWebVersion": "0.22.2",
+  "hostApp": "Pi-Web",
+  "modelIdentity": "magpie/group/gm",
+  "modelEndpoint": "http://127.0.0.1:3425/v1",
+  "externalProviderInjected": false,
+  "blockedReasons": [],
+  "checks": [
+    {
+      "name": "install.ok",
+      "pass": true,
+      "observed": {
+        "exit": 0,
+        "ok": true,
+        "action": "install"
+      }
+    },
+    {
+      "name": "install.web_assets_staged",
+      "pass": true,
+      "observed": {
+        "stagedWeb": true,
+        "sha256": "0ec0fe400de24ca73457b4d4f0f8a7698b48610018118e1cc6d11bf47ba88f3f"
+      }
+    },
+    {
+      "name": "piweb.server_ready",
+      "pass": true,
+      "observed": {
+        "port": 60884,
+        "apiSessionsOk": true
+      }
+    },
+    {
+      "name": "ui.web_plugins_200",
+      "pass": true,
+      "observed": [
+        {
+          "status": 200,
+          "url": "/api/web-plugins?session=01a27e49-0e3d-7727-949d-9bd204d09ca0&request=b3ceb5c2-c0a9-48a4-ab47-1be64feee5bb"
+        },
+        {
+          "status": 200,
+          "url": "/api/web-plugins?session=01a27e49-0e3d-7727-949d-9bd204d09ca0&cwd=%2Fprivate%2Fvar%2Ffolders%2F91%2Fx6rvj1896t1f5vj43f158x940000gn%2FT%2Fds-r3-piweb-host-pZETZv%2Frepo"
+        },
+        {
+          "status": 200,
+          "url": "/api/web-plugins?session=01a27e49-0e3d-7727-949d-9bd204d09ca0&request=b3ceb5c2-c0a9-48a4-ab47-1be64feee5bb"
+        }
+      ]
+    },
+    {
+      "name": "ui.tabs_zh_five",
+      "pass": true,
+      "observed": [
+        "总览",
+        "任务",
+        "协作",
+        "质量",
+        "洞察"
+      ]
+    },
+    {
+      "name": "ui.settings_entry",
+      "pass": true,
+      "observed": {
+        "count": 1
+      }
+    },
+    {
+      "name": "ui.subtitle_host_view_role",
+      "pass": true,
+      "observed": "Pi-Web · 本地 · Local developer"
+    },
+    {
+      "name": "ui.seed_task_and_model",
+      "pass": true,
+      "observed": {
+        "taskId": true,
+        "attempt": true,
+        "model": true
+      }
+    },
+    {
+      "name": "layout.default.all_tabs_fit",
+      "pass": true,
+      "observed": {
+        "widths": {
+          "panel": 605,
+          "iframe": {
+            "width": 605,
+            "height": 914,
+            "x": 836,
+            "y": 36
+          }
+        },
+        "rows": {
+          "overview": {
+            "innerW": 605,
+            "innerH": 914,
+            "docScrollW": 605,
+            "docScrollH": 914,
+            "rootW": 585,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "tasks": {
+            "innerW": 605,
+            "innerH": 914,
+            "docScrollW": 605,
+            "docScrollH": 914,
+            "rootW": 585,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "collaboration": {
+            "innerW": 605,
+            "innerH": 914,
+            "docScrollW": 605,
+            "docScrollH": 914,
+            "rootW": 585,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "quality": {
+            "innerW": 605,
+            "innerH": 914,
+            "docScrollW": 605,
+            "docScrollH": 914,
+            "rootW": 585,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "insights": {
+            "innerW": 605,
+            "innerH": 914,
+            "docScrollW": 605,
+            "docScrollH": 914,
+            "rootW": 585,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "settings": {
+            "innerW": 605,
+            "innerH": 914,
+            "docScrollW": 605,
+            "docScrollH": 914,
+            "rootW": 585,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "layout.near480.all_tabs_fit",
+      "pass": true,
+      "observed": {
+        "widths": {
+          "panelWidth": 341,
+          "iframe": {
+            "width": 341,
+            "height": 914,
+            "x": 1100,
+            "y": 36
+          }
+        },
+        "rows": {
+          "overview": {
+            "innerW": 341,
+            "innerH": 914,
+            "docScrollW": 341,
+            "docScrollH": 914,
+            "rootW": 321,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "tasks": {
+            "innerW": 341,
+            "innerH": 914,
+            "docScrollW": 341,
+            "docScrollH": 914,
+            "rootW": 321,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "collaboration": {
+            "innerW": 341,
+            "innerH": 914,
+            "docScrollW": 341,
+            "docScrollH": 914,
+            "rootW": 321,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "quality": {
+            "innerW": 341,
+            "innerH": 914,
+            "docScrollW": 341,
+            "docScrollH": 914,
+            "rootW": 321,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "insights": {
+            "innerW": 341,
+            "innerH": 914,
+            "docScrollW": 341,
+            "docScrollH": 914,
+            "rootW": 321,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "settings": {
+            "innerW": 341,
+            "innerH": 914,
+            "docScrollW": 341,
+            "docScrollH": 914,
+            "rootW": 321,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "layout.near320.all_tabs_fit",
+      "pass": true,
+      "observed": {
+        "widths": {
+          "panelWidth": 300,
+          "iframe": {
+            "width": 300,
+            "height": 914,
+            "x": 1141,
+            "y": 36
+          }
+        },
+        "rows": {
+          "overview": {
+            "innerW": 300,
+            "innerH": 914,
+            "docScrollW": 300,
+            "docScrollH": 914,
+            "rootW": 280,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "tasks": {
+            "innerW": 300,
+            "innerH": 914,
+            "docScrollW": 300,
+            "docScrollH": 914,
+            "rootW": 280,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "collaboration": {
+            "innerW": 300,
+            "innerH": 914,
+            "docScrollW": 300,
+            "docScrollH": 914,
+            "rootW": 280,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "quality": {
+            "innerW": 300,
+            "innerH": 914,
+            "docScrollW": 300,
+            "docScrollH": 914,
+            "rootW": 280,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "insights": {
+            "innerW": 300,
+            "innerH": 914,
+            "docScrollW": 300,
+            "docScrollH": 914,
+            "rootW": 280,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          },
+          "settings": {
+            "innerW": 300,
+            "innerH": 914,
+            "docScrollW": 300,
+            "docScrollH": 914,
+            "rootW": 280,
+            "rootH": 898,
+            "rootTop": 8,
+            "rootBottom": 906,
+            "fitsViewport": true,
+            "progressOrCanvas": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "i18n.en_applied_in_iframe",
+      "pass": true,
+      "observed": [
+        "Overview",
+        "Tasks",
+        "Collaboration",
+        "Quality",
+        "Insights"
+      ]
+    },
+    {
+      "name": "i18n.en_persisted_prefs",
+      "pass": true,
+      "observed": "en"
+    },
+    {
+      "name": "i18n.en_root_locale",
+      "pass": true,
+      "observed": "en"
+    },
+    {
+      "name": "i18n.zh_restored_in_iframe",
+      "pass": true,
+      "observed": [
+        "总览",
+        "任务",
+        "协作",
+        "质量",
+        "洞察"
+      ]
+    },
+    {
+      "name": "i18n.zh_persisted_prefs",
+      "pass": true,
+      "observed": "zh"
+    },
+    {
+      "name": "view_mode.remote_applied",
+      "pass": true,
+      "observed": {
+        "prefs": "local"
+      }
+    },
+    {
+      "name": "view_mode.remote_persisted",
+      "pass": true,
+      "observed": "remote"
+    },
+    {
+      "name": "remote.none_provider_honest_disconnected",
+      "pass": true,
+      "observed": {
+        "hasDisconnected": true,
+        "hasNone": true
+      }
+    },
+    {
+      "name": "local.settings_connection_visible",
+      "pass": true,
+      "observed": {
+        "count": 1
+      }
+    },
+    {
+      "name": "local.provider_connected_in_real_host",
+      "pass": true,
+      "observed": {
+        "connected": true,
+        "provider": true
+      }
+    },
+    {
+      "name": "local.provider_persisted_prefs",
+      "pass": true,
+      "observed": "local"
+    },
+    {
+      "name": "local.proposal_button_enabled",
+      "pass": true,
+      "observed": {
+        "count": 1
+      }
+    },
+    {
+      "name": "local.proposal_modal_receipt_accepted",
+      "pass": true,
+      "observed": {
+        "receiptState": "accepted",
+        "reasonText": true
+      }
+    },
+    {
+      "name": "local.proposal_recorded_not_dispatched",
+      "pass": true,
+      "observed": {
+        "proposalFile": "proposal-mxpyikno-b4b757.json",
+        "status": "PROPOSED_NOT_DISPATCHED"
+      }
+    },
+    {
+      "name": "local.command_receipt_persisted",
+      "pass": true,
+      "observed": {
+        "commands": 1,
+        "state": "accepted",
+        "reason": "proposal-recorded-not-dispatched"
+      }
+    },
+    {
+      "name": "view_mode.local_restored",
+      "pass": true,
+      "observed": {
+        "tabs": [
+          "总览",
+          "任务",
+          "协作",
+          "质量",
+          "洞察"
+        ],
+        "viewMode": "local"
+      }
+    },
+    {
+      "name": "browser.no_page_errors",
+      "pass": true,
+      "observed": []
+    },
+    {
+      "name": "browser.no_console_errors",
+      "pass": true,
+      "observed": []
+    },
+    {
+      "name": "candidate.clean_worktree",
+      "pass": true,
+      "observed": {
+        "workingTreeClean": true
+      }
+    }
+  ],
+  "screenshots": [
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-default-full.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-default.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-480.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-320.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-settings-en-480.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-disconnected-480.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-local-provider-480.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-proposal-accepted-480.png"
+  ],
+  "result": "PASS",
+  "ok": true,
+  "residual": "Real host runs only the honest none/local controller provider; external OPS transport is exercised by deterministic tests and the component harness, not injected into the real host.",
+  "isolatedBase": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r3-piweb-host-pZETZv",
+  "modelGatewayReachable": true,
+  "hostPanel": {
+    "defaultWidth": 605,
+    "defaultFrameBox": {
+      "width": 605,
+      "height": 914,
+      "x": 836,
+      "y": 36
+    },
+    "resized": {
+      "near480": {
+        "panelWidth": 341,
+        "iframe": {
+          "width": 341,
+          "height": 914,
+          "x": 1100,
+          "y": 36
+        }
+      },
+      "near320": {
+        "panelWidth": 300,
+        "iframe": {
+          "width": 300,
+          "height": 914,
+          "x": 1141,
+          "y": 36
+        }
+      },
+      "interaction": {
+        "panelWidth": 604,
+        "iframe": {
+          "width": 600,
+          "height": 914,
+          "x": 837,
+          "y": 36
+        }
+      }
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "clientErrorCount": 0,
+  "failedChecks": []
+}
