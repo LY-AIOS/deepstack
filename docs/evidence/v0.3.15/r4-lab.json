@@ -1,0 +1,1552 @@
+{
+  "schema": 1,
+  "stage": "R4",
+  "kind": "isolated-ops-lab-real-host",
+  "observedAt": "2026-12-16T12:57:38.632Z",
+  "authority": "experimental-isolated-lab",
+  "evidenceAuthority": "experimental-isolated-lab",
+  "productionChanged": false,
+  "candidateSha": "4dc27ec8f2e175bf9a0f8a58bd89f2ede13c4888",
+  "candidateTree": "85cb5bac85787ad3b51a6012493bbc1a4efadb06",
+  "branch": "feat/v0.3.15-foundation",
+  "workingTreeClean": true,
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "node": "v26.13.0",
+    "hostname": "pwldeMacBook-Pro.local"
+  },
+  "remoteHost": {
+    "sshHost": "vm80",
+    "description": "Linux worker host with isolated Pi-Web 0.22.2 + isolated OPS authority",
+    "details": [
+      "ubuntu2604",
+      "Linux 7.0.0-31-generic",
+      "v24.21.0",
+      "  \"version\": \"0.22.2\","
+    ],
+    "sshStatus": 0,
+    "piwebVersionLine": "  \"version\": \"0.22.2\","
+  },
+  "topology": "Mac Controller SDK -> ssh -L loopback tunnel -> isolated OPS authority (vm80 127.0.0.1) -> Pi-Web 0.22.2 (vm80 127.0.0.1) -> ssh -R loopback tunnel -> Mac model gateway 127.0.0.1:3425",
+  "modelGateway": {
+    "baseUrl": "http://127.0.0.1:3425/v1",
+    "configuredModelIds": [
+      "deepseek/deepseek-flash",
+      "auto/minimax-m4",
+      "group/gm"
+    ],
+    "reachable": true,
+    "presentIds": [
+      "deepseek/deepseek-flash",
+      "auto/minimax-m4",
+      "group/gm"
+    ]
+  },
+  "scenarios": {
+    "A": {
+      "modelId": "deepseek/deepseek-flash",
+      "modelIdentity": "magpie/deepseek/deepseek-flash",
+      "taskId": "T-R4-A",
+      "propose": {
+        "commandId": "r4-a-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:57:43.691Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:57:44.155Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:57:44.155Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-A",
+          "attempt": 1,
+          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      },
+      "intervention": {
+        "commandId": "r4-a-message-1",
+        "state": "delivered",
+        "reason": "message-delivered",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:57:44.166Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:57:44.265Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:57:44.265Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-A",
+          "attempt": 1,
+          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "hostAccepted": true
+        }
+      },
+      "beforeDisconnect": {
+        "cursor": 4,
+        "events": [
+          {
+            "seq": 1,
+            "type": "prompt_dispatched"
+          },
+          {
+            "seq": 2,
+            "type": "command_outcome"
+          },
+          {
+            "seq": 3,
+            "type": "controller_message_delivered"
+          },
+          {
+            "seq": 4,
+            "type": "command_outcome"
+          }
+        ],
+        "tasks": [
+          {
+            "taskId": "T-R4-A",
+            "id": "T-R4-A",
+            "title": "Task T-R4-A",
+            "project": "isolated-ops-lab",
+            "status": "claimed",
+            "attempt": 1,
+            "candidateHead": null,
+            "candidateTree": null,
+            "authorization": "r4-a-propose-1",
+            "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+            "observedActive": true,
+            "updatedAt": "2026-12-16T12:57:44.265Z"
+          }
+        ]
+      },
+      "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+      "disconnectedAt": "2026-12-16T12:57:44.556Z",
+      "completedWhileDisconnected": {
+        "ok": true,
+        "elapsedMs": 7753,
+        "observedAt": "2026-12-16T12:57:52.309Z"
+      },
+      "completionObservedAt": "2026-12-16T12:57:52.310Z",
+      "reconnected": {
+        "localPort": 61863,
+        "at": "2026-12-16T12:57:52.590Z"
+      },
+      "afterReconnect": {
+        "cursor": 4,
+        "nextCursor": 5,
+        "events": [
+          {
+            "seq": 5,
+            "type": "worker_candidate_recorded"
+          }
+        ],
+        "gaps": [],
+        "cursorBeyondRetention": false,
+        "tasks": [
+          {
+            "taskId": "T-R4-A",
+            "id": "T-R4-A",
+            "title": "Task T-R4-A",
+            "project": "isolated-ops-lab",
+            "status": "executed",
+            "attempt": 1,
+            "candidateHead": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+            "candidateTree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
+            "authorization": "r4-a-propose-1",
+            "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+            "observedActive": false,
+            "updatedAt": "2026-12-16T12:57:54.711Z"
+          }
+        ]
+      },
+      "replay": {
+        "proposeState": "delivered",
+        "messageState": "delivered",
+        "newEventsAfterReplay": 0,
+        "cursorAdvanced": false
+      },
+      "inspect": {
+        "repo": "/tmp/r4-lab/run-a-1797425861108/repo",
+        "taskId": "T-R4-A",
+        "observedAt": "2026-12-16T12:57:55.157Z",
+        "git": {
+          "head": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+          "tree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
+          "commitCount": 3,
+          "log": [
+            "cf1b5a6 Add NOTES.md",
+            "90bd764 Fix sum to add operands",
+            "91840f8 init"
+          ],
+          "status": "",
+          "files": [
+            "NOTES.md",
+            "README.md",
+            "package.json",
+            "src",
+            "test"
+          ],
+          "sumFile": "export function sum(a, b) { return a + b; }",
+          "notesFile": "R4_INTERVENTION_TOKEN_7f3a"
+        },
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        },
+        "envelope": {
+          "status": "PASS",
+          "attempt": 1,
+          "state": "executed",
+          "resultStatus": "completed",
+          "stopReason": null,
+          "candidateHeadSha": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+          "candidateTreeSha": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
+          "evidenceRefs": [
+            "worker:commit:cf1b5a67a3e06070d38def32d1943a2654f28b14@2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b"
+          ],
+          "leaseId": "c39fd479-663c-425a-acee-fd5f4d6e8ed0",
+          "authorizationRef": "r4-a-propose-1",
+          "problems": [],
+          "notes": []
+        },
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b"
+        },
+        "stateTask": {
+          "attempt": 1,
+          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "status": "executed",
+          "leaseId": "c39fd479-663c-425a-acee-fd5f4d6e8ed0",
+          "leaseTokenSha256Prefix": "34c952e983329552",
+          "leaseReleased": true,
+          "previousLeaseCount": 0,
+          "previousLeaseTokenHashes": []
+        },
+        "oldWriterChecks": [
+          {
+            "attempt": 1,
+            "leaseId": "c39fd479-663c-425a-acee-fd5f4d6e8ed0",
+            "tokenHash": "34c952e983329552",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          }
+        ],
+        "piweb": {
+          "reachable": true,
+          "running": true,
+          "isStreaming": false,
+          "isPromptRunning": false
+        },
+        "tests": {
+          "exitCode": 0,
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 96.688514 | "
+        }
+      },
+      "sessionInactive": {
+        "reachable": true,
+        "running": true,
+        "isStreaming": false,
+        "isPromptRunning": false
+      },
+      "securityNegatives": {
+        "wrongToken": {
+          "state": "rejected",
+          "reason": "controller-unauthorized"
+        },
+        "controllerApproval": {
+          "status": 401,
+          "reason": "approver-unauthorized"
+        }
+      },
+      "result": "COMPLETED"
+    },
+    "B": {
+      "modelId": "auto/minimax-m4",
+      "modelIdentity": "magpie/auto/minimax-m4",
+      "taskId": "T-R4-B",
+      "propose": {
+        "commandId": "r4-b-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:57:59.526Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:00.006Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:00.006Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-B",
+          "attempt": 1,
+          "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      },
+      "dualControllerRace": [
+        {
+          "commandId": "r4-b-stop-a",
+          "state": "effected",
+          "reason": "stopped-and-fenced",
+          "stages": {
+            "submitted": true,
+            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "accepted": true,
+            "acceptedAt": "2026-12-16T12:58:00.167Z",
+            "delivered": true,
+            "deliveredAt": "2026-12-16T12:58:00.167Z",
+            "effected": true,
+            "effectedAt": "2026-12-16T12:58:00.167Z"
+          },
+          "detail": {
+            "taskId": "T-R4-B",
+            "attempt": 1,
+            "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+            "envelopeState": "executed",
+            "termination": "host-confirmed"
+          }
+        },
+        {
+          "commandId": "r4-b-stop-b",
+          "state": "rejected",
+          "reason": "attempt-not-active",
+          "stages": {
+            "submitted": true,
+            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "accepted": false,
+            "acceptedAt": null,
+            "delivered": false,
+            "deliveredAt": null,
+            "effected": false,
+            "effectedAt": null
+          },
+          "detail": {
+            "state": "executed"
+          }
+        }
+      ],
+      "authorityRawReceipts": [
+        {
+          "state": "effected",
+          "reason": "stopped-and-fenced",
+          "terminated": true,
+          "writerFenced": true,
+          "replayed": true
+        },
+        {
+          "state": "rejected",
+          "reason": "attempt-not-active",
+          "terminated": false,
+          "writerFenced": false,
+          "replayed": true
+        }
+      ],
+      "postStopMessage": {
+        "commandId": "r4-b-msg-after-stop",
+        "state": "rejected",
+        "reason": "attempt-not-active",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:00.201Z",
+          "accepted": false,
+          "acceptedAt": null,
+          "delivered": false,
+          "deliveredAt": null,
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "state": "executed"
+        }
+      },
+      "inspect": {
+        "repo": "/tmp/r4-lab/run-b-1797425876975/repo",
+        "taskId": "T-R4-B",
+        "observedAt": "2026-12-16T12:58:00.588Z",
+        "git": {
+          "head": "d76493fc2053b21b5f337f0ba7c16d628f6da5c9",
+          "tree": "d46662e1203e64c1c0ac00d056961947270543be",
+          "commitCount": 1,
+          "log": [
+            "d76493f init"
+          ],
+          "status": "",
+          "files": [
+            "README.md",
+            "package.json",
+            "src",
+            "test"
+          ],
+          "sumFile": "export function sum(a, b) { return a - b; }",
+          "notesFile": null
+        },
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        },
+        "envelope": {
+          "status": "PASS",
+          "attempt": 1,
+          "state": "executed",
+          "resultStatus": "stopped",
+          "stopReason": "controller-stop:controller A stop",
+          "candidateHeadSha": "d76493fc2053b21b5f337f0ba7c16d628f6da5c9",
+          "candidateTreeSha": "d46662e1203e64c1c0ac00d056961947270543be",
+          "evidenceRefs": [
+            "lab:stop:r4-b-stop-a@d46662e1203e64c1c0ac00d056961947270543be"
+          ],
+          "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+          "authorizationRef": "r4-b-propose-1",
+          "problems": [],
+          "notes": []
+        },
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "d46662e1203e64c1c0ac00d056961947270543be"
+        },
+        "stateTask": {
+          "attempt": 1,
+          "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+          "status": "executed",
+          "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+          "leaseTokenSha256Prefix": "280654d0d3e84a9c",
+          "leaseReleased": false,
+          "previousLeaseCount": 0,
+          "previousLeaseTokenHashes": []
+        },
+        "oldWriterChecks": [
+          {
+            "attempt": 1,
+            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+            "tokenHash": "280654d0d3e84a9c",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          }
+        ],
+        "staleWriterWrite": {
+          "status": "FAIL",
+          "reason": "writer-lease-not-held"
+        },
+        "piweb": {
+          "reachable": true,
+          "running": true,
+          "isStreaming": false,
+          "isPromptRunning": false
+        }
+      },
+      "result": "COMPLETED"
+    },
+    "C": {
+      "modelId": "auto/minimax-m4",
+      "modelIdentity": "magpie/auto/minimax-m4",
+      "taskId": "T-R4-C",
+      "propose": {
+        "commandId": "r4-c-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:04.787Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:05.251Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:05.251Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-C",
+          "attempt": 1,
+          "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      },
+      "preTakeoverState": {
+        "attempt": 1,
+        "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+        "status": "running",
+        "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
+        "leaseTokenSha256Prefix": "c8b8c79a72978389",
+        "leaseReleased": false,
+        "previousLeaseCount": 0,
+        "previousLeaseTokenHashes": []
+      },
+      "preTakeoverOldWriter": [
+        {
+          "attempt": 1,
+          "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
+          "tokenHash": "c8b8c79a72978389",
+          "verifyStatus": "PASS",
+          "reason": null
+        }
+      ],
+      "takeover": {
+        "commandId": "r4-c-take-1",
+        "state": "effected",
+        "reason": "takeover-verified",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:05.655Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:05.860Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:05.860Z",
+          "effected": true,
+          "effectedAt": "2026-12-16T12:58:05.860Z"
+        },
+        "detail": {
+          "taskId": "T-R4-C",
+          "attempt": 2,
+          "previousAttempt": 1,
+          "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
+          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "envelopeState": "dispatched",
+          "termination": "host-confirmed"
+        }
+      },
+      "authorityRawTakeover": {
+        "state": "effected",
+        "reason": "takeover-verified",
+        "terminated": true,
+        "writerFenced": true,
+        "replayed": true
+      },
+      "staleAttemptCommand": {
+        "commandId": "r4-c-msg-stale-1",
+        "state": "rejected",
+        "reason": "stale-attempt",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:05.878Z",
+          "accepted": false,
+          "acceptedAt": null,
+          "delivered": false,
+          "deliveredAt": null,
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "expectedAttempt": 1,
+          "currentAttempt": 2
+        }
+      },
+      "attempt2Completed": {
+        "ok": true,
+        "elapsedMs": 12271,
+        "observedAt": "2026-12-16T12:58:18.197Z"
+      },
+      "afterAttempt2": {
+        "tasks": [
+          {
+            "taskId": "T-R4-C",
+            "id": "T-R4-C",
+            "title": "Task T-R4-C",
+            "project": "isolated-ops-lab",
+            "status": "executed",
+            "attempt": 2,
+            "candidateHead": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+            "candidateTree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+            "authorization": "r4-c-take-1",
+            "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
+            "observedActive": false,
+            "updatedAt": "2026-12-16T12:58:19.277Z"
+          }
+        ],
+        "events": [
+          {
+            "seq": 1,
+            "type": "prompt_dispatched"
+          },
+          {
+            "seq": 2,
+            "type": "command_outcome"
+          },
+          {
+            "seq": 3,
+            "type": "approval_recorded"
+          },
+          {
+            "seq": 4,
+            "type": "takeover_effected"
+          },
+          {
+            "seq": 5,
+            "type": "command_outcome"
+          },
+          {
+            "seq": 6,
+            "type": "worker_candidate_recorded"
+          }
+        ]
+      },
+      "inspect": {
+        "repo": "/tmp/r4-lab/run-c-1797425882240/repo",
+        "taskId": "T-R4-C",
+        "observedAt": "2026-12-16T12:58:19.716Z",
+        "git": {
+          "head": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+          "tree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+          "commitCount": 2,
+          "log": [
+            "f1c2b0f Fix sum to add instead of subtract",
+            "58f85d2 init"
+          ],
+          "status": "",
+          "files": [
+            "README.md",
+            "package.json",
+            "src",
+            "test"
+          ],
+          "sumFile": "export function sum(a, b) { return a + b; }",
+          "notesFile": null
+        },
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        },
+        "envelope": {
+          "status": "PASS",
+          "attempt": 2,
+          "state": "executed",
+          "resultStatus": "completed",
+          "stopReason": null,
+          "candidateHeadSha": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+          "evidenceRefs": [
+            "worker:commit:f1c2b0f0de23e3b7e6110962e58a181b94723a43@88a2346692d094867a26b5383cd0a63dabd40c0f"
+          ],
+          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "authorizationRef": "r4-c-take-1",
+          "problems": [],
+          "notes": []
+        },
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f"
+        },
+        "stateTask": {
+          "attempt": 2,
+          "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
+          "status": "completed",
+          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "leaseTokenSha256Prefix": "bc54fb04695324ae",
+          "leaseReleased": true,
+          "previousLeaseCount": 1,
+          "previousLeaseTokenHashes": [
+            "c8b8c79a72978389"
+          ]
+        },
+        "oldWriterChecks": [
+          {
+            "attempt": 1,
+            "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
+            "tokenHash": "c8b8c79a72978389",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          },
+          {
+            "attempt": 2,
+            "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+            "tokenHash": "bc54fb04695324ae",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          }
+        ],
+        "piweb": {
+          "reachable": true,
+          "running": true,
+          "isStreaming": false,
+          "isPromptRunning": false
+        },
+        "tests": {
+          "exitCode": 0,
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 91.397462 | "
+        }
+      },
+      "result": "COMPLETED"
+    },
+    "D": {
+      "modelId": "group/gm",
+      "modelIdentity": "magpie/group/gm",
+      "taskId": "T-R4-D",
+      "propose": {
+        "commandId": "r4-d-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:24.023Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:24.493Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:24.493Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-D",
+          "attempt": 1,
+          "sessionId": "01a27eee-b9da-7696-8d0e-76fee974d7f3",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      },
+      "completed": {
+        "ok": true,
+        "elapsedMs": 25720,
+        "observedAt": "2026-12-16T12:58:50.220Z"
+      },
+      "after": {
+        "tasks": [
+          {
+            "taskId": "T-R4-D",
+            "id": "T-R4-D",
+            "title": "Task T-R4-D",
+            "project": "isolated-ops-lab",
+            "status": "executed",
+            "attempt": 1,
+            "candidateHead": "f809eb371f15f980419e2f5c183986e10e746573",
+            "candidateTree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+            "authorization": "r4-d-propose-1",
+            "sessionId": "01a27eee-b9da-7696-8d0e-76fee974d7f3",
+            "observedActive": false,
+            "updatedAt": "2026-12-16T12:58:51.307Z"
+          }
+        ]
+      },
+      "inspect": {
+        "envelope": {
+          "status": "PASS",
+          "attempt": 1,
+          "state": "executed",
+          "resultStatus": "completed",
+          "stopReason": null,
+          "candidateHeadSha": "f809eb371f15f980419e2f5c183986e10e746573",
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+          "evidenceRefs": [
+            "worker:commit:f809eb371f15f980419e2f5c183986e10e746573@88a2346692d094867a26b5383cd0a63dabd40c0f"
+          ],
+          "leaseId": "91455155-42c9-4e50-b5ce-7e2c5e2f0d06",
+          "authorizationRef": "r4-d-propose-1",
+          "problems": [],
+          "notes": []
+        },
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f"
+        },
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        },
+        "tests": {
+          "exitCode": 0,
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 85.3664 | "
+        },
+        "git": {
+          "head": "f809eb371f15f980419e2f5c183986e10e746573",
+          "tree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+          "commitCount": 2,
+          "log": [
+            "f809eb3 fix: sum should add its arguments",
+            "4c206de init"
+          ],
+          "status": "",
+          "files": [
+            "README.md",
+            "package.json",
+            "src",
+            "test"
+          ],
+          "sumFile": "export function sum(a, b) { return a + b; }",
+          "notesFile": null
+        }
+      },
+      "opsTaskView": {
+        "ok": true,
+        "status": "AVAILABLE",
+        "reason": null,
+        "count": 1,
+        "items": [
+          {
+            "source": "ops",
+            "id": "T-R4-D",
+            "taskId": "T-R4-D",
+            "title": "Task T-R4-D",
+            "status": "executed",
+            "attempt": 1,
+            "updatedAt": "2026-12-16T12:58:51.307Z"
+          }
+        ],
+        "nextCursor": 3
+      },
+      "result": "COMPLETED"
+    }
+  },
+  "checks": [
+    {
+      "scenario": "A",
+      "name": "propose delivered to real Linux Pi-Web session",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-a-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:57:43.691Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:57:44.155Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:57:44.155Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-A",
+          "attempt": 1,
+          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "intervention message delivered before disconnect",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-a-message-1",
+        "state": "delivered",
+        "reason": "message-delivered",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:57:44.166Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:57:44.265Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:57:44.265Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-A",
+          "attempt": 1,
+          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "hostAccepted": true
+        }
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "controller link actually disconnected",
+      "pass": true,
+      "observed": {
+        "localPort": 61822,
+        "healthReachable": false
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "authorized Linux task continued and finished while controller was disconnected",
+      "pass": true,
+      "observed": {
+        "elapsedMs": 7753
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "reconnect resumes from cursor with no gaps and completed candidate visible",
+      "pass": true,
+      "observed": {
+        "gapCount": 0,
+        "task": {
+          "taskId": "T-R4-A",
+          "id": "T-R4-A",
+          "title": "Task T-R4-A",
+          "project": "isolated-ops-lab",
+          "status": "executed",
+          "attempt": 1,
+          "candidateHead": "cf1b5a67a3e06070d38def32d1943a2654f28b14",
+          "candidateTree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
+          "authorization": "r4-a-propose-1",
+          "sessionId": "01a27eee-1c56-744e-9452-a465f4bfac1b",
+          "observedActive": false,
+          "updatedAt": "2026-12-16T12:57:54.711Z"
+        }
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "idempotent command replay reuses stored receipts without re-execution",
+      "pass": true,
+      "observed": {
+        "proposeState": "delivered",
+        "messageState": "delivered",
+        "newEventsAfterReplay": 0,
+        "cursorAdvanced": false
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "both real instructions consumed (fix committed + intervention token file committed)",
+      "pass": true,
+      "observed": {
+        "commitCount": 3,
+        "log": [
+          "cf1b5a6 Add NOTES.md",
+          "90bd764 Fix sum to add operands",
+          "91840f8 init"
+        ],
+        "notes": "R4_INTERVENTION_TOKEN_7f3a"
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "candidate bound to attempt 1 tree and envelope verifies",
+      "pass": true,
+      "observed": {
+        "state": "executed",
+        "tree": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b",
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "2e8ada992e806c960c79dbe0ff1b0420b6d4fc1b"
+        }
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "tests pass after real model task and lease is released",
+      "pass": true,
+      "observed": {
+        "tests": {
+          "exitCode": 0,
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 96.688514 | "
+        },
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        }
+      }
+    },
+    {
+      "scenario": "A",
+      "name": "wrong controller token rejected and controller cannot self-approve",
+      "pass": true,
+      "observed": {
+        "wrongToken": {
+          "state": "rejected",
+          "reason": "controller-unauthorized"
+        },
+        "controllerApproval": {
+          "status": 401,
+          "reason": "approver-unauthorized"
+        }
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "slow real MiniMax task delivered to Linux worker",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-b-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:57:59.526Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:00.006Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:00.006Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-B",
+          "attempt": 1,
+          "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "approver registered r4-b-approve-a",
+      "pass": true,
+      "observed": {
+        "status": 200,
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "approver registered r4-b-approve-b",
+      "pass": true,
+      "observed": {
+        "status": 200,
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "controller-local approvals recorded",
+      "pass": true,
+      "observed": {
+        "sdk1": true,
+        "sdk2": true
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "two controllers racing stop: exactly one effected, one rejected",
+      "pass": true,
+      "observed": [
+        {
+          "commandId": "r4-b-stop-a",
+          "state": "effected",
+          "reason": "stopped-and-fenced",
+          "stages": {
+            "submitted": true,
+            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "accepted": true,
+            "acceptedAt": "2026-12-16T12:58:00.167Z",
+            "delivered": true,
+            "deliveredAt": "2026-12-16T12:58:00.167Z",
+            "effected": true,
+            "effectedAt": "2026-12-16T12:58:00.167Z"
+          },
+          "detail": {
+            "taskId": "T-R4-B",
+            "attempt": 1,
+            "sessionId": "01a27eee-5a2d-737b-9d8e-07e11e4f8971",
+            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+            "envelopeState": "executed",
+            "termination": "host-confirmed"
+          }
+        },
+        {
+          "commandId": "r4-b-stop-b",
+          "state": "rejected",
+          "reason": "attempt-not-active",
+          "stages": {
+            "submitted": true,
+            "submittedAt": "2026-12-16T12:58:00.046Z",
+            "accepted": false,
+            "acceptedAt": null,
+            "delivered": false,
+            "deliveredAt": null,
+            "effected": false,
+            "effectedAt": null
+          },
+          "detail": {
+            "state": "executed"
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "B",
+      "name": "authority raw stop receipt reports terminated + writerFenced (replayed, no re-execution)",
+      "pass": true,
+      "observed": [
+        {
+          "state": "effected",
+          "reason": "stopped-and-fenced",
+          "terminated": true,
+          "writerFenced": true,
+          "replayed": true
+        },
+        {
+          "state": "rejected",
+          "reason": "attempt-not-active",
+          "terminated": false,
+          "writerFenced": false,
+          "replayed": true
+        }
+      ]
+    },
+    {
+      "scenario": "B",
+      "name": "message after stop is rejected (no resurrected worker)",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-b-msg-after-stop",
+        "state": "rejected",
+        "reason": "attempt-not-active",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:00.201Z",
+          "accepted": false,
+          "acceptedAt": null,
+          "delivered": false,
+          "deliveredAt": null,
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "state": "executed"
+        }
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "termination verified and writer fenced (old lease credential rejected)",
+      "pass": true,
+      "observed": {
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        },
+        "oldChecks": [
+          {
+            "attempt": 1,
+            "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+            "tokenHash": "280654d0d3e84a9c",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          }
+        ],
+        "staleWriterWrite": {
+          "status": "FAIL",
+          "reason": "writer-lease-not-held"
+        }
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "envelope records stopped attempt 1 with bound evidence",
+      "pass": true,
+      "observed": {
+        "envelope": {
+          "status": "PASS",
+          "attempt": 1,
+          "state": "executed",
+          "resultStatus": "stopped",
+          "stopReason": "controller-stop:controller A stop",
+          "candidateHeadSha": "d76493fc2053b21b5f337f0ba7c16d628f6da5c9",
+          "candidateTreeSha": "d46662e1203e64c1c0ac00d056961947270543be",
+          "evidenceRefs": [
+            "lab:stop:r4-b-stop-a@d46662e1203e64c1c0ac00d056961947270543be"
+          ],
+          "leaseId": "1f8447b9-2134-4bcc-bb34-b570b049ef4f",
+          "authorizationRef": "r4-b-propose-1",
+          "problems": [],
+          "notes": []
+        }
+      }
+    },
+    {
+      "scenario": "B",
+      "name": "Pi-Web host confirms no active run after stop",
+      "pass": true,
+      "observed": {
+        "reachable": true,
+        "running": true,
+        "isStreaming": false,
+        "isPromptRunning": false
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "MiniMax task attempt 1 delivered",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-c-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:04.787Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:05.251Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:05.251Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-C",
+          "attempt": 1,
+          "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "takeover approval registered",
+      "pass": true,
+      "observed": {
+        "status": 200,
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "controller-local takeover approval recorded",
+      "pass": true,
+      "observed": {
+        "ok": true,
+        "reason": null
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "old attempt holds a live lease before takeover",
+      "pass": true,
+      "observed": {
+        "stateTask": {
+          "attempt": 1,
+          "sessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+          "status": "running",
+          "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
+          "leaseTokenSha256Prefix": "c8b8c79a72978389",
+          "leaseReleased": false,
+          "previousLeaseCount": 0,
+          "previousLeaseTokenHashes": []
+        },
+        "oldWriterChecks": [
+          {
+            "attempt": 1,
+            "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
+            "tokenHash": "c8b8c79a72978389",
+            "verifyStatus": "PASS",
+            "reason": null
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "takeover verified termination + fencing and redispatched attempt 2 with fresh session",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-c-take-1",
+        "state": "effected",
+        "reason": "takeover-verified",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:05.655Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:05.860Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:05.860Z",
+          "effected": true,
+          "effectedAt": "2026-12-16T12:58:05.860Z"
+        },
+        "detail": {
+          "taskId": "T-R4-C",
+          "attempt": 2,
+          "previousAttempt": 1,
+          "sessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3",
+          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "envelopeState": "dispatched",
+          "termination": "host-confirmed"
+        },
+        "firstSessionId": "01a27eee-6eb9-74c5-9172-a7a4eff9470e",
+        "secondSessionId": "01a27eee-7267-74c5-9172-a7a6dc91dce3"
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "authority raw takeover receipt reports terminated + writerFenced (replayed, no re-execution)",
+      "pass": true,
+      "observed": {
+        "state": "effected",
+        "reason": "takeover-verified",
+        "terminated": true,
+        "writerFenced": true,
+        "replayed": true
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "old authorization/attempt rejected after redispatch",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-c-msg-stale-1",
+        "state": "rejected",
+        "reason": "stale-attempt",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:05.878Z",
+          "accepted": false,
+          "acceptedAt": null,
+          "delivered": false,
+          "deliveredAt": null,
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "expectedAttempt": 1,
+          "currentAttempt": 2
+        }
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "redistributed attempt 2 completed a real commit in repo",
+      "pass": true,
+      "observed": {
+        "ok": true,
+        "elapsedMs": 12271,
+        "observedAt": "2026-12-16T12:58:18.197Z"
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "attempt 2 candidate tree bound and envelope verifies",
+      "pass": true,
+      "observed": {
+        "envelope": {
+          "status": "PASS",
+          "attempt": 2,
+          "state": "executed",
+          "resultStatus": "completed",
+          "stopReason": null,
+          "candidateHeadSha": "f1c2b0f0de23e3b7e6110962e58a181b94723a43",
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+          "evidenceRefs": [
+            "worker:commit:f1c2b0f0de23e3b7e6110962e58a181b94723a43@88a2346692d094867a26b5383cd0a63dabd40c0f"
+          ],
+          "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+          "authorizationRef": "r4-c-take-1",
+          "problems": [],
+          "notes": []
+        },
+        "tree": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f"
+        }
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "old writer lease credential rejected after redispatch",
+      "pass": true,
+      "observed": {
+        "oldWriterChecks": [
+          {
+            "attempt": 1,
+            "leaseId": "3d3356fd-3ce6-419f-a23b-cc7da2dfd8e1",
+            "tokenHash": "c8b8c79a72978389",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          },
+          {
+            "attempt": 2,
+            "leaseId": "9f123e57-6440-45d5-99de-3172469e757d",
+            "tokenHash": "bc54fb04695324ae",
+            "verifyStatus": "FAIL",
+            "reason": "writer-lease-not-held"
+          }
+        ],
+        "lease": {
+          "status": "UNLOCKED",
+          "held": false,
+          "id": null,
+          "activeOps": 0
+        }
+      }
+    },
+    {
+      "scenario": "C",
+      "name": "tests pass after takeover redispatch and lease released",
+      "pass": true,
+      "observed": {
+        "exitCode": 0,
+        "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 91.397462 | "
+      }
+    },
+    {
+      "scenario": "D",
+      "name": "local authorized model task delivered",
+      "pass": true,
+      "observed": {
+        "commandId": "r4-d-propose-1",
+        "state": "delivered",
+        "reason": "isolated-ops-dispatched",
+        "stages": {
+          "submitted": true,
+          "submittedAt": "2026-12-16T12:58:24.023Z",
+          "accepted": true,
+          "acceptedAt": "2026-12-16T12:58:24.493Z",
+          "delivered": true,
+          "deliveredAt": "2026-12-16T12:58:24.493Z",
+          "effected": false,
+          "effectedAt": null
+        },
+        "detail": {
+          "taskId": "T-R4-D",
+          "attempt": 1,
+          "sessionId": "01a27eee-b9da-7696-8d0e-76fee974d7f3",
+          "lifecyclePhase": "running",
+          "promptDispatched": true
+        }
+      }
+    },
+    {
+      "scenario": "D",
+      "name": "local model task produced bound candidate and passing tests",
+      "pass": true,
+      "observed": {
+        "envelope": {
+          "status": "PASS",
+          "attempt": 1,
+          "state": "executed",
+          "resultStatus": "completed",
+          "stopReason": null,
+          "candidateHeadSha": "f809eb371f15f980419e2f5c183986e10e746573",
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f",
+          "evidenceRefs": [
+            "worker:commit:f809eb371f15f980419e2f5c183986e10e746573@88a2346692d094867a26b5383cd0a63dabd40c0f"
+          ],
+          "leaseId": "91455155-42c9-4e50-b5ce-7e2c5e2f0d06",
+          "authorizationRef": "r4-d-propose-1",
+          "problems": [],
+          "notes": []
+        },
+        "verify": {
+          "status": "PASS",
+          "reason": null,
+          "evidenceCount": 1,
+          "candidateTreeSha": "88a2346692d094867a26b5383cd0a63dabd40c0f"
+        },
+        "tests": {
+          "exitCode": 0,
+          "summary": "ℹ fail 0 | ℹ cancelled 0 | ℹ skipped 0 | ℹ todo 0 | ℹ duration_ms 85.3664 | "
+        }
+      }
+    },
+    {
+      "scenario": "D",
+      "name": "read-only bounded OPS task view available",
+      "pass": true,
+      "observed": {
+        "ok": true,
+        "status": "AVAILABLE",
+        "reason": null,
+        "count": 1,
+        "items": [
+          {
+            "source": "ops",
+            "id": "T-R4-D",
+            "taskId": "T-R4-D",
+            "title": "Task T-R4-D",
+            "status": "executed",
+            "attempt": 1,
+            "updatedAt": "2026-12-16T12:58:51.307Z"
+          }
+        ],
+        "nextCursor": 3
+      }
+    },
+    {
+      "scenario": "views",
+      "name": "real read-only bounded GitHub issue view",
+      "pass": true,
+      "observed": {
+        "ok": true,
+        "status": "AVAILABLE",
+        "reason": null,
+        "count": 5,
+        "ids": [
+          "40",
+          "43",
+          "42",
+          "41",
+          "35"
+        ],
+        "truncated": true
+      }
+    }
+  ],
+  "summary": {
+    "total": 35,
+    "passed": 35,
+    "failed": 0,
+    "scenarioResults": {
+      "A": "COMPLETED",
+      "B": "COMPLETED",
+      "C": "COMPLETED",
+      "D": "COMPLETED"
+    }
+  },
+  "result": "PASS",
+  "ok": true,
+  "residual": [
+    "Isolated experimental OPS authority adapter (adapters/ops-lab) is not production AIOS-OPS; production OPS/Managed authority remains NOT_QUALIFIED and was not touched.",
+    "Lab authority holds the worker Writer Lease token in 0600 .git/deepstack state so a restart can fence/complete; production host must own lease handling.",
+    "Real model task evidence is n=1 per scenario on one Linux worker host (vm80); no general model-quality claim.",
+    "Pi-Web 0.22.2 and model gateway are the current configured artifacts on this host; version drift is possible."
+  ],
+  "sourceSnapshot": {
+    "remoteDir": "/tmp/r4-lab/src-4dc27ec8f2e1",
+    "fromCommit": "4dc27ec8f2e175bf9a0f8a58bd89f2ede13c4888"
+  },
+  "modelReverseTunnel": {
+    "remoteLoopbackPort": 34625,
+    "reachable": true
+  },
+  "readonlyGitHubView": {
+    "ok": true,
+    "status": "AVAILABLE",
+    "reason": null,
+    "count": 5,
+    "ids": [
+      "40",
+      "43",
+      "42",
+      "41",
+      "35"
+    ],
+    "truncated": true
+  }
+}
