@@ -2,14 +2,14 @@
   "schema": 1,
   "stage": "R3",
   "kind": "real-piweb-host",
-  "observedAt": "2026-12-16T10:39:45.342Z",
+  "observedAt": "2026-12-16T11:11:54.832Z",
   "host": {
     "platform": "darwin",
     "arch": "arm64",
     "node": "v26.13.0"
   },
-  "candidateSha": "cee2f7bcb28b8ee1fd66e6063709c9ed119c3404",
-  "candidateTree": "e2bd2245be3fadb390b35620642dd358039b20cc",
+  "candidateSha": "79486d70d814617d71c45f9c5c028370d05bfd2f",
+  "candidateTree": "0910dae62f4b71ce9b7112779042108cb326fc62",
   "workingTreeClean": true,
   "piWebVersion": "0.22.2",
   "hostApp": "Pi-Web",
@@ -32,14 +32,14 @@
       "pass": true,
       "observed": {
         "stagedWeb": true,
-        "sha256": "3b7bae150f467edecbd9e25b4630466a55d6d55b7f5e632404b555f12804e412"
+        "sha256": "7249c1a0a4c56426b0a08eaa91774deb59200f75c93081c7e82fbc81489fbaa4"
       }
     },
     {
       "name": "piweb.server_ready",
       "pass": true,
       "observed": {
-        "port": 57555,
+        "port": 50867,
         "apiSessionsOk": true
       }
     },
@@ -49,15 +49,15 @@
       "observed": [
         {
           "status": 200,
-          "url": "/api/web-plugins?session=01a27e6f-db04-7079-9e86-c35980b79a92&request=12fb5486-7a92-400f-be18-1ca0bb6238cd"
+          "url": "/api/web-plugins?session=01a27e8d-4c76-7005-a6e4-d55f80a54c0e&request=21a9b7ee-970d-42fa-91e0-8f845923a4c5"
         },
         {
           "status": 200,
-          "url": "/api/web-plugins?session=01a27e6f-db04-7079-9e86-c35980b79a92&cwd=%2Fprivate%2Fvar%2Ffolders%2F91%2Fx6rvj1896t1f5vj43f158x940000gn%2FT%2Fds-r3-piweb-host-QiUSVi%2Frepo"
+          "url": "/api/web-plugins?session=01a27e8d-4c76-7005-a6e4-d55f80a54c0e&cwd=%2Fprivate%2Fvar%2Ffolders%2F91%2Fx6rvj1896t1f5vj43f158x940000gn%2FT%2Fds-r3-piweb-host-hpd6Er%2Frepo"
         },
         {
           "status": 200,
-          "url": "/api/web-plugins?session=01a27e6f-db04-7079-9e86-c35980b79a92&request=12fb5486-7a92-400f-be18-1ca0bb6238cd"
+          "url": "/api/web-plugins?session=01a27e8d-4c76-7005-a6e4-d55f80a54c0e&request=21a9b7ee-970d-42fa-91e0-8f845923a4c5"
         }
       ]
     },
@@ -204,21 +204,21 @@
       "pass": true,
       "observed": {
         "widths": {
-          "panelWidth": 341,
+          "panelWidth": 461,
           "iframe": {
-            "width": 341,
+            "width": 461,
             "height": 914,
-            "x": 1100,
+            "x": 980,
             "y": 36
           }
         },
         "rows": {
           "overview": {
-            "innerW": 341,
+            "innerW": 461,
             "innerH": 914,
-            "docScrollW": 341,
+            "docScrollW": 461,
             "docScrollH": 914,
-            "rootW": 321,
+            "rootW": 441,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -226,11 +226,11 @@
             "progressOrCanvas": 0
           },
           "tasks": {
-            "innerW": 341,
+            "innerW": 461,
             "innerH": 914,
-            "docScrollW": 341,
+            "docScrollW": 461,
             "docScrollH": 914,
-            "rootW": 321,
+            "rootW": 441,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -238,11 +238,11 @@
             "progressOrCanvas": 0
           },
           "collaboration": {
-            "innerW": 341,
+            "innerW": 461,
             "innerH": 914,
-            "docScrollW": 341,
+            "docScrollW": 461,
             "docScrollH": 914,
-            "rootW": 321,
+            "rootW": 441,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -250,11 +250,11 @@
             "progressOrCanvas": 0
           },
           "quality": {
-            "innerW": 341,
+            "innerW": 461,
             "innerH": 914,
-            "docScrollW": 341,
+            "docScrollW": 461,
             "docScrollH": 914,
-            "rootW": 321,
+            "rootW": 441,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -262,11 +262,11 @@
             "progressOrCanvas": 0
           },
           "insights": {
-            "innerW": 341,
+            "innerW": 461,
             "innerH": 914,
-            "docScrollW": 341,
+            "docScrollW": 461,
             "docScrollH": 914,
-            "rootW": 321,
+            "rootW": 441,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -274,11 +274,11 @@
             "progressOrCanvas": 0
           },
           "settings": {
-            "innerW": 341,
+            "innerW": 461,
             "innerH": 914,
-            "docScrollW": 341,
+            "docScrollW": 461,
             "docScrollH": 914,
-            "rootW": 321,
+            "rootW": 441,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -293,21 +293,21 @@
       "pass": true,
       "observed": {
         "widths": {
-          "panelWidth": 300,
+          "panelWidth": 305,
           "iframe": {
-            "width": 300,
+            "width": 305,
             "height": 914,
-            "x": 1141,
+            "x": 1136,
             "y": 36
           }
         },
         "rows": {
           "overview": {
-            "innerW": 300,
+            "innerW": 305,
             "innerH": 914,
-            "docScrollW": 300,
+            "docScrollW": 305,
             "docScrollH": 914,
-            "rootW": 280,
+            "rootW": 285,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -315,11 +315,11 @@
             "progressOrCanvas": 0
           },
           "tasks": {
-            "innerW": 300,
+            "innerW": 305,
             "innerH": 914,
-            "docScrollW": 300,
+            "docScrollW": 305,
             "docScrollH": 914,
-            "rootW": 280,
+            "rootW": 285,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -327,11 +327,11 @@
             "progressOrCanvas": 0
           },
           "collaboration": {
-            "innerW": 300,
+            "innerW": 305,
             "innerH": 914,
-            "docScrollW": 300,
+            "docScrollW": 305,
             "docScrollH": 914,
-            "rootW": 280,
+            "rootW": 285,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -339,11 +339,11 @@
             "progressOrCanvas": 0
           },
           "quality": {
-            "innerW": 300,
+            "innerW": 305,
             "innerH": 914,
-            "docScrollW": 300,
+            "docScrollW": 305,
             "docScrollH": 914,
-            "rootW": 280,
+            "rootW": 285,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -351,11 +351,11 @@
             "progressOrCanvas": 0
           },
           "insights": {
-            "innerW": 300,
+            "innerW": 305,
             "innerH": 914,
-            "docScrollW": 300,
+            "docScrollW": 305,
             "docScrollH": 914,
-            "rootW": 280,
+            "rootW": 285,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -363,11 +363,11 @@
             "progressOrCanvas": 0
           },
           "settings": {
-            "innerW": 300,
+            "innerW": 305,
             "innerH": 914,
-            "docScrollW": 300,
+            "docScrollW": 305,
             "docScrollH": 914,
-            "rootW": 280,
+            "rootW": 285,
             "rootH": 898,
             "rootTop": 8,
             "rootBottom": 906,
@@ -418,7 +418,7 @@
       "name": "view_mode.remote_applied",
       "pass": true,
       "observed": {
-        "prefs": "local"
+        "prefs": "remote"
       }
     },
     {
@@ -475,7 +475,7 @@
       "name": "local.proposal_recorded_not_dispatched",
       "pass": true,
       "observed": {
-        "proposalFile": "proposal-mxq013ts-f9d181.json",
+        "proposalFile": "proposal-mxq16ja8-fc227d.json",
         "status": "PROPOSED_NOT_DISPATCHED"
       }
     },
@@ -521,25 +521,222 @@
     }
   ],
   "screenshots": [
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-default-full.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-default.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-tasks-default.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-collaboration-default.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-quality-default.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-insights-default.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-dark-default.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-480.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-320.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-settings-en-480.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-disconnected-480.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-local-provider-480.png",
-    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-proposal-accepted-480.png"
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-wide-full.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-wide.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-tasks-wide.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-collaboration-wide.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-quality-wide.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-insights-wide.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-dark-wide.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-narrow.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-min.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-settings-en-interaction.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-disconnected-interaction.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-local-provider-interaction.png",
+    "docs/evidence/v0.3.15/r3-ui/real-host/real-host-proposal-accepted-interaction.png"
   ],
   "result": "PASS",
   "ok": true,
   "residual": "Real host runs only the honest none/local controller provider; external OPS transport is exercised by deterministic tests and the component harness, not injected into the real host.",
-  "isolatedBase": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r3-piweb-host-QiUSVi",
+  "isolatedBase": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r3-piweb-host-hpd6Er",
   "modelGatewayReachable": true,
+  "screenshotMetrics": [
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-wide-full.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-wide.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-tasks-wide.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-collaboration-wide.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-quality-wide.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-insights-wide.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-dark-wide.png",
+      "panel": {
+        "x": 835,
+        "y": 0,
+        "width": 605,
+        "height": 950
+      },
+      "iframe": {
+        "x": 836,
+        "y": 36,
+        "width": 605,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-narrow.png",
+      "panel": {
+        "x": 979,
+        "y": 0,
+        "width": 461,
+        "height": 950
+      },
+      "iframe": {
+        "x": 980,
+        "y": 36,
+        "width": 461,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-overview-min.png",
+      "panel": {
+        "x": 1135,
+        "y": 0,
+        "width": 305,
+        "height": 950
+      },
+      "iframe": {
+        "x": 1136,
+        "y": 36,
+        "width": 305,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-settings-en-interaction.png",
+      "panel": {
+        "x": 967,
+        "y": 0,
+        "width": 473,
+        "height": 950
+      },
+      "iframe": {
+        "x": 968,
+        "y": 36,
+        "width": 473,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-disconnected-interaction.png",
+      "panel": {
+        "x": 967,
+        "y": 0,
+        "width": 473,
+        "height": 950
+      },
+      "iframe": {
+        "x": 968,
+        "y": 36,
+        "width": 473,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-remote-local-provider-interaction.png",
+      "panel": {
+        "x": 967,
+        "y": 0,
+        "width": 473,
+        "height": 950
+      },
+      "iframe": {
+        "x": 968,
+        "y": 36,
+        "width": 473,
+        "height": 914
+      }
+    },
+    {
+      "file": "docs/evidence/v0.3.15/r3-ui/real-host/real-host-proposal-accepted-interaction.png",
+      "panel": {
+        "x": 967,
+        "y": 0,
+        "width": 473,
+        "height": 950
+      },
+      "iframe": {
+        "x": 968,
+        "y": 36,
+        "width": 473,
+        "height": 914
+      }
+    }
+  ],
   "hostPanel": {
     "defaultWidth": 605,
     "defaultFrameBox": {
@@ -550,29 +747,29 @@
     },
     "resized": {
       "near480": {
-        "panelWidth": 341,
+        "panelWidth": 461,
         "iframe": {
-          "width": 341,
+          "width": 461,
           "height": 914,
-          "x": 1100,
+          "x": 980,
           "y": 36
         }
       },
       "near320": {
-        "panelWidth": 300,
+        "panelWidth": 305,
         "iframe": {
-          "width": 300,
+          "width": 305,
           "height": 914,
-          "x": 1141,
+          "x": 1136,
           "y": 36
         }
       },
       "interaction": {
-        "panelWidth": 604,
+        "panelWidth": 473,
         "iframe": {
-          "width": 600,
+          "width": 473,
           "height": 914,
-          "x": 837,
+          "x": 968,
           "y": 36
         }
       }
