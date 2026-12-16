@@ -2301,7 +2301,12 @@ export function createDeepStackExtension(options = {}) {
       viewMode,
       modelReference: state?.modelLabel || null,
       hostRole: 'Pi-Web',
-      tasks: { session: sessionTasks, local: localTaskRows, issues: [], ops: [] },
+      tasks: {
+        session: sessionTasks,
+        local: localTaskRows,
+        issues: Array.isArray(snap.taskViews?.issues) ? snap.taskViews.issues : [],
+        ops: Array.isArray(snap.taskViews?.ops) ? snap.taskViews.ops : [],
+      },
       controller: controllerState,
       remoteData: controllerState?.remoteData || null,
       settings: {

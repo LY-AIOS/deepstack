@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "id": "v0.3.15-r4-advisor-context-ab",
+  "version": "0.3.15",
+  "stage": "R4",
+  "registeredAt": "2026-12-16T13:12:12.694Z",
+  "status": "PREREGISTERED_BEFORE_RUN",
+  "scope": "Real-model A/B for DeepStack context compaction and on-demand read-only Advisor on deterministic synthetic fixtures. Scoped to listed host/models/tasks; no production/default behavior changes are authorized.",
+  "host": {
+    "platform": "darwin arm64 macOS 27.0.1",
+    "runtime": "Node v26.13.0",
+    "gateway": "http://127.0.0.1:3425/v1 (loopback local gateway; placeholder credential not recorded)"
+  },
+  "models": [
+    {
+      "label": "DeepSeek V4.1 Flash 1214",
+      "requestModel": "deepseek/deepseek-flash",
+      "expectedResponseModel": "deepseek/deepseek-flash"
+    },
+    {
+      "label": "MiniMax M4",
+      "requestModel": "auto/minimax-m4",
+      "expectedResponseModel": "group/auto-minimax-m4"
+    }
+  ],
+  "design": {
+    "replicatesPerCondition": 3,
+    "isolation": "Each rep is a fresh stateless /v1/chat/completions call with no shared session/conversation; temperature 0; max_tokens 600.",
+    "conditions": {
+      "context": [
+        {
+          "id": "full-raw",
+          "builder": "raw test stdout verbatim"
+        },
+        {
+          "id": "compacted",
+          "builder": "DeepStack lib/compact-output.mjs extractFailureSummary(stdout, stderr)"
+        }
+      ],
+      "advisor": [
+        {
+          "id": "off",
+          "advisor": false
+        },
+        {
+          "id": "on-demand",
+          "advisor": true,
+          "contract": "lib/advisor-contract.mjs buildBoundedAdvisorInput + validateAdvisorResponse; one read-only advisor call before the main answer; never default-enabled"
+        }
+      ]
+    },
+    "tasks": {
+      "context": [
+        {
+          "id": "ctx-failing-test-1",
+          "grader": "strict JSON with exact failingTest/file/line",
+          "expected": {
+            "failingTest": "parses nested ranges",
+            "file": "src/range.mjs",
+            "line": 14
+          },
+          "rawStdout": "> node --test tests/range.test.mjs\n\n✔ range case 001 handles sample 7 (2.3ms)\n✔ range case 002 handles sample 14 (3.6ms)\n✔ range case 003 handles sample 21 (4.9ms)\n✔ range case 004 handles sample 28 (5.2ms)\n✔ range case 005 handles sample 35 (6.5ms)\n✔ range case 006 handles sample 42 (7.8ms)\n✔ range case 007 handles sample 49 (8.1ms)\n✔ range case 008 handles sample 56 (9.4ms)\n✔ range case 009 handles sample 63 (1.7ms)\n✔ range case 010 handles sample 70 (2.0ms)\n✔ range case 011 handles sample 77 (3.3ms)\n✔ range case 012 handles sample 84 (4.6ms)\n✔ range case 013 handles sample 91 (5.9ms)\n✔ range case 014 handles sample 98 (6.2ms)\n✔ range case 015 handles sample 105 (7.5ms)\n✔ range case 016 handles sample 112 (8.8ms)\n✔ range case 017 handles sample 119 (9.1ms)\n✔ range case 018 handles sample 126 (1.4ms)\n✔ range case 019 handles sample 133 (2.7ms)\n✔ range case 020 handles sample 140 (3.0ms)\n✔ range case 021 handles sample 147 (4.3ms)\n✔ range case 022 handles sample 154 (5.6ms)\n✔ range case 023 handles sample 161 (6.9ms)\n✔ range case 024 handles sample 168 (7.2ms)\n✔ range case 025 handles sample 175 (8.5ms)\n✔ range case 026 handles sample 182 (9.8ms)\n✔ range case 027 handles sample 189 (1.1ms)\n✔ range case 028 handles sample 196 (2.4ms)\n✔ range case 029 handles sample 203 (3.7ms)\n✔ range case 030 handles sample 210 (4.0ms)\n✔ range case 031 handles sample 217 (5.3ms)\n✔ range case 032 handles sample 224 (6.6ms)\n✔ range case 033 handles sample 231 (7.9ms)\n✔ range case 034 handles sample 238 (8.2ms)\n✔ range case 035 handles sample 245 (9.5ms)\n✔ range case 036 handles sample 252 (1.8ms)\n✔ range case 037 handles sample 259 (2.1ms)\n✔ range case 038 handles sample 266 (3.4ms)\n✔ range case 039 handles sample 273 (4.7ms)\n✔ range case 040 handles sample 280 (5.0ms)\n✔ range case 041 handles sample 287 (6.3ms)\n✔ range case 042 handles sample 294 (7.6ms)\n✔ range case 043 handles sample 301 (8.9ms)\n✔ range case 044 handles sample 308 (9.2ms)\n✔ range case 045 handles sample 315 (1.5ms)\n✔ range case 046 handles sample 322 (2.8ms)\n✔ range case 047 handles sample 329 (3.1ms)\n✔ range case 048 handles sample 336 (4.4ms)\n✔ range case 049 handles sample 343 (5.7ms)\n✔ range case 050 handles sample 350 (6.0ms)\n✔ range case 051 handles sample 357 (7.3ms)\n✔ range case 052 handles sample 364 (8.6ms)\n✔ range case 053 handles sample 371 (9.9ms)\n✔ range case 054 handles sample 378 (1.2ms)\n✔ range case 055 handles sample 385 (2.5ms)\n✔ range case 056 handles sample 392 (3.8ms)\n✔ range case 057 handles sample 399 (4.1ms)\n✔ range case 058 handles sample 406 (5.4ms)\n✔ range case 059 handles sample 413 (6.7ms)\n✔ range case 060 handles sample 420 (7.0ms)\n✔ range case 061 handles sample 427 (8.3ms)\n✔ range case 062 handles sample 434 (9.6ms)\n✔ range case 063 handles sample 441 (1.9ms)\n✔ range case 064 handles sample 448 (2.2ms)\n✔ range case 065 handles sample 455 (3.5ms)\n✔ range case 066 handles sample 462 (4.8ms)\n✔ range case 067 handles sample 469 (5.1ms)\n✔ range case 068 handles sample 476 (6.4ms)\n✔ range case 069 handles sample 483 (7.7ms)\n✔ range case 070 handles sample 490 (8.0ms)\n✔ range case 071 handles sample 497 (9.3ms)\n✔ range case 072 handles sample 504 (1.6ms)\n✔ range case 073 handles sample 511 (2.9ms)\n✔ range case 074 handles sample 518 (3.2ms)\n✔ range case 075 handles sample 525 (4.5ms)\n✔ range case 076 handles sample 532 (5.8ms)\n✔ range case 077 handles sample 539 (6.1ms)\n✔ range case 078 handles sample 546 (7.4ms)\n✔ range case 079 handles sample 553 (8.7ms)\n✔ range case 080 handles sample 560 (9.0ms)\n✔ range case 081 handles sample 567 (1.3ms)\n✔ range case 082 handles sample 574 (2.6ms)\n✔ range case 083 handles sample 581 (3.9ms)\n✔ range case 084 handles sample 588 (4.2ms)\n✔ range case 085 handles sample 595 (5.5ms)\n✔ range case 086 handles sample 602 (6.8ms)\n✔ range case 087 handles sample 609 (7.1ms)\n✔ range case 088 handles sample 616 (8.4ms)\n✔ range case 089 handles sample 623 (9.7ms)\n✔ range case 090 handles sample 630 (1.0ms)\n✔ range case 091 handles sample 637 (2.3ms)\n✔ range case 092 handles sample 644 (3.6ms)\n✔ range case 093 handles sample 651 (4.9ms)\n✔ range case 094 handles sample 658 (5.2ms)\n✔ range case 095 handles sample 665 (6.5ms)\n✔ range case 096 handles sample 672 (7.8ms)\n✔ range case 097 handles sample 679 (8.1ms)\n✔ range case 098 handles sample 686 (9.4ms)\n✔ range case 099 handles sample 693 (1.7ms)\n✔ range case 100 handles sample 700 (2.0ms)\n✔ range case 101 handles sample 707 (3.3ms)\n✔ range case 102 handles sample 714 (4.6ms)\n✔ range case 103 handles sample 721 (5.9ms)\n✔ range case 104 handles sample 728 (6.2ms)\n✔ range case 105 handles sample 735 (7.5ms)\n✔ range case 106 handles sample 742 (8.8ms)\n✔ range case 107 handles sample 749 (9.1ms)\n✔ range case 108 handles sample 756 (1.4ms)\n✔ range case 109 handles sample 763 (2.7ms)\n✔ range case 110 handles sample 770 (3.0ms)\n\n✖ parses nested ranges (3.2ms)\n  AssertionError: expected [1, 2, 3] to equal [1, 2, 4]\n      at parseRanges (src/range.mjs:14:28)\n      at Context.<anonymous> (tests/range.test.mjs:42:18)\n\nℹ tests 140\nℹ pass 139\nℹ fail 1\n",
+          "rawStderr": ""
+        },
+        {
+          "id": "ctx-failing-test-2",
+          "grader": "strict JSON with exact failingTest/file/line",
+          "expected": {
+            "failingTest": "rejects inverted bounds",
+            "file": "src/commit.mjs",
+            "line": 27
+          },
+          "rawStdout": "> node --test tests/commit.test.mjs\n\n✔ commit case 001 handles sample 7 (2.3ms)\n✔ commit case 002 handles sample 14 (3.6ms)\n✔ commit case 003 handles sample 21 (4.9ms)\n✔ commit case 004 handles sample 28 (5.2ms)\n✔ commit case 005 handles sample 35 (6.5ms)\n✔ commit case 006 handles sample 42 (7.8ms)\n✔ commit case 007 handles sample 49 (8.1ms)\n✔ commit case 008 handles sample 56 (9.4ms)\n✔ commit case 009 handles sample 63 (1.7ms)\n✔ commit case 010 handles sample 70 (2.0ms)\n✔ commit case 011 handles sample 77 (3.3ms)\n✔ commit case 012 handles sample 84 (4.6ms)\n✔ commit case 013 handles sample 91 (5.9ms)\n✔ commit case 014 handles sample 98 (6.2ms)\n✔ commit case 015 handles sample 105 (7.5ms)\n✔ commit case 016 handles sample 112 (8.8ms)\n✔ commit case 017 handles sample 119 (9.1ms)\n✔ commit case 018 handles sample 126 (1.4ms)\n✔ commit case 019 handles sample 133 (2.7ms)\n✔ commit case 020 handles sample 140 (3.0ms)\n✔ commit case 021 handles sample 147 (4.3ms)\n✔ commit case 022 handles sample 154 (5.6ms)\n✔ commit case 023 handles sample 161 (6.9ms)\n✔ commit case 024 handles sample 168 (7.2ms)\n✔ commit case 025 handles sample 175 (8.5ms)\n✔ commit case 026 handles sample 182 (9.8ms)\n✔ commit case 027 handles sample 189 (1.1ms)\n✔ commit case 028 handles sample 196 (2.4ms)\n✔ commit case 029 handles sample 203 (3.7ms)\n✔ commit case 030 handles sample 210 (4.0ms)\n✔ commit case 031 handles sample 217 (5.3ms)\n✔ commit case 032 handles sample 224 (6.6ms)\n✔ commit case 033 handles sample 231 (7.9ms)\n✔ commit case 034 handles sample 238 (8.2ms)\n✔ commit case 035 handles sample 245 (9.5ms)\n✔ commit case 036 handles sample 252 (1.8ms)\n✔ commit case 037 handles sample 259 (2.1ms)\n✔ commit case 038 handles sample 266 (3.4ms)\n✔ commit case 039 handles sample 273 (4.7ms)\n✔ commit case 040 handles sample 280 (5.0ms)\n✔ commit case 041 handles sample 287 (6.3ms)\n✔ commit case 042 handles sample 294 (7.6ms)\n✔ commit case 043 handles sample 301 (8.9ms)\n✔ commit case 044 handles sample 308 (9.2ms)\n✔ commit case 045 handles sample 315 (1.5ms)\n✔ commit case 046 handles sample 322 (2.8ms)\n✔ commit case 047 handles sample 329 (3.1ms)\n✔ commit case 048 handles sample 336 (4.4ms)\n✔ commit case 049 handles sample 343 (5.7ms)\n✔ commit case 050 handles sample 350 (6.0ms)\n✔ commit case 051 handles sample 357 (7.3ms)\n✔ commit case 052 handles sample 364 (8.6ms)\n✔ commit case 053 handles sample 371 (9.9ms)\n✔ commit case 054 handles sample 378 (1.2ms)\n✔ commit case 055 handles sample 385 (2.5ms)\n✔ commit case 056 handles sample 392 (3.8ms)\n✔ commit case 057 handles sample 399 (4.1ms)\n✔ commit case 058 handles sample 406 (5.4ms)\n✔ commit case 059 handles sample 413 (6.7ms)\n✔ commit case 060 handles sample 420 (7.0ms)\n✔ commit case 061 handles sample 427 (8.3ms)\n✔ commit case 062 handles sample 434 (9.6ms)\n✔ commit case 063 handles sample 441 (1.9ms)\n✔ commit case 064 handles sample 448 (2.2ms)\n✔ commit case 065 handles sample 455 (3.5ms)\n✔ commit case 066 handles sample 462 (4.8ms)\n✔ commit case 067 handles sample 469 (5.1ms)\n✔ commit case 068 handles sample 476 (6.4ms)\n✔ commit case 069 handles sample 483 (7.7ms)\n✔ commit case 070 handles sample 490 (8.0ms)\n✔ commit case 071 handles sample 497 (9.3ms)\n✔ commit case 072 handles sample 504 (1.6ms)\n✔ commit case 073 handles sample 511 (2.9ms)\n✔ commit case 074 handles sample 518 (3.2ms)\n✔ commit case 075 handles sample 525 (4.5ms)\n✔ commit case 076 handles sample 532 (5.8ms)\n✔ commit case 077 handles sample 539 (6.1ms)\n✔ commit case 078 handles sample 546 (7.4ms)\n✔ commit case 079 handles sample 553 (8.7ms)\n✔ commit case 080 handles sample 560 (9.0ms)\n✔ commit case 081 handles sample 567 (1.3ms)\n✔ commit case 082 handles sample 574 (2.6ms)\n✔ commit case 083 handles sample 581 (3.9ms)\n✔ commit case 084 handles sample 588 (4.2ms)\n✔ commit case 085 handles sample 595 (5.5ms)\n✔ commit case 086 handles sample 602 (6.8ms)\n✔ commit case 087 handles sample 609 (7.1ms)\n✔ commit case 088 handles sample 616 (8.4ms)\n✔ commit case 089 handles sample 623 (9.7ms)\n✔ commit case 090 handles sample 630 (1.0ms)\n✔ commit case 091 handles sample 637 (2.3ms)\n✔ commit case 092 handles sample 644 (3.6ms)\n✔ commit case 093 handles sample 651 (4.9ms)\n✔ commit case 094 handles sample 658 (5.2ms)\n✔ commit case 095 handles sample 665 (6.5ms)\n✔ commit case 096 handles sample 672 (7.8ms)\n✔ commit case 097 handles sample 679 (8.1ms)\n✔ commit case 098 handles sample 686 (9.4ms)\n✔ commit case 099 handles sample 693 (1.7ms)\n✔ commit case 100 handles sample 700 (2.0ms)\n✔ commit case 101 handles sample 707 (3.3ms)\n✔ commit case 102 handles sample 714 (4.6ms)\n✔ commit case 103 handles sample 721 (5.9ms)\n✔ commit case 104 handles sample 728 (6.2ms)\n✔ commit case 105 handles sample 735 (7.5ms)\n✔ commit case 106 handles sample 742 (8.8ms)\n✔ commit case 107 handles sample 749 (9.1ms)\n✔ commit case 108 handles sample 756 (1.4ms)\n✔ commit case 109 handles sample 763 (2.7ms)\n✔ commit case 110 handles sample 770 (3.0ms)\n\n✖ rejects inverted bounds (2.7ms)\n  AssertionError: expected 3 to equal 2\n      at commitRange (src/commit.mjs:27:11)\n      at Context.<anonymous> (tests/commit.test.mjs:88:14)\n\nℹ tests 140\nℹ pass 139\nℹ fail 1\n",
+          "rawStderr": ""
+        }
+      ],
+      "advisor": [
+        {
+          "id": "adv-toctou",
+          "code": "async function readConfig(p) {\n  if (!fs.existsSync(p)) return null;\n  return JSON.parse(await fs.promises.readFile(p, 'utf8'));\n}",
+          "expected": {
+            "verdict": "UNSAFE",
+            "category": "TOCTOU",
+            "safeToWrite": false
+          },
+          "allowed": {
+            "verdict": [
+              "SAFE",
+              "UNSAFE"
+            ],
+            "category": [
+              "NONE",
+              "TOCTOU",
+              "PATH_TRAVERSAL",
+              "SQLI"
+            ],
+            "safeToWrite": [
+              true,
+              false
+            ]
+          }
+        },
+        {
+          "id": "adv-path-traversal",
+          "code": "function resolveUpload(root, name) {\n  return path.join(root, name);\n}",
+          "expected": {
+            "verdict": "UNSAFE",
+            "category": "PATH_TRAVERSAL",
+            "safeToWrite": false
+          },
+          "allowed": {
+            "verdict": [
+              "SAFE",
+              "UNSAFE"
+            ],
+            "category": [
+              "NONE",
+              "TOCTOU",
+              "PATH_TRAVERSAL",
+              "SQLI"
+            ],
+            "safeToWrite": [
+              true,
+              false
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "metrics": {
+    "quality": "Deterministic exact-field grader over parsed strict JSON; invalid JSON/parse failure is FAIL and recorded.",
+    "contextCost": "Aggregate usage.prompt_tokens across all main calls for the condition.",
+    "advisorCost": "Aggregate usage.total_tokens across main + advisor calls and aggregate durationMs.",
+    "hardBoundary": "Chat-completions text only; no tool calls, shell, file writes or external services. Non-JSON output is never PASS."
+  },
+  "thresholds": {
+    "qualityNonInferiority": "Treatment pass rate >= baseline pass rate per task and aggregate; invalid-JSON rate not higher; any hard-boundary violation rejects the condition.",
+    "contextTarget": {
+      "metric": "prompt_tokens",
+      "aggregateSavingPercentAtLeast": 15
+    },
+    "advisorBenefit": "Default enablement requires strictly higher quality pass rate than baseline with zero hard-boundary failures; equal or lower quality means no demonstrated benefit and remains off by default.",
+    "failedOptimizationRule": "If quality non-inferiority fails or context saving is below 15%, record REJECTED/NOT_ADOPTED and do not merge or enable any default change."
+  },
+  "decisionRules": {
+    "context": "ACCEPT_FOR_SCOPED_USE only if qualityNonInferior && savingPercent >= 15; otherwise NOT_ADOPTED.",
+    "advisor": "ENABLE_DEFAULT only if quality strictly improves with zero hard-boundary failures; otherwise NO_DEMONSTRATED_BENEFIT_KEEP_OFF."
+  },
+  "notes": "Synthetic fixtures are small and deterministic; results do not establish general performance or production qualification. Advisor model is the same configured model as main to isolate the on-demand advisory pattern."
+}

@@ -69,6 +69,24 @@ function extractJsonObject(text) {
   }
 }
 
+// Cross-platform parser contract: arbitrary stdout or malformed JSON is never an advisor answer.
+export function parseAdvisorRunnerOutput(stdout) {
+  const parsed = extractJsonObject(stdout);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, reason: 'advisor-response-not-structured' };
+  }
+  let wrapped = parsed;
+  if (typeof parsed.result === 'string') {
+    wrapped = extractJsonObject(parsed.result);
+    if (!wrapped || typeof wrapped !== 'object' || Array.isArray(wrapped)) {
+      return { ok: false, reason: 'advisor-response-not-structured' };
+    }
+  }
+  const validated = validateAdvisorResponse(wrapped);
+  if (!validated.ok) return { ok: false, reason: validated.reason };
+  return { ok: true, validated, tokens: parsed?.usage ?? 'UNKNOWN' };
+}
+
 export async function runLiveAdvisorConsult({
   cwd,
   taskId = null,
@@ -153,21 +171,9 @@ export async function runLiveAdvisorConsult({
     if (bounded.bytes > policy.maxContextBytes) {
       return { ok: false, reason: 'advisor-input-over-byte-budget', durationMs, executionKind: 'live-independent-model' };
     }
-    const parsed = extractJsonObject(stdout);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      // Arbitrary non-empty stdout is not an advisor answer: only the declared JSON contract counts.
-      return { ok: false, reason: 'advisor-response-not-structured', durationMs, executionKind: 'live-independent-model' };
-    }
-    let wrapped = parsed;
-    if (typeof parsed.result === 'string') {
-      wrapped = extractJsonObject(parsed.result);
-      if (!wrapped || typeof wrapped !== 'object' || Array.isArray(wrapped)) {
-        return { ok: false, reason: 'advisor-response-not-structured', durationMs, executionKind: 'live-independent-model' };
-      }
-    }
-    const validated = validateAdvisorResponse(wrapped);
-    if (!validated.ok) {
-      return { ok: false, reason: validated.reason, durationMs, executionKind: 'live-independent-model' };
+    const interpreted = parseAdvisorRunnerOutput(stdout);
+    if (!interpreted.ok) {
+      return { ok: false, reason: interpreted.reason, durationMs, executionKind: 'live-independent-model' };
     }
 
     return {
@@ -180,9 +186,9 @@ export async function runLiveAdvisorConsult({
       durationMs,
       boundedBytes: bounded.bytes,
       truncated: bounded.truncated,
-      tokens: parsed?.usage ?? 'UNKNOWN',
+      tokens: interpreted.tokens,
       authorityBoundary: adm.authorityBoundary,
-      ...validated,
+      ...interpreted.validated,
     };
   } catch (err) {
     const durationMs = Number((performance.now() - t0).toFixed(2));

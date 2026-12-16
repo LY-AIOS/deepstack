@@ -265,6 +265,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   let advisorRegistryError = null;
   let reviewEvidence = null;
   let ciEvidence = null;
+  let taskViews = { issues: [], ops: [] };
   // R2-01C §2C: session-binding state of the displayed task.
   let boundTaskId = null;
   let bridgeTaskEnvelopeMissing = false;
@@ -273,13 +274,14 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   if (dsDir) {
     const envelopesDir = path.join(dsDir, 'envelopes');
     const activeDir = path.join(dsDir, 'writer.active');
-    const [envEntries, activeEntries, bSession, bReqsRead, revEv, ciEv] = await Promise.all([
+    const [envEntries, activeEntries, bSession, bReqsRead, revEv, ciEv, tvRaw] = await Promise.all([
       listDirSafeAsync(envelopesDir),
       listDirSafeAsync(activeDir),
       readJsonOrNullAsync(path.join(dsDir, 'bridge-session.json')),
       readAdvisorRegistrySafeAsync(path.join(dsDir, 'bridge-requests.json')),
       readJsonOrNullAsync(path.join(dsDir, 'review-evidence.json')),
       readJsonOrNullAsync(path.join(dsDir, 'ci-evidence.json')),
+      readJsonOrNullAsync(path.join(dsDir, 'task-views.json')),
     ]);
 
     activeOps = activeEntries.filter((e) => e.isFile() && e.name.endsWith('.op')).map((e) => e.name);
@@ -295,6 +297,21 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     }
     reviewEvidence = revEv && typeof revEv === 'object' ? revEv : null;
     ciEvidence = ciEv && typeof ciEv === 'object' ? ciEv : null;
+    if (tvRaw && typeof tvRaw === 'object' && Array.isArray(tvRaw.items)) {
+      const normalizeItem = (item) => ({
+        id: typeof item.id === 'string' ? item.id.trim().slice(0, 80) : '',
+        title: typeof item.title === 'string' ? item.title.trim().slice(0, 160) : '',
+        status: typeof (item.status ?? item.state) === 'string' ? String(item.status ?? item.state).trim().slice(0, 40) : 'UNKNOWN',
+        attempt: Number.isInteger(item.attempt) ? item.attempt : null,
+        meta: Array.isArray(item.labels) ? item.labels.join(', ').slice(0, 160)
+          : (typeof item.updatedAt === 'string' ? item.updatedAt.slice(0, 40) : null),
+      });
+      const bounded = tvRaw.items.slice(0, 50).filter((item) => item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim());
+      taskViews = {
+        issues: bounded.filter((item) => item.source === 'github').map(normalizeItem),
+        ops: bounded.filter((item) => item.source === 'ops').map(normalizeItem),
+      };
+    }
 
     const envCandidates = [];
     for (const entry of envEntries) {
@@ -506,6 +523,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
       next,
     },
     bridgeSession,
+    taskViews,
     bridgeRequests,
     advisorCallsByTask,
     advisorRegistryError,
