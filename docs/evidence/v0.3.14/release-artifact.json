@@ -5,10 +5,10 @@
   "version": "0.3.14",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.14.tgz",
-    "bytes": 363747,
-    "sha256": "612a4825ca7208c488a61eaf821b2e81fc597a576cf388b66379e6d6a6a3026d",
+    "bytes": 363997,
+    "sha256": "b72ed1e3a5e5d2ae8319ac679c532169d9a4fea9ec0284a77e876aee78686a6d",
     "unpackedFileCount": 127,
-    "unpackedBytes": 1271025
+    "unpackedBytes": 1271888
   },
   "checks": [
     {
@@ -84,8 +84,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 31439,
-      "sha256": "2c92692c48a371b20588c4bc74b334c9b43ae9ca5998258b9a3d3303c5144936"
+      "bytes": 31704,
+      "sha256": "27538365fe23745d4df2b3a8e9ca615df5de2fdb22533a3a32615aadf87d1f50"
     },
     {
       "path": "LICENSE",
@@ -114,8 +114,8 @@
     },
     {
       "path": "adapters/mcp-bridge/ops-piweb-gateway.mjs",
-      "bytes": 54942,
-      "sha256": "26b5ca9431bbba0f70fb407a604e749cc256815f5b4e5bd347b8f784f850d392"
+      "bytes": 55190,
+      "sha256": "bbf789b6e33fe3b7f3a6d22b84d0ebe4d776003f05b3718e3a6c568236cc531b"
     },
     {
       "path": "adapters/mcp-bridge/sdk-client.mjs",
@@ -439,8 +439,8 @@
     },
     {
       "path": "package.json",
-      "bytes": 1331,
-      "sha256": "b39fbd1140faec620696d92df4838a9d1b393673c51d0b9dad06be7dbb87d168"
+      "bytes": 1246,
+      "sha256": "938e662a217bff415e7b8063308b847645ad101c8c925c2bb997528d8ec9f864"
     },
     {
       "path": "plugin.json",
@@ -524,8 +524,8 @@
     },
     {
       "path": "scripts/release-artifact.mjs",
-      "bytes": 24646,
-      "sha256": "bc37775e678c92b6a95bf4b08a88cab89b77fd384017bca55b9e333eca3f070c"
+      "bytes": 25081,
+      "sha256": "065418b8280bc868e1a14457cd9fd3d22861b1bc07aea91a36ccd0096dc1aceb"
     },
     {
       "path": "scripts/review-evidence.mjs",
