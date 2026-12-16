@@ -2,12 +2,12 @@
   "schema": 1,
   "baselineCommitSha": "3fb2de194502c4c2ee27263da0f4b5a0d76dc6b6",
   "reverifiedCandidate": {
-    "candidateSha": "60b6b6b0c8a530e3e1cabde10662e78fe2c24ba9",
-    "candidateTreeSha": "5c83da45d90b94d7f6d42111a1018acfb14f4f14",
-    "buildManifestSha256": "f21abc0ffb354ea3f48d66917460805954e88e41fbd3e3cdd9b1dc2519d2833e",
+    "candidateSha": "a569142060974e86a5c6878904cf1c104b0c766d",
+    "candidateTreeSha": "2db31468b2bcae4b052b8cd2c91ab2323e422758",
+    "buildManifestSha256": "8cc2c48ceec75007e43183f1477c66ad1350a0043676b5e54c5196be0e2dc7ca",
     "artifactCount": 92
   },
-  "pinnedRuntimeManifestSha256": "f21abc0ffb354ea3f48d66917460805954e88e41fbd3e3cdd9b1dc2519d2833e",
+  "pinnedRuntimeManifestSha256": "8cc2c48ceec75007e43183f1477c66ad1350a0043676b5e54c5196be0e2dc7ca",
   "k01": {
     "t1": {
       "seedRegressionExit": 0,
