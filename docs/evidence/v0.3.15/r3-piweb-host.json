@@ -2,14 +2,14 @@
   "schema": 1,
   "stage": "R3",
   "kind": "real-piweb-host",
-  "observedAt": "2026-12-16T09:57:22.521Z",
+  "observedAt": "2026-12-16T10:03:27.541Z",
   "host": {
     "platform": "darwin",
     "arch": "arm64",
     "node": "v26.13.0"
   },
-  "candidateSha": "3a93fdc576651e9ef6837a26a6d165b3a33db5f3",
-  "candidateTree": "b81ccd851b13ffbe344db1e8c438270c79cbfa9d",
+  "candidateSha": "f6726223759912f5c62270e8249bcbb20c032a28",
+  "candidateTree": "306f29c706914af751cf3c0e7681f7eb690aa2a1",
   "workingTreeClean": true,
   "piWebVersion": "0.22.2",
   "hostApp": "Pi-Web",
@@ -32,14 +32,14 @@
       "pass": true,
       "observed": {
         "stagedWeb": true,
-        "sha256": "0ec0fe400de24ca73457b4d4f0f8a7698b48610018118e1cc6d11bf47ba88f3f"
+        "sha256": "756f2462df210a1650a68896ff8629cc73c3f8ef6df5a4de8a0adb0534b56138"
       }
     },
     {
       "name": "piweb.server_ready",
       "pass": true,
       "observed": {
-        "port": 60884,
+        "port": 63063,
         "apiSessionsOk": true
       }
     },
@@ -49,15 +49,15 @@
       "observed": [
         {
           "status": 200,
-          "url": "/api/web-plugins?session=01a27e49-0e3d-7727-949d-9bd204d09ca0&request=b3ceb5c2-c0a9-48a4-ab47-1be64feee5bb"
+          "url": "/api/web-plugins?session=01a27e4e-a0c7-7771-b4a2-0a5de2dfaa8e&request=cd103816-5399-4033-9074-0bc8b35d2ece"
         },
         {
           "status": 200,
-          "url": "/api/web-plugins?session=01a27e49-0e3d-7727-949d-9bd204d09ca0&cwd=%2Fprivate%2Fvar%2Ffolders%2F91%2Fx6rvj1896t1f5vj43f158x940000gn%2FT%2Fds-r3-piweb-host-pZETZv%2Frepo"
+          "url": "/api/web-plugins?session=01a27e4e-a0c7-7771-b4a2-0a5de2dfaa8e&cwd=%2Fprivate%2Fvar%2Ffolders%2F91%2Fx6rvj1896t1f5vj43f158x940000gn%2FT%2Fds-r3-piweb-host-Y5s0W8%2Frepo"
         },
         {
           "status": 200,
-          "url": "/api/web-plugins?session=01a27e49-0e3d-7727-949d-9bd204d09ca0&request=b3ceb5c2-c0a9-48a4-ab47-1be64feee5bb"
+          "url": "/api/web-plugins?session=01a27e4e-a0c7-7771-b4a2-0a5de2dfaa8e&request=cd103816-5399-4033-9074-0bc8b35d2ece"
         }
       ]
     },
@@ -414,7 +414,8 @@
       "pass": true,
       "observed": {
         "hasDisconnected": true,
-        "hasNone": true
+        "hasNone": true,
+        "subtitle": "未配置（none） · 未连接 · Local developer"
       }
     },
     {
@@ -429,7 +430,8 @@
       "pass": true,
       "observed": {
         "connected": true,
-        "provider": true
+        "provider": true,
+        "subtitle": "本机控制（local） · 已连接 · Controller"
       }
     },
     {
@@ -456,7 +458,7 @@
       "name": "local.proposal_recorded_not_dispatched",
       "pass": true,
       "observed": {
-        "proposalFile": "proposal-mxpyikno-b4b757.json",
+        "proposalFile": "proposal-mxpyqegc-ce29a4.json",
         "status": "PROPOSED_NOT_DISPATCHED"
       }
     },
@@ -514,7 +516,7 @@
   "result": "PASS",
   "ok": true,
   "residual": "Real host runs only the honest none/local controller provider; external OPS transport is exercised by deterministic tests and the component harness, not injected into the real host.",
-  "isolatedBase": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r3-piweb-host-pZETZv",
+  "isolatedBase": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r3-piweb-host-Y5s0W8",
   "modelGatewayReachable": true,
   "hostPanel": {
     "defaultWidth": 605,
@@ -548,7 +550,7 @@
         "iframe": {
           "width": 600,
           "height": 914,
-          "x": 837,
+          "x": 839,
           "y": 36
         }
       }
