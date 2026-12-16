@@ -1,14 +1,15 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-16T05:37:25.346Z",
+  "recordedAt": "2026-12-16T06:22:11.576Z",
   "candidate": {
-    "sha": "13bf235fc26b59421439cab134a6c85a5b95f752",
-    "tree": "583c8392923a1d982b4424c933f6dfd8d2bec6ca"
+    "sha": "ce8b4009d902ed344a58afffd389a15d509017c4",
+    "tree": "bcda67578ffd0f5df919088e1a71f2bb29e2f20b"
   },
-  "hostPlatform": "darwin node arm64, node v26.13.0",
+  "hostPlatform": "darwin arm64, node v26.13.0",
   "piCli": {
     "hostVersion": "1.10.0",
-    "modelIdentity": "magpie/group/gm via http://127.0.0.1:3425/v1 (Pi configured local profile)",
+    "modelIdentity": "magpie/group/gm via the Pi configured local profile",
+    "advisorMode": "bounded-auto",
     "isolatedAgentDir": true,
     "planOk": true,
     "installOk": true,
@@ -45,25 +46,33 @@
       "agentEndEvents": 2,
       "state1": {
         "schema": 1,
-        "mode": "manual",
+        "mode": "bounded-auto",
         "owner": "extension",
         "turnId": 1,
         "stepsThisTurn": 1,
         "totalSteps": 1,
-        "callsThisTurn": 0,
-        "finalGate": "OPEN"
+        "callsThisTurn": 1,
+        "finalGate": "CLEARED",
+        "finalGateReason": "final-review-clean",
+        "lastOutcomeStatus": "NO_CONCERNS",
+        "lastFailureReason": null
       },
       "state2": {
         "schema": 1,
-        "mode": "manual",
+        "mode": "bounded-auto",
         "owner": "extension",
         "turnId": 2,
         "stepsThisTurn": 1,
         "totalSteps": 2,
-        "callsThisTurn": 0,
-        "finalGate": "OPEN"
+        "callsThisTurn": 1,
+        "finalGate": "CLEARED",
+        "finalGateReason": "final-review-clean",
+        "lastOutcomeStatus": "NO_CONCERNS",
+        "lastFailureReason": null
       },
       "newTurnReset": true,
+      "finalReviewCleared": true,
+      "advisorAnswerSource": "scripted registry answer by smoke script (not a separate advisor model call)",
       "stderr": ""
     },
     "statusAfterTurns": "INSTALLED_HEALTHY",
@@ -109,7 +118,7 @@
       "deepstackSkillCommand": true,
       "skills": {
         "count": 14,
-        "deepstackFilePath": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r2-host-ZJOWTv/web-agent/skills/deepstack/SKILL.md",
+        "deepstackFilePath": "<lab>/web-agent/skills/deepstack/SKILL.md",
         "fromAgentDir": true,
         "skillContentOk": true
       }
@@ -129,5 +138,10 @@
     },
     "note": "No minimax/minimax-code/mcode CLI binary on this macOS host (Desktop app only); MCode CLI install/runtime/Goal/Skills/MCP/Headless evidence cannot be produced here."
   },
-  "ok": true
+  "piFamilyOk": true,
+  "r2Gate": "BLOCKED",
+  "blockedReasons": [
+    "mcode-cli-unavailable"
+  ],
+  "ok": false
 }
