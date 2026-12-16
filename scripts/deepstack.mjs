@@ -249,7 +249,7 @@ async function main() {
         '--compact',
       ], sourceRoot);
       if (!ran.ok) {
-        const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true });
+        const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true, force: true });
         emit({
           ok: false, action: 'upgrade', applied: false, host: plan.host, agentDir: plan.agentDir,
           targetDir: plan.targetDir, backupDir: backup.backupDir, native: ran.native,
@@ -299,7 +299,7 @@ async function main() {
 
   if (command === 'rollback') {
     if (!opts.host || !opts.agentDir) usage();
-    const plan = buildRollbackPlan({ host: opts.host, agentDir: opts.agentDir });
+    const plan = buildRollbackPlan({ host: opts.host, agentDir: opts.agentDir, force: opts.force === true });
     if (!opts.apply) {
       emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to restore the previous install' }, opts.compact);
       if (!plan.ok) process.exit(1);
@@ -309,9 +309,12 @@ async function main() {
       emit({ ok: false, action: 'rollback', applied: false, status: 'BLOCKED', plan }, opts.compact);
       process.exit(1);
     }
-    const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir });
+    const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, force: opts.force === true });
     if (!restored.ok) {
-      emit({ ok: false, action: 'rollback', applied: false, reason: restored.reason, plan }, opts.compact);
+      emit({
+        ok: false, action: 'rollback', applied: false, reason: restored.reason,
+        blockers: restored.blockers || [], plan,
+      }, opts.compact);
       process.exit(1);
     }
     emit({

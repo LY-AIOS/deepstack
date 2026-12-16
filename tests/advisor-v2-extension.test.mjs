@@ -180,10 +180,15 @@ test('advisor v2 Pi hooks: native owner and off mode never dispatch an extension
   for (const scenario of [{ sessionId: 'sess-native', native: true, mode: 'bounded-auto' }, { sessionId: 'sess-off', native: false, mode: null }]) {
     const { dir, dsDir } = seedRepo(t, { sessionId: scenario.sessionId, advisorMode: scenario.mode });
     const host = createMockPiHost({ sessionId: scenario.sessionId, cwd: dir });
+    if (scenario.native) {
+      host.activeTools.push('advisor_consult'); // host-provided native tool must survive before_agent_start
+    }
     const ext = createDeepStackExtension({ deepstackRoot: root, env: {}, nativeAdvisorAvailable: scenario.native });
     ext.register(host.pi);
     await host.emit('session_start', { reason: 'startup' });
     await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+    assert.equal(host.activeTools.includes('advisor_consult'), scenario.native === true,
+      'native owner keeps the host advisor tool; off mode removes the extension tool');
     for (let i = 1; i <= 12; i += 1) {
       await host.emit('agent_end', { messages: [assistantMessage(i)] });
     }

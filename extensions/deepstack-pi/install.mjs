@@ -106,6 +106,14 @@ function loaderPackageJson(version, { withSkills = false } = {}) {
 
 const SKILL_OWNER_FILE = '.deepstack-owned.json';
 
+function isSafeSkillName(name) {
+  return typeof name === 'string' && name.length > 0 && name !== '.' && name !== '..' && !/[\\/]/.test(name);
+}
+
+function isSafeResourceRel(rel) {
+  return typeof rel === 'string' && rel.length > 0 && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
+}
+
 function isOwnedSkillDir(dir) {
   const owner = readJsonOrNull(path.join(dir, SKILL_OWNER_FILE));
   return owner?.managedBy === 'deepstack-pi-installer';
@@ -198,6 +206,7 @@ function cleanupAgentResources(marker, agentDir) {
   const removedSkills = [];
   const removedFiles = [];
   for (const name of Array.isArray(resources.skills) ? resources.skills : []) {
+    if (!isSafeSkillName(name)) continue;
     const dest = path.join(agentDir, 'skills', name);
     if (isOwnedSkillDir(dest)) {
       fs.rmSync(dest, { recursive: true, force: true });
@@ -205,7 +214,7 @@ function cleanupAgentResources(marker, agentDir) {
     }
   }
   for (const item of Array.isArray(resources.files) ? resources.files : []) {
-    if (!item || typeof item.rel !== 'string') continue;
+    if (!item || !isSafeResourceRel(item.rel)) continue;
     const dest = path.join(agentDir, item.rel);
     const cur = sha256FileOrNull(dest);
     if (cur && item.sha256 && cur === item.sha256) {

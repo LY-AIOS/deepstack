@@ -875,7 +875,10 @@ export function createDeepStackExtension(options = {}) {
       if (!pi || typeof pi.getActiveTools !== 'function' || typeof pi.setActiveTools !== 'function') return;
       const active = pi.getActiveTools();
       if (!Array.isArray(active)) return;
-      const shouldExpose = state?.advisorV2?.owner === 'extension' && state.advisorV2.mode === 'manual';
+      const owner = state?.advisorV2?.owner || 'none';
+      // Native owner: the host's native advisor tool is authoritative; never remove or replace it.
+      if (owner === 'native') return;
+      const shouldExpose = owner === 'extension' && state.advisorV2.mode === 'manual';
       const hasTool = active.includes('advisor_consult');
       if (shouldExpose && !hasTool) pi.setActiveTools([...active, 'advisor_consult']);
       else if (!shouldExpose && hasTool) pi.setActiveTools(active.filter((name) => name !== 'advisor_consult'));

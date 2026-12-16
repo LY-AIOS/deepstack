@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -932,4 +933,68 @@ test('minimax-code plan blocks missing docs closure and mid-stage upgrade failur
   assert.equal(status.status, 'INSTALLED_HEALTHY');
   assert.equal(status.version, '0.3.14');
   assert.equal(fs.existsSync(path.join(targetDir, '.minimax-plugin', 'plugin.json')), true);
+});
+test('Pi-family uninstall refuses path traversal entries in a tampered marker', (t) => {
+  const source = cloneSource(t, { version: '0.3.14' });
+  const parent = tmpDir(t, 'ds-agent-parent-');
+  const agentDir = path.join(parent, 'agent-pi-traversal');
+  assert.equal(parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', source, '--apply', '--compact'])).ok, true);
+  const markerPath = path.join(agentDir, 'extensions', 'deepstack-pi', MANAGED_MARKER);
+  const marker = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
+  const victim = path.join(parent, 'victim-outside.txt');
+  fs.writeFileSync(victim, 'outside secret\n');
+  const victimSha = crypto.createHash('sha256').update(fs.readFileSync(victim)).digest('hex');
+  marker.agentResources.files.push({ rel: '../victim-outside.txt', sha256: victimSha });
+  const evilDir = path.join(parent, 'evil-owned');
+  fs.mkdirSync(evilDir, { recursive: true });
+  fs.writeFileSync(path.join(evilDir, 'SKILL.md'), 'evil\n');
+  fs.writeFileSync(path.join(evilDir, '.deepstack-owned.json'), JSON.stringify({ managedBy: 'deepstack-pi-installer' }));
+  marker.agentResources.skills.push('../evil-owned');
+  fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2));
+
+  const uninstall = parseStdout(runCli(['uninstall', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force-remove', '--compact']));
+  assert.equal(uninstall.ok, true);
+  assert.equal(fs.existsSync(victim), true, 'traversal file outside agentDir must never be deleted');
+  assert.equal(fs.readFileSync(victim, 'utf8'), 'outside secret\n');
+  assert.equal(fs.existsSync(evilDir), true, 'traversal skill dir outside agentDir must never be deleted');
+  assert.equal(uninstall.agentResourcesCleaned.removedSkills.includes('deepstack'), true, 'valid owned skills are still cleaned');
+});
+
+test('Pi-family rollback refuses to overwrite unmanaged or locally modified agentDir resources without force', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const docRel = path.join('docs', 'HOST-CAPABILITIES.md');
+  const skillRel = path.join('skills', 'deepstack', 'SKILL.md');
+  fs.appendFileSync(path.join(sourceB, docRel), '\n<!-- v15 doc -->\n');
+  fs.appendFileSync(path.join(sourceB, skillRel), '\n<!-- v15 skill -->\n');
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-rollback-conflict');
+  assert.equal(parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact'])).ok, true);
+  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact'])).ok, true);
+
+  const skillDir = path.join(agentDir, 'skills', 'deepstack');
+  fs.rmSync(skillDir, { recursive: true, force: true });
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), 'user unmanaged skill\n');
+  const agentDoc = path.join(agentDir, docRel);
+  fs.appendFileSync(agentDoc, '\nlocal user edit\n');
+
+  const dry = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--compact']);
+  assert.equal(dry.status, 1);
+  assert.ok(JSON.parse(dry.stdout).blockers.includes('unmanaged-skill:deepstack'));
+  const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']);
+  assert.equal(blocked.status, 1);
+  const payload = JSON.parse(blocked.stdout);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.status, 'BLOCKED');
+  assert.ok(payload.plan.blockers.includes('unmanaged-skill:deepstack'));
+  assert.ok(payload.plan.blockers.includes('unmanaged-agent-resource:docs/HOST-CAPABILITIES.md'));
+  assert.equal(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8'), 'user unmanaged skill\n');
+  assert.ok(fs.readFileSync(agentDoc, 'utf8').includes('local user edit'));
+
+  const forced = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force', '--compact']));
+  assert.equal(forced.ok, true);
+  assert.equal(forced.restoredVersion, '0.3.14');
+  assert.equal(forced.agentResourcesRestored, true);
+  assert.equal(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));
+  assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceA, docRel), 'utf8'));
 });
