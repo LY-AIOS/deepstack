@@ -279,6 +279,13 @@ test('R3 Controller SDK external provider: timeout=>unknown, idempotent replay, 
     assert.equal(staleRevision.ok, false);
     assert.equal(staleRevision.receipt.reason, 'stale-revision');
     assert.equal(staleRevision.receipt.detail.currentRevision, 'rev-3');
+    const proposeWithRevision = await sdk.submit({
+      commandId: 'ext-prop-rev', kind: 'propose', target: { taskId: 'T-1', attempt: null },
+      payload: { goal: 'proposal with revision' }, expected: { attempt: null, revision: 'rev-1' },
+    });
+    assert.equal(proposeWithRevision.ok, false);
+    assert.equal(proposeWithRevision.receipt.reason, 'expected-revision-not-applicable');
+    assert.equal(transport.state.executed.length, 0);
     transport.state.inspect = { exists: true, attempt: 3 };
     const missingRevision = await sdk.submit({
       commandId: 'ext-missing-rev', kind: 'message', target: { taskId: 'T-1', attempt: 3 },
@@ -723,6 +730,17 @@ test('R3 Workbench projection: unbound, stale or conflicting PASS is never curre
   });
   assert.equal(localBound.local.quality.checks.find((c) => c.id === 'ci').status, 'PASS');
   assert.equal(localBound.local.quality.mismatch.detected, false);
+  const callerDeclared = normalizeWorkbenchView({
+    ...localBase,
+    quality: {
+      ci: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+      review: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+    },
+    verification: { reviewRecord: { status: 'PASS', rawStatus: 'PASS', binding: 'bound', identityTrust: 'caller-declared' } },
+  });
+  assert.equal(callerDeclared.local.quality.checks.find((c) => c.id === 'review').status, 'PASS');
+  assert.ok(callerDeclared.local.quality.warnings.includes('review-identity-caller-declared'));
+  assert.equal(callerDeclared.local.quality.formalAcceptance, 'NOT_QUALIFIED');
   const localTreeConflict = normalizeWorkbenchView({
     ...localBase,
     quality: {
@@ -756,7 +774,7 @@ test('R3 Workbench projection: unbound, stale or conflicting PASS is never curre
   assert.equal(remoteBound.remote.quality.mismatch.detected, false);
   assert.equal(remoteBound.states.evidenceMismatch, false);
 
-  for (const binding of ['unbound-external', 'unverified-tree', 'stale-tree']) {
+  for (const binding of ['bound', 'unbound-external', 'unverified-tree', 'stale-tree']) {
     const remoteBad = normalizeWorkbenchView({
       ...localBase, viewMode: 'remote', controller,
       remoteData: {
@@ -773,11 +791,29 @@ test('R3 Workbench projection: unbound, stale or conflicting PASS is never curre
     assert.equal(rCi.rawStatus, 'PASS', binding);
     assert.equal(rReview.status, 'UNKNOWN', binding);
     assert.equal(remoteBad.remote.quality.mismatch.detected, true, binding);
+    assert.equal(remoteBad.remote.quality.mismatch.effectiveStatus, 'UNKNOWN', binding);
+    assert.ok(remoteBad.remote.quality.mismatch.reasons.includes('candidate-tree-mismatch'), binding);
     assert.ok(remoteBad.remote.quality.evidenceWarnings.includes('evidence-mismatch'), binding);
     assert.equal(remoteBad.states.evidenceMismatch, true, binding);
     const terminal = renderWorkbenchTerminal(remoteBad, { locale: 'en' });
+    assert.match(terminal, /CI: UNKNOWN/);
     assert.match(terminal, /EVIDENCE_MISMATCH/);
   }
+
+  // Bound remote PASS with a matching candidate tree stays PASS.
+  const remoteMatch = normalizeWorkbenchView({
+    ...localBase, viewMode: 'remote', controller,
+    remoteData: {
+      updatedAt: '2026-12-16T00:00:00.000Z',
+      quality: { candidateTree: treeA, evidenceTree: treeA, checks: [
+        { id: 'ci', status: 'PASS', rawStatus: 'PASS', binding: 'bound' },
+        { id: 'review', status: 'PASS', rawStatus: 'PASS', binding: 'bound' },
+      ] },
+    },
+  });
+  assert.equal(remoteMatch.remote.quality.checks.find((c) => c.id === 'ci').status, 'PASS');
+  assert.equal(remoteMatch.remote.quality.mismatch.detected, false);
+  assert.equal(remoteMatch.states.evidenceMismatch, false);
 });
 
 async function openPiWebWorkbench(repo, options = {}) {

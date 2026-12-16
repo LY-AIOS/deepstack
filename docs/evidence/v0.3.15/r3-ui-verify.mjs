@@ -30,10 +30,9 @@ function gitOutput(args) {
   const res = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', shell: false, timeout: 30_000 });
   return res.status === 0 ? String(res.stdout || '').trim() : null;
 }
-const CANDIDATE_SHA = process.env.CANDIDATE_SHA || gitOutput(['rev-parse', 'HEAD']) || null;
-const CANDIDATE_TREE = process.env.CANDIDATE_TREE || gitOutput(['rev-parse', 'HEAD^{tree}']) || null;
-const WORKTREE_CLEAN = (process.env.CANDIDATE_CLEAN ? process.env.CANDIDATE_CLEAN === 'true' : null)
-  ?? (gitOutput(['status', '--porcelain']) === '');
+const CANDIDATE_SHA = gitOutput(['rev-parse', 'HEAD']) || null;
+const CANDIDATE_TREE = gitOutput(['rev-parse', 'HEAD^{tree}']) || null;
+const WORKTREE_CLEAN = gitOutput(['status', '--porcelain']) === '';
 
 const SHA = 'a1b2c3d4e5f6'.padEnd(40, '0');
 const TREE_A = 'e4f5a6b7c8d9'.padEnd(40, '1');
@@ -532,6 +531,49 @@ async function main() {
       await page.click('[data-tab="overview"]');
       await page.waitForTimeout(30);
       await shot(page, 'local-overview-en-480.png');
+      const stageGeometry = () => page.evaluate(() => {
+        const root = document.querySelector('.ds-wb').getBoundingClientRect();
+        const items = [...document.querySelectorAll('.ds-stage')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent, x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom, scrollW: el.scrollWidth, clientW: el.clientWidth };
+        });
+        const overlaps = [];
+        for (let i = 0; i < items.length; i += 1) {
+          for (let j = i + 1; j < items.length; j += 1) {
+            const a = items[i]; const b = items[j];
+            const yOverlap = Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y);
+            const xOverlap = Math.min(a.right, b.right) - Math.max(a.x, b.x);
+            if (yOverlap > 0.5 && xOverlap > 0.5) overlaps.push([a.text, b.text]);
+          }
+        }
+        const clipped = items.filter((s) => s.scrollW > s.clientW + 1 || s.right > root.right + 1 || s.x < root.x - 1).map((s) => s.text);
+        const offscreen = [...document.querySelectorAll('.ds-wb *')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && (r.right > root.right + 1.5 || r.left < root.left - 1.5);
+        }).length;
+        const tabItems = [...document.querySelectorAll('.ds-tab')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent, x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom, scrollW: el.scrollWidth, clientW: el.clientWidth };
+        });
+        const tabOverlaps = [];
+        for (let i = 0; i < tabItems.length; i += 1) {
+          for (let j = i + 1; j < tabItems.length; j += 1) {
+            const a = tabItems[i]; const b = tabItems[j];
+            if (Math.min(a.right, b.right) - Math.max(a.x, b.x) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 0.5) tabOverlaps.push([a.text, b.text]);
+          }
+        }
+        const tabClipped = tabItems.filter((t) => t.scrollW > t.clientW + 1).map((t) => t.text);
+        return { items, overlaps, clipped, offscreen, tabItems: tabItems.map((t) => ({ text: t.text, w: Math.round(t.w), scrollW: t.scrollW, clientW: t.clientW })), tabOverlaps, tabClipped, rootWidth: Math.round(root.width) };
+      });
+      const en480Stages = await stageGeometry();
+      check('EN 480: stage badges and tabs do not overlap or clip', en480Stages.items.length === 5 && en480Stages.overlaps.length === 0 && en480Stages.clipped.length === 0 && en480Stages.offscreen === 0 && en480Stages.tabOverlaps.length === 0 && en480Stages.tabClipped.length === 0, { overlaps: en480Stages.overlaps, clipped: en480Stages.clipped, offscreen: en480Stages.offscreen, tabOverlaps: en480Stages.tabOverlaps, tabClipped: en480Stages.tabClipped, widths: en480Stages.items.map((s) => [s.text, Math.round(s.w), s.scrollW, s.clientW]) });
+      await page.evaluate(() => { const p = document.getElementById('panel'); p.style.width = '320px'; p.style.height = '650px'; });
+      await page.waitForTimeout(80);
+      const en320Stages = await stageGeometry();
+      check('EN 320: stage badges and tabs do not overlap or clip', en320Stages.items.length === 5 && en320Stages.overlaps.length === 0 && en320Stages.clipped.length === 0 && en320Stages.offscreen === 0 && en320Stages.tabOverlaps.length === 0 && en320Stages.tabClipped.length === 0, { overlaps: en320Stages.overlaps, clipped: en320Stages.clipped, offscreen: en320Stages.offscreen, tabOverlaps: en320Stages.tabOverlaps, tabClipped: en320Stages.tabClipped, tabs: en320Stages.tabItems, rootWidth: en320Stages.rootWidth });
+      await shot(page, 'local-overview-en-320.png');
+      await page.evaluate(() => { const p = document.getElementById('panel'); p.style.width = '480px'; p.style.height = '650px'; });
+      await page.waitForTimeout(60);
       // switch back to zh for subsequent steps
       await page.click('.ds-settings-btn');
       if ((await page.locator('[data-focus-key="settings-language"]').count()) === 0) {

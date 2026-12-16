@@ -239,6 +239,8 @@ async function main() {
     await page.waitForTimeout(200);
     await page.keyboard.press('Enter');
     await page.waitForSelector('iframe[data-web-card]', { timeout: 20_000 });
+    await page.waitForTimeout(500);
+    await waitPanelSettled();
 
     async function getFrame() {
       for (let i = 0; i < 80; i++) {
@@ -275,22 +277,48 @@ async function main() {
     }
     async function screenshot(name, { iframeOnly = true } = {}) {
       const file = path.join(SHOT_DIR, name);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const meta = await page.evaluate(() => {
+        const rect = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) }; };
+        return { panel: rect(document.querySelector('.right-panel-container')), iframe: rect(document.querySelector('iframe[data-web-card]')) };
+      });
       if (iframeOnly) await page.locator('iframe[data-web-card]').first().screenshot({ path: file });
       else await page.screenshot({ path: file });
-      report.screenshots.push(path.relative(ROOT, file));
+      const rel = path.relative(ROOT, file);
+      report.screenshots.push(rel);
+      report.screenshotMetrics = report.screenshotMetrics || [];
+      report.screenshotMetrics.push({ file: rel, ...meta });
     }
     async function panelWidth() {
       return page.evaluate(() => Math.round(document.querySelector('.right-panel-container').getBoundingClientRect().width));
     }
-    async function resizePanel(target) {
-      await page.locator('.right-panel-resize-handle').focus();
-      for (let i = 0; i < 100; i++) {
+    async function waitPanelSettled() {
+      let last = -1;
+      let stable = 0;
+      for (let i = 0; i < 80; i += 1) {
         const w = await panelWidth();
-        if (w <= target) break;
-        await page.keyboard.press('ArrowRight');
-        await page.waitForTimeout(25);
+        if (w === last) stable += 1;
+        else { last = w; stable = 0; }
+        if (stable >= 3) return last;
+        await page.waitForTimeout(120);
       }
-      await page.waitForTimeout(350);
+      return panelWidth();
+    }
+    async function resizePanelBy(key, target) {
+      await page.locator('.right-panel-resize-handle').focus();
+      for (let i = 0; i < 80; i += 1) {
+        const before = await panelWidth();
+        if (key === 'ArrowRight' ? before <= target : before >= target) break;
+        await page.keyboard.press(key);
+        let after = before;
+        for (let j = 0; j < 25 && after === before; j += 1) {
+          await page.waitForTimeout(80);
+          after = await panelWidth();
+        }
+        if (after === before) break;
+      }
+      await page.waitForTimeout(250);
+      await waitPanelSettled();
       return panelWidth();
     }
     async function ensureSettingsOpen() {
@@ -317,17 +345,6 @@ async function main() {
         await page.waitForTimeout(150);
       }
       return last;
-    }
-    async function resizePanelUp(target) {
-      await page.locator('.right-panel-resize-handle').focus();
-      for (let i = 0; i < 100; i++) {
-        const w = await panelWidth();
-        if (w >= target) break;
-        await page.keyboard.press('ArrowLeft');
-        await page.waitForTimeout(25);
-      }
-      await page.waitForTimeout(350);
-      return panelWidth();
     }
     async function tabMetrics(label, widths) {
       const frame = await getFrame();
@@ -374,8 +391,8 @@ async function main() {
     check('ui.caller_declared_attention_explicit', overviewText.includes('caller-declared'), { mentionsCallerDeclared: overviewText.includes('caller-declared'), attention: overviewText.slice(Math.max(0, overviewText.indexOf('需要关注')), overviewText.indexOf('需要关注') + 120) });
 
     const lightBg = await frame.evaluate(() => getComputedStyle(document.querySelector('.ds-wb')).backgroundColor);
-    await screenshot('real-host-overview-default-full.png', { iframeOnly: false });
-    await screenshot('real-host-overview-default.png');
+    await screenshot('real-host-overview-wide-full.png', { iframeOnly: false });
+    await screenshot('real-host-overview-wide.png');
     const defaultWidth = await panelWidth();
     const defaultFrameBox = await frameCenter();
     report.hostPanel = { defaultWidth, defaultFrameBox, resized: {} };
@@ -383,7 +400,7 @@ async function main() {
     for (const tab of ['tasks', 'collaboration', 'quality', 'insights']) {
       await frame.locator(`.ds-tab[data-tab="${tab}"]`).click();
       await page.waitForTimeout(150);
-      await screenshot(`real-host-${tab}-default.png`);
+      await screenshot(`real-host-${tab}-wide.png`);
     }
     await frame.locator('.ds-tab[data-tab="overview"]').click();
     await page.waitForTimeout(150);
@@ -392,29 +409,23 @@ async function main() {
     const darkBg = await frame.evaluate(() => getComputedStyle(document.querySelector('.ds-wb')).backgroundColor);
     const darkLayout = await measureLayout();
     check('theme.dark_emulated_palette_and_fit', darkBg !== lightBg && darkLayout.fitsViewport, { lightBg, darkBg, fitsViewport: darkLayout.fitsViewport });
-    await screenshot('real-host-overview-dark-default.png');
+    await screenshot('real-host-overview-dark-wide.png');
     await page.emulateMedia({ colorScheme: 'light' });
     await page.waitForTimeout(150);
 
-    const w480 = await resizePanel(480);
+    const w480 = await resizePanelBy('ArrowRight', 480);
     report.hostPanel.resized.near480 = { panelWidth: w480, iframe: await frameCenter() };
     await tabMetrics('near480', report.hostPanel.resized.near480);
-    await screenshot('real-host-overview-480.png');
+    await screenshot('real-host-overview-narrow.png');
 
-    const w320 = await resizePanel(320);
+    const w320 = await resizePanelBy('ArrowRight', 320);
     report.hostPanel.resized.near320 = { panelWidth: w320, iframe: await frameCenter() };
     await tabMetrics('near320', report.hostPanel.resized.near320);
-    await screenshot('real-host-overview-320.png');
+    await screenshot('real-host-overview-min.png');
 
-    // Return to the ~480 target for interaction screenshots.
-    const wBack = await resizePanelUp(468);
+    // Grow the panel back toward the 480 reference for interaction screenshots.
+    const wBack = await resizePanelBy('ArrowLeft', 460);
     report.hostPanel.resized.interaction = { panelWidth: wBack, iframe: await frameCenter() };
-    if (wBack > 480) {
-      await page.locator('.right-panel-resize-handle').focus();
-      await page.keyboard.press('ArrowRight');
-      await page.waitForTimeout(80);
-      report.hostPanel.resized.interaction = { panelWidth: await panelWidth(), iframe: await frameCenter() };
-    }
 
     // zh -> en -> zh via the real settings UI (extension props round-trip through Pi-Web).
     frame = await ensureSettingsOpen();
@@ -430,7 +441,7 @@ async function main() {
     check('i18n.en_applied_in_iframe', enApplied && JSON.stringify(tabsEn.map((s) => s.trim())) === JSON.stringify(['Overview', 'Tasks', 'Collaboration', 'Quality', 'Insights']), tabsEn);
     check('i18n.en_persisted_prefs', prefsEn?.locale === 'en', prefsEn?.locale ?? null);
     check('i18n.en_root_locale', (await frame.locator('.ds-wb').getAttribute('data-locale')) === 'en', await frame.locator('.ds-wb').getAttribute('data-locale'));
-    await screenshot('real-host-settings-en-480.png');
+    await screenshot('real-host-settings-en-interaction.png');
     await frame.locator('[data-focus-key="settings-language"]').selectOption('zh');
     const zhApplied = await waitFrameText('.ds-tab', '总览');
     frame = await getFrame();
@@ -457,7 +468,7 @@ async function main() {
     const remoteDisconnectedText = await frame.locator('.ds-wb').innerText();
     const remoteNoneSub = await frame.locator('.ds-brand-sub').innerText();
     check('remote.none_provider_honest_disconnected', remoteDisconnectedText.includes('未连接') && remoteDisconnectedText.includes('未配置') && remoteNoneSub.includes('未配置') && !remoteNoneSub.includes('OPS'), { hasDisconnected: remoteDisconnectedText.includes('未连接'), hasNone: remoteDisconnectedText.includes('未配置'), subtitle: remoteNoneSub });
-    await screenshot('real-host-remote-disconnected-480.png');
+    await screenshot('real-host-remote-disconnected-interaction.png');
 
     // Opt-in local provider inside the real host and submit a real proposal via the modal.
     frame = await ensureSettingsOpen();
@@ -470,7 +481,7 @@ async function main() {
     const localSub = await frame.locator('.ds-brand-sub').innerText();
     check('local.provider_connected_in_real_host', localConnected && localSettingsText.includes('已连接') && localSettingsText.includes('local') && localSub.includes('本机控制') && !localSub.includes('OPS'), { connected: localSettingsText.includes('已连接'), provider: localSettingsText.includes('local'), subtitle: localSub });
     check('local.provider_persisted_prefs', prefsLocal?.controlProvider === 'local', prefsLocal?.controlProvider ?? null);
-    await screenshot('real-host-remote-local-provider-480.png');
+    await screenshot('real-host-remote-local-provider-interaction.png');
 
     await frame.locator('.ds-tab[data-tab="tasks"]').click();
     await page.waitForTimeout(150);
@@ -505,7 +516,7 @@ async function main() {
     check('local.proposal_modal_receipt_accepted', receiptState === 'accepted' && modalText.includes('proposal-recorded-not-dispatched'), { receiptState, reasonText: modalText.includes('proposal-recorded-not-dispatched') });
     check('local.proposal_recorded_not_dispatched', proposalRecord?.status === 'PROPOSED_NOT_DISPATCHED', { proposalFile: propFiles[0] || null, status: proposalRecord?.status || null });
     check('local.command_receipt_persisted', Boolean(acceptedCommand) && acceptedCommand?.receipt?.reason === 'proposal-recorded-not-dispatched', { commands: cmdFiles.length, state: acceptedCommand?.receipt?.state || null, reason: acceptedCommand?.receipt?.reason || null });
-    await screenshot('real-host-proposal-accepted-480.png');
+    await screenshot('real-host-proposal-accepted-interaction.png');
     await frame.locator('[data-modal="proposal"] [data-action="modal-cancel"]').click();
 
     // Return to local view; remote/view preferences remain persisted.

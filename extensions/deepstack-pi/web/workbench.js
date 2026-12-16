@@ -893,7 +893,7 @@ export default function workbenchCard(card) {
     .ds-mode-btn { flex: 1 1 0; min-width: 0; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--ds-muted); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
     .ds-mode-btn[aria-selected="true"] { background: var(--ds-panel); color: var(--ds-fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
     .ds-tabs { display: flex; margin: 8px 14px 0; border-bottom: 1px solid var(--ds-border); gap: 0; }
-    .ds-tab { flex: 1 1 0; min-width: 0; background: transparent; border: 0; border-bottom: 3px solid transparent; padding: 8px 2px 7px; font-size: 13px; color: var(--ds-muted); cursor: pointer; white-space: nowrap; }
+    .ds-tab { flex: 1 1 auto; min-width: 0; background: transparent; border: 0; border-bottom: 3px solid transparent; padding: 8px 2px 7px; font-size: 13px; color: var(--ds-muted); cursor: pointer; white-space: nowrap; }
     .ds-tab[aria-selected="true"] { color: var(--ds-fg); border-bottom-color: var(--ds-accent); font-weight: 600; }
     .ds-tab:focus-visible, .ds-mode-btn:focus-visible, .ds-btn:focus-visible, .ds-settings-btn:focus-visible, .ds-icon-btn:focus-visible, .ds-card-btn:focus-visible, .ds-input:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 1px; }
     .ds-panels { flex: 1 1 auto; overflow-y: auto; padding: 12px 14px 8px; min-height: 0; }
@@ -921,8 +921,8 @@ export default function workbenchCard(card) {
     .ds-stat { border: 1px solid var(--ds-border); border-radius: var(--ds-radius); background: var(--ds-surface); padding: 8px 10px; min-height: 62px; display: flex; flex-direction: column; justify-content: center; }
     .ds-stat-label { font-size: 12px; color: var(--ds-muted); }
     .ds-stat-value { font-size: 20px; font-weight: 650; line-height: 1.25; margin-top: 2px; }
-    .ds-stages { display: flex; gap: 4px; flex-wrap: nowrap; }
-    .ds-stage { min-width: 0; padding: 3px 2px; height: 28px; border-radius: 5px; border: 1px solid var(--ds-border); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--ds-muted); flex: 1 1 0; white-space: nowrap; }
+    .ds-stages { display: flex; gap: 4px; flex-wrap: wrap; }
+    .ds-stage { min-width: 0; max-width: 100%; box-sizing: border-box; padding: 3px 5px; height: 28px; border-radius: 5px; border: 1px solid var(--ds-border); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--ds-muted); flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ds-stage-active { border-color: var(--ds-accent); color: var(--ds-info-fg); background: var(--ds-info-bg); font-weight: 600; }
     .ds-stage-done { border-color: var(--ds-ok); color: var(--ds-ok); background: var(--ds-ok-bg); }
     .ds-stage-blocked { border-color: var(--ds-warn); color: var(--ds-warn); background: var(--ds-warn-bg); }
@@ -1100,6 +1100,7 @@ export default function workbenchCard(card) {
       'review-not-passed': lang === 'en' ? 'Independent review is not a current PASS.' : '独立评审尚未取得当前 PASS。',
       'advisor-waiting': lang === 'en' ? 'Advisor review is pending; the main model is waiting.' : '技术顾问正在审阅；主模型等待建议返回。',
       'recovery-problems': lang === 'en' ? 'Recovery issues need attention.' : '恢复诊断存在问题。',
+      'review-identity-caller-declared': lang === 'en' ? 'Reviewer identity is caller-declared (experimental), not independent proof.' : '评审身份为调用方声明（caller-declared）；仅作实验性参考，不构成独立证明。',
       'no-bound-task': lang === 'en' ? 'No task is bound to the current session.' : '当前会话尚未绑定任务。',
       'connection-not-connected': lang === 'en' ? 'Control provider is not connected; cached state is not live.' : '控制连接未就绪；缓存状态不可作为实时结果。',
     };
@@ -1352,6 +1353,7 @@ export default function workbenchCard(card) {
       ...checks.map((check) => el('div', { class: 'ds-row-between', style: 'padding:4px 0', 'data-check': check.id, 'data-check-status': check.status },
         el('span', { class: 'ds-v', text: (d.checks && d.checks[check.id]) || check.id }),
         el('span', { class: 'ds-row' },
+          check.id === 'review' && check.detail?.identityTrust === 'caller-declared' ? badge('caller-declared', 'warn') : null,
           check.rawStatus && check.rawStatus !== check.status ? badge(`raw ${check.rawStatus}`, statusTone(check.rawStatus)) : null,
           statusBadge(check.status),
         ),
