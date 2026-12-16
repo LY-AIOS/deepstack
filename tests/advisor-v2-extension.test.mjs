@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnGit } from '../lib/git-env.mjs';
 import { createDeepStackExtension } from '../extensions/deepstack-pi/index.js';
+import { summarizeAssistantStepFromEvent } from '../extensions/deepstack-pi/lib/advisor-hooks.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -24,6 +25,8 @@ function initGitRepo(dir) {
 
 function createMockPiHost({ sessionId = 'sess-hook', cwd }) {
   const handlers = new Map();
+  const tools = new Map();
+  const activeTools = ['read', 'bash'];
   const pi = {
     on(event, fn) {
       if (!handlers.has(event)) handlers.set(event, []);
@@ -31,7 +34,17 @@ function createMockPiHost({ sessionId = 'sess-hook', cwd }) {
       return () => {};
     },
     registerCommand() {},
-    registerTool() {},
+    registerTool(def) {
+      if (!def || typeof def.name !== 'string') return;
+      tools.set(def.name, def);
+      if (!activeTools.includes(def.name)) activeTools.push(def.name);
+    },
+    getAllTools() { return [...tools.values()].map((tool) => ({ name: tool.name })); },
+    getActiveTools() { return [...activeTools]; },
+    setActiveTools(names) {
+      const next = (Array.isArray(names) ? names : []).filter((name) => name === 'read' || name === 'bash' || tools.has(name));
+      activeTools.splice(0, activeTools.length, ...next);
+    },
   };
   const makeCtx = () => ({
     mode: 'rpc',
@@ -47,7 +60,30 @@ function createMockPiHost({ sessionId = 'sess-hook', cwd }) {
     for (const fn of list) out.push(await fn(payload, makeCtx()));
     return out;
   }
-  return { pi, emit };
+  return { pi, emit, tools, makeCtx, activeTools };
+}
+
+async function waitFor(predicate, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return false;
+}
+
+function answerAdvisorRequest(dsDir, requestId, { risks = [], recommendation = 'ok' } = {}) {
+  const file = path.join(dsDir, 'bridge-requests.json');
+  const registry = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const item = registry.requests.find((r) => r && (r.id === requestId || r.requestId === requestId));
+  assert.ok(item, 'pending advisor request must exist in registry');
+  item.status = 'ANSWERED';
+  item.recommendation = recommendation;
+  item.risks = risks;
+  item.verifications = [];
+  item.adopted = null;
+  item.answeredAt = new Date().toISOString();
+  fs.writeFileSync(file, JSON.stringify(registry, null, 2));
 }
 
 function seedRepo(t, { sessionId, advisorMode = 'bounded-auto' }) {
@@ -82,6 +118,7 @@ test('advisor v2 Pi hooks: one assistant message = one step; periodic review dis
   assert.equal(entry.advisorV2.owner, 'extension');
   assert.equal(entry.advisorV2.turnId, 1);
   assert.equal(entry.advisorV2.stepsThisTurn, 0);
+  assert.equal(host.activeTools.includes('advisor_consult'), false, 'proactive mode removes the main model advisor tool');
 
   await host.emit('agent_end', { messages: [assistantMessage(1, { toolCalls: [{}, {}, {}] })] });
   entry = ext.store.findBySessionId('sess-hook')[0];
@@ -161,4 +198,128 @@ test('advisor v2 Pi hooks: native owner and off mode never dispatch an extension
     }
     assert.equal(fs.existsSync(path.join(dsDir, 'bridge-requests.json')), false);
   }
+});
+test('advisor v2 Pi hooks: on-demand manual mode exposes the tool, waits for the answer and records it', async (t) => {
+  const { dir, dsDir } = seedRepo(t, { sessionId: 'sess-manual', advisorMode: 'manual' });
+  const host = createMockPiHost({ sessionId: 'sess-manual', cwd: dir });
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+  assert.equal(host.activeTools.includes('advisor_consult'), true, 'manual mode exposes the advisor tool');
+  const tool = host.tools.get('advisor_consult');
+  assert.ok(tool && typeof tool.execute === 'function');
+
+  const ctx = host.makeCtx();
+  const pending = tool.execute('call-1', { question: 'Should we proceed?' }, null, null, ctx);
+  let resolved = false;
+  pending.then(() => { resolved = true; });
+  const registryPath = path.join(dsDir, 'bridge-requests.json');
+  assert.equal(await waitFor(() => fs.existsSync(registryPath)), true);
+  let item = null;
+  assert.equal(await waitFor(() => {
+    const reg = JSON.parse(fs.readFileSync(registryPath, 'utf8'));
+    item = reg.requests.find((r) => r && r.kind === 'advisor_consult' && r.status === 'PENDING_ADVISOR');
+    return Boolean(item);
+  }), true);
+  assert.equal(item.requestId, item.id, 'v2 requestId is stored in the registry for result correlation');
+  assert.equal(typeof item.requestFingerprint, 'string');
+  assert.ok(item.requestFingerprint.length > 0);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(resolved, false, 'tool call is paused while advisor advice is pending');
+  answerAdvisorRequest(dsDir, item.id, { risks: ['risk-1'], recommendation: 'proceed carefully' });
+  const result = await pending;
+  assert.equal(result.details.ok, true);
+  assert.equal(result.details.status, 'CONCERNS');
+  assert.deepEqual(result.details.concerns, ['risk-1']);
+  assert.equal(result.details.authority, 'advisory-only');
+  const entry = ext.store.findBySessionId('sess-manual')[0];
+  assert.equal(entry.advisorV2.pending, null);
+  assert.equal(entry.advisorV2.callsThisTurn, 1);
+  assert.equal(entry.advisorV2.lastOutcome.status, 'CONCERNS');
+  const persisted = JSON.parse(fs.readFileSync(path.join(dsDir, 'advisor-v2-state.json'), 'utf8'));
+  assert.equal(persisted.lastOutcome.status, 'CONCERNS');
+});
+
+test('advisor v2 Pi hooks: final review pauses on a pending answer, continues on bounded concerns and clears on clean answer', async (t) => {
+  const { dir, dsDir } = seedRepo(t, { sessionId: 'sess-final', advisorMode: 'bounded-auto' });
+  const host = createMockPiHost({ sessionId: 'sess-final', cwd: dir });
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+  await host.emit('agent_end', { messages: [assistantMessage(1)] });
+  const entry = ext.store.findBySessionId('sess-final')[0];
+  assert.equal(entry.advisorV2.stepsThisTurn, 1);
+
+  let settleDone = false;
+  const settle1 = host.emit('agent_before_settle', { outcome: 'completed', continue: false }).then((r) => { settleDone = true; return r; });
+  assert.equal(await waitFor(() => entry.advisorV2.pending?.kind === 'final'), true);
+  const pending1 = entry.advisorV2.pending.requestId;
+  assert.equal(await waitFor(() => fs.existsSync(path.join(dsDir, 'bridge-requests.json'))), true);
+  let recorded = null;
+  assert.equal(await waitFor(() => {
+    const reg = JSON.parse(fs.readFileSync(path.join(dsDir, 'bridge-requests.json'), 'utf8'));
+    recorded = reg.requests.find((r) => r && r.id === pending1);
+    return Boolean(recorded);
+  }), true);
+  assert.equal(recorded.requestId, pending1);
+  assert.equal(recorded.executionKind, 'advisor-v2-final');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(settleDone, false, 'settlement pauses while final advice is pending');
+  answerAdvisorRequest(dsDir, pending1, { risks: ['fix-x'], recommendation: 'address x' });
+  const results1 = await settle1;
+  assert.equal(results1[0].continue, true);
+  assert.equal(results1[0].entries[0].type, 'custom_message');
+  assert.match(results1[0].entries[0].content, /fix-x/);
+  assert.equal(entry.advisorV2.finalGate.status, 'BLOCKED');
+  assert.equal(entry.advisorV2.correctionRounds, 1);
+  assert.equal(entry.advisorV2.lastOutcome.status, 'CONCERNS');
+
+  await host.emit('agent_end', { messages: [assistantMessage(2)] });
+  assert.equal(entry.advisorV2.stepsThisTurn, 2);
+  const settle2 = host.emit('agent_before_settle', { outcome: 'completed', continue: false });
+  assert.equal(await waitFor(() => entry.advisorV2.pending?.kind === 'final' && entry.advisorV2.pending.requestId !== pending1), true);
+  const pending2 = entry.advisorV2.pending.requestId;
+  assert.equal(await waitFor(() => {
+    try {
+      const reg = JSON.parse(fs.readFileSync(path.join(dsDir, 'bridge-requests.json'), 'utf8'));
+      return reg.requests.some((r) => r && r.id === pending2);
+    } catch { return false; }
+  }), true);
+  answerAdvisorRequest(dsDir, pending2, { risks: [], recommendation: 'looks good' });
+  const results2 = await settle2;
+  assert.equal(results2[0], undefined);
+  assert.equal(entry.advisorV2.finalGate.status, 'CLEARED');
+  assert.equal(entry.advisorV2.lastOutcome.status, 'NO_CONCERNS');
+  assert.equal(entry.advisorV2.callsThisTurn, 2);
+});
+
+test('advisor v2 Pi hooks: final review timeout blocks the final gate without hanging settlement', async (t) => {
+  const { dir, dsDir } = seedRepo(t, { sessionId: 'sess-timeout', advisorMode: 'bounded-auto' });
+  const host = createMockPiHost({ sessionId: 'sess-timeout', cwd: dir });
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {} });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+  const entry = ext.store.findBySessionId('sess-timeout')[0];
+  entry.advisorV2.policy.timeoutMs = 150;
+  await host.emit('agent_end', { messages: [assistantMessage(1)] });
+  const started = Date.now();
+  const results = await host.emit('agent_before_settle', { outcome: 'completed', continue: false });
+  assert.equal(results[0], undefined);
+  assert.ok(Date.now() - started < 2000);
+  assert.equal(entry.advisorV2.finalGate.status, 'BLOCKED');
+  assert.equal(entry.advisorV2.finalGate.reason, 'final-review-timeout');
+  assert.equal(entry.advisorV2.lastOutcome.status, 'TIMEOUT');
+  assert.equal(entry.advisorV2.pending, null);
+  assert.equal(fs.existsSync(path.join(dsDir, 'advisor-v2-state.json')), true);
+});
+test('advisor step digest ignores message id so repeated identical work deduplicates', () => {
+  const a = summarizeAssistantStepFromEvent({ messages: [{ role: 'assistant', id: 'msg-a', content: 'same delivery text' }] });
+  const b = summarizeAssistantStepFromEvent({ messages: [{ role: 'assistant', id: 'msg-b', content: 'same delivery text' }] });
+  assert.notEqual(a.messageId, b.messageId);
+  assert.equal(a.contentDigest, b.contentDigest);
+  const c = summarizeAssistantStepFromEvent({ messages: [{ role: 'assistant', id: 'msg-c', content: 'different text' }] });
+  assert.notEqual(a.contentDigest, c.contentDigest);
 });

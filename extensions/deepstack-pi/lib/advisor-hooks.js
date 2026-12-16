@@ -28,7 +28,9 @@ export function summarizeAssistantStepFromEvent(event = {}) {
       if (parts > toolCallCount) toolCallCount = parts;
     }
     const messageId = msg.id || msg.messageId || msg.uuid || `idx-${i}`;
-    const contentDigest = crypto.createHash('sha256').update(`${messageId}\n${text}`).digest('hex').slice(0, 24);
+    // Fingerprint the substantive content only, so repeated identical work is deduplicated
+    // even when the host assigns a fresh message id to each step.
+    const contentDigest = crypto.createHash('sha256').update(text).digest('hex').slice(0, 24);
     return { messageId: String(messageId), contentDigest, toolCallCount };
   }
   return null;

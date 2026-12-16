@@ -717,6 +717,129 @@ export function createDeepStackExtension(options = {}) {
     await core.advisorV2.saveAdvisorV2StateAsync(binding.dsDir, state.advisorV2);
   }
 
+  function advisorDigest(value) {
+    return crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
+  }
+
+  async function pollAdvisorRequestOutcomeAsync(core, dsDir, requestId, state, timeoutMs) {
+    const registry = core?.advisorRequestRegistry;
+    if (!registry || typeof registry.readAdvisorRegistryAsync !== 'function') {
+      return { found: false, reason: 'advisor-registry-unavailable' };
+    }
+    const limit = Number.isFinite(timeoutMs) && timeoutMs >= 0 ? Math.min(Math.floor(timeoutMs), 300000) : 30000;
+    const deadline = Date.now() + limit;
+    for (;;) {
+      if (state && !store.isCurrent(state)) return { found: false, reason: 'advisor-session-superseded' };
+      const read = await registry.readAdvisorRegistryAsync(dsDir).catch(() => null);
+      if (read?.ok && read.registry) {
+        const item = (read.registry.requests || []).find((r) => r && (r.id === requestId || r.requestId === requestId));
+        if (item && item.status !== 'PENDING_ADVISOR') return { found: true, item };
+      }
+      if (Date.now() >= deadline) return { found: false, reason: 'timeout' };
+      await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(1, deadline - Date.now()))));
+    }
+  }
+
+  async function awaitAdvisorV2OutcomeAsync(adv, state, requestId, now) {
+    const v2 = adv.v2;
+    if (!state.advisorV2?.pending || state.advisorV2.pending.requestId !== requestId) return null;
+    const timeoutMs = state.advisorV2.policy?.timeoutMs ?? 30000;
+    const poll = await pollAdvisorRequestOutcomeAsync(adv.core, adv.binding.dsDir, requestId, state, timeoutMs);
+    if (!poll.found) {
+      if (poll.reason === 'advisor-session-superseded') return null;
+      const cancelled = v2.cancelAdvisorV2Pending(state.advisorV2, {
+        reason: poll.reason === 'timeout' ? 'timeout' : 'cancelled',
+        now,
+      });
+      state.advisorV2 = cancelled.state;
+      return { accepted: false, status: cancelled.state.lastOutcome?.status || 'TIMEOUT', reason: poll.reason };
+    }
+    const item = poll.item;
+    if (item.status === 'ANSWERED') {
+      const result = v2.recordAdvisorV2Result(state.advisorV2, {
+        requestId,
+        outcome: 'ANSWERED',
+        concerns: Array.isArray(item.risks) ? item.risks : [],
+        recommendation: typeof item.recommendation === 'string' ? item.recommendation : '',
+        usage: 'UNKNOWN',
+        now,
+      });
+      state.advisorV2 = result.state;
+      return result;
+    }
+    const result = v2.recordAdvisorV2Result(state.advisorV2, {
+      requestId,
+      outcome: 'ERROR',
+      recommendation: typeof item.failureReason === 'string'
+        ? item.failureReason
+        : `advisor-request-${String(item.status || 'not-answered').toLowerCase()}`,
+      usage: 'UNKNOWN',
+      now,
+    });
+    state.advisorV2 = result.state;
+    return result;
+  }
+
+  async function dispatchAdvisorV2ConsultAsync(adv, state, decision, question, now) {
+    const binding = adv.binding;
+    if (binding.mismatch) return { ok: false, reason: 'advisor-binding-mismatch' };
+    if (!binding.taskId || !Number.isInteger(binding.attempt) || !binding.sessionId) return { ok: false, reason: 'advisor-binding-unbound' };
+    if (!binding.dsDir) return { ok: false, reason: 'advisor-registry-unavailable' };
+    const registry = adv.core?.advisorRequestRegistry;
+    if (!registry || typeof registry.registerAdvisorRequestAsync !== 'function') {
+      return { ok: false, reason: 'advisor-registry-unavailable' };
+    }
+    const bounded = adv.v2.buildAdvisorV2RequestPayload({
+      taskId: binding.taskId,
+      attempt: binding.attempt,
+      trigger: decision.kind,
+      question,
+      evidence: { sessionId: binding.sessionId, step: decision.request.step, fingerprint: decision.request.fingerprint },
+      policy: state.advisorV2.policy,
+    });
+    const item = {
+      id: decision.requestId,
+      requestId: decision.requestId,
+      requestFingerprint: decision.request.fingerprint,
+      kind: 'advisor_consult',
+      executionKind: `advisor-v2-${decision.kind}`,
+      status: 'PENDING_ADVISOR',
+      readOnly: true,
+      taskId: binding.taskId,
+      attempt: binding.attempt,
+      sessionId: binding.sessionId,
+      requestedBy: { clientId: state.sessionId, hostId: 'pi', role: 'Worker' },
+      question: bounded.request.payload?.question || question,
+      boundedBytes: bounded.request.boundedBytes,
+      truncated: bounded.request.truncated,
+      createdAt: now,
+    };
+    const registration = await registry.registerAdvisorRequestAsync(binding.dsDir, {
+      item,
+      verify: () => verifyAdvisorBindingAsync(state.repoRoot, {
+        taskId: binding.taskId, attempt: binding.attempt, sessionId: binding.sessionId,
+      }),
+    }).catch(() => null);
+    if (!registration || registration.ok !== true) {
+      return { ok: false, reason: (registration && registration.reason) || 'advisor-registration-failed' };
+    }
+    return { ok: true, requestId: decision.requestId };
+  }
+
+  function syncAdvisorToolExposure(pi, state) {
+    try {
+      if (!pi || typeof pi.getActiveTools !== 'function' || typeof pi.setActiveTools !== 'function') return;
+      const active = pi.getActiveTools();
+      if (!Array.isArray(active)) return;
+      const shouldExpose = state?.advisorV2?.owner === 'extension' && state.advisorV2.mode === 'manual';
+      const hasTool = active.includes('advisor_consult');
+      if (shouldExpose && !hasTool) pi.setActiveTools([...active, 'advisor_consult']);
+      else if (!shouldExpose && hasTool) pi.setActiveTools(active.filter((name) => name !== 'advisor_consult'));
+    } catch {
+      // Tool exposure is best-effort; consult policy still fails closed inside the tool handler.
+    }
+  }
+
   function register(pi) {
     pi.on('session_start', async (event, ctx) => {
       await initSessionState(ctx, `session_start:${event?.reason || 'startup'}`, { allowReopen: true });
@@ -751,10 +874,10 @@ export function createDeepStackExtension(options = {}) {
       state.lastAborted = false;
       state.lifecycle = 'running';
       try {
-        // New user message = new advisor turn: resets step accounting and invalidates pending advice.
-        if (event?.messageType === 'user') {
-          const adv = await syncAdvisorV2StateAsync(state, bridge);
-          if (adv && store.isCurrent(state)) {
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        if (adv && store.isCurrent(state)) {
+          // New user message = new advisor turn: resets step accounting and invalidates pending advice.
+          if (event?.messageType === 'user') {
             const binding = adv.binding;
             const turn = adv.v2.beginAdvisorV2Turn(state.advisorV2, {
               sessionId: state.sessionId,
@@ -765,6 +888,8 @@ export function createDeepStackExtension(options = {}) {
             state.advisorV2 = turn.state;
             await persistAdvisorV2Async(state, adv.core);
           }
+          // On-demand mode exposes the advisor tool; proactive/off/native modes remove it.
+          syncAdvisorToolExposure(pi, state);
         }
       } catch {
         // Advisor bookkeeping must never break agent start.
@@ -1053,58 +1178,18 @@ export function createDeepStackExtension(options = {}) {
           const now = new Date().toISOString();
           const recorded = adv.v2.recordAdvisorV2AssistantMessage(state.advisorV2, { ...step, now });
           state.advisorV2 = recorded.state;
-          if (recorded.stepRecorded && state.advisorV2.mode === 'bounded-auto') {
+          if (recorded.stepRecorded && state.advisorV2.mode === 'bounded-auto' && state.advisorV2.owner === 'extension') {
             const decision = adv.v2.evaluateAdvisorV2AfterStep(state.advisorV2, { finalDeliveryRequested: false, now });
             state.advisorV2 = decision.state;
             if (decision.action === 'consult') {
-              const binding = adv.binding;
-              let failure = null;
-              if (binding.mismatch) failure = 'advisor-binding-mismatch';
-              else if (!binding.taskId || !Number.isInteger(binding.attempt) || !binding.sessionId) failure = 'advisor-binding-unbound';
-              else if (!binding.dsDir) failure = 'advisor-registry-unavailable';
-              else {
-                const registry = adv.core?.advisorRequestRegistry;
-                if (!registry || typeof registry.registerAdvisorRequestAsync !== 'function') {
-                  failure = 'advisor-registry-unavailable';
-                } else {
-                  const bounded = adv.v2.buildAdvisorV2RequestPayload({
-                    taskId: binding.taskId,
-                    attempt: binding.attempt,
-                    trigger: decision.kind,
-                    question: `Automatic ${decision.kind} advisor review at step ${decision.request.step}.`,
-                    evidence: { sessionId: binding.sessionId, step: decision.request.step, fingerprint: decision.request.fingerprint },
-                    policy: state.advisorV2.policy,
-                  });
-                  const item = {
-                    id: decision.requestId,
-                    kind: 'advisor_consult',
-                    executionKind: `advisor-v2-${decision.kind}`,
-                    status: 'PENDING_ADVISOR',
-                    readOnly: true,
-                    taskId: binding.taskId,
-                    attempt: binding.attempt,
-                    sessionId: binding.sessionId,
-                    requestedBy: { clientId: state.sessionId, hostId: 'pi', role: 'Worker' },
-                    question: bounded.request.payload?.question || `Automatic ${decision.kind} advisor review`,
-                    boundedBytes: bounded.request.boundedBytes,
-                    truncated: bounded.request.truncated,
-                    createdAt: now,
-                  };
-                  const registration = await registry.registerAdvisorRequestAsync(binding.dsDir, {
-                    item,
-                    verify: () => verifyAdvisorBindingAsync(state.repoRoot, {
-                      taskId: binding.taskId, attempt: binding.attempt, sessionId: binding.sessionId,
-                    }),
-                  }).catch(() => null);
-                  if (!registration || registration.ok !== true) {
-                    failure = (registration && registration.reason) || 'advisor-registration-failed';
-                  }
-                }
-              }
-              if (failure) {
+              const dispatched = await dispatchAdvisorV2ConsultAsync(
+                adv, state, decision,
+                `Automatic ${decision.kind} advisor review at step ${decision.request.step}.`, now,
+              );
+              if (!dispatched.ok) {
                 const cancelled = adv.v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
                 state.advisorV2 = cancelled.state;
-                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: failure };
+                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: dispatched.reason };
               }
             }
           }
@@ -1118,10 +1203,67 @@ export function createDeepStackExtension(options = {}) {
 
     pi.on('agent_before_settle', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settling');
-      if (!state) return;
+      if (!state) return undefined;
       state.lifecycle = event?.continue ? 'continuing' : 'settling';
+      let continuation = null;
+      try {
+        const bridge = await getBridge();
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        if (adv && adv.core && state.advisorV2 && store.isCurrent(state)) {
+          const now = new Date().toISOString();
+          const v2 = adv.v2;
+          const st = state.advisorV2;
+          const binding = adv.binding;
+          // Pause settlement while an earlier periodic/manual consult is still pending.
+          if (st.pending && st.owner === 'extension' && st.mode !== 'off') {
+            await awaitAdvisorV2OutcomeAsync(adv, state, st.pending.requestId, now);
+          }
+          // Final review before delivery (bounded-auto only, after a new substantive step).
+          const completed = event?.outcome === undefined || event?.outcome === 'completed';
+          const cur = state.advisorV2;
+          const hasNewStep = cur.lastReviewedStep === null || cur.stepsThisTurn > cur.lastReviewedStep;
+          if (completed && cur.mode === 'bounded-auto' && cur.owner === 'extension'
+            && cur.stepsThisTurn > 0 && hasNewStep && cur.finalGate?.status !== 'CLEARED') {
+            const decision = v2.evaluateAdvisorV2AfterStep(cur, { finalDeliveryRequested: true, now });
+            state.advisorV2 = decision.state;
+            if (decision.action === 'consult') {
+              const dispatched = await dispatchAdvisorV2ConsultAsync(
+                adv, state, decision,
+                `Final delivery advisor review at step ${decision.request.step}.`, now,
+              );
+              if (!dispatched.ok) {
+                const cancelled = v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
+                state.advisorV2 = cancelled.state;
+                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: dispatched.reason };
+              } else {
+                const result = await awaitAdvisorV2OutcomeAsync(adv, state, decision.requestId, now);
+                const after = state.advisorV2;
+                if (result?.status === 'CONCERNS'
+                  && after.correctionRounds <= after.policy.maxCorrectionRounds
+                  && after.noProgressStreak < after.policy.maxNoProgressReviews) {
+                  const concerns = (after.lastOutcome?.concerns || []).slice(0, 4).map((c) => String(c).slice(0, 300));
+                  continuation = {
+                    continue: true,
+                    entries: [{
+                      type: 'custom_message',
+                      customType: 'deepstack-advisor',
+                      content: `[DeepStack Advisor] Material concerns before final delivery: ${concerns.join('; ') || 'see state'}. Address them with a bounded correction, then finish.`,
+                      display: true,
+                    }],
+                  };
+                }
+              }
+            }
+          }
+          await persistAdvisorV2Async(state, adv.core);
+        }
+      } catch {
+        // Advisor bookkeeping must never break settlement.
+      }
       syncUi(ctx, state, store);
+      return continuation || undefined;
     });
+
 
     pi.on('agent_settled', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settled');
@@ -1394,6 +1536,79 @@ export function createDeepStackExtension(options = {}) {
         tool: 'deepstack_status',
         entry: `${syncWebBase}/tool-card.js`,
       });
+    }
+
+    if (typeof pi.registerTool === 'function') {
+      const existingAdvisorTool = typeof pi.getAllTools === 'function'
+        && Array.isArray(pi.getAllTools())
+        && pi.getAllTools().some((tool) => tool && tool.name === 'advisor_consult');
+      if (!existingAdvisorTool) {
+        pi.registerTool({
+          name: 'advisor_consult',
+          description: '只读、有界地向技术顾问咨询当前工作与风险（仅在按需 manual 模式暴露）。',
+          parameters: {
+            type: 'object',
+            properties: { question: { type: 'string', description: '可选问题；省略则使用当前会话上下文。' } },
+            additionalProperties: false,
+          },
+          async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+            const sessionId = resolveSessionId(ctx);
+            const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'tool:advisor_consult');
+            const fail = (reason) => ({
+              content: [{ type: 'text', text: JSON.stringify({ ok: false, reason }) }],
+              details: { ok: false, reason },
+            });
+            if (!state) return fail('session-closed');
+            try {
+              const bridge = await getBridge();
+              const adv = await syncAdvisorV2StateAsync(state, bridge);
+              if (!adv || !adv.core || !state.advisorV2) return fail('advisor-unavailable');
+              // Proactive/off/native modes never expose or honor the on-demand tool.
+              if (state.advisorV2.owner !== 'extension' || state.advisorV2.mode !== 'manual') {
+                return fail('advisor-tool-unavailable');
+              }
+              const question = typeof params?.question === 'string' && params.question.trim()
+                ? params.question.trim().slice(0, 500)
+                : 'Review the current work, evidence, and risks before proceeding.';
+              const now = new Date().toISOString();
+              const decision = adv.v2.requestAdvisorV2ManualConsult(state.advisorV2, {
+                questionDigest: advisorDigest(question),
+                now,
+              });
+              state.advisorV2 = decision.state;
+              if (decision.action !== 'consult') {
+                await persistAdvisorV2Async(state, adv.core);
+                return fail(decision.reason || decision.action || 'advisor-unavailable');
+              }
+              const dispatched = await dispatchAdvisorV2ConsultAsync(adv, state, decision, question, now);
+              if (!dispatched.ok) {
+                const cancelled = adv.v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
+                state.advisorV2 = cancelled.state;
+                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: dispatched.reason };
+              } else {
+                await awaitAdvisorV2OutcomeAsync(adv, state, decision.requestId, now);
+              }
+              await persistAdvisorV2Async(state, adv.core);
+              syncUi(ctx, state, store);
+              const outcome = state.advisorV2.lastOutcome || {};
+              const payload = {
+                ok: dispatched.ok,
+                status: outcome.status || 'UNKNOWN',
+                concerns: outcome.concerns || [],
+                recommendation: outcome.recommendation || '',
+                usage: outcome.usage || 'UNKNOWN',
+                authority: 'advisory-only',
+                gate: state.advisorV2.finalGate?.status || 'OPEN',
+                ...(dispatched.ok ? {} : { reason: dispatched.reason }),
+              };
+              return { content: [{ type: 'text', text: JSON.stringify(payload) }], details: payload };
+            } catch {
+              return fail('advisor-tool-error');
+            }
+          },
+        });
+        syncAdvisorToolExposure(pi, null);
+      }
     }
 
     const VALID_WORKBENCH_TABS = new Set([
