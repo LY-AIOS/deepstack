@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "0.3.15",
-  "status": "R2_PASS_REVIEWED",
+  "status": "R3_PASS_REVIEWED",
   "baseline": {
     "commit": "9322223b0b0ca0da4fc26002e008428156be72ae",
     "tree": "548087cb21988d0b96071bbfdbee80a2476e2611"
@@ -275,8 +275,40 @@
       "title": "Workbench V2",
       "requiredEvidence": "real rendering, local/remote, theme/i18n, 320px, stream focus, CLI equivalents",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R3-AC-10",
+          "candidateSha": "02cba9e7c1348b1a8caf06ce1366949e98598fa7",
+          "candidateTree": "61a61b0d586a89b3e98b468819db84edc06da1a6",
+          "hostVersionIfApplicable": "Pi-Web 0.22.2 (/opt/homebrew/bin/pi-web); Google Chrome via Playwright; macOS darwin arm64, Node v26.13.0",
+          "modelIdentityIfApplicable": "magpie/group/gm via local gateway http://127.0.0.1:3425/v1 (isolated profile, placeholder local key; real-host fixture review identity caller-declared)",
+          "commandOrRunRef": "node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (559/559); node scripts/release-artifact.mjs (9/9); node --test tests/v0315-r3-controller.test.mjs (11/11); node docs/evidence/v0.3.15/r3-ui-verify.mjs (76/76, 23 screenshots, bound 6382d98/tree e0180f0 clean); node docs/evidence/v0.3.15/run-r3-piweb-host.mjs (32/32, 13 screenshots, bound 02cba9e/tree 61a61b0 clean); docs/evidence/v0.3.15/r3-piweb-host.json; docs/evidence/v0.3.15/r3-ui/r3-ui-report.json; docs/evidence/v0.3.15/r3-stage-evidence.md; independent review verifier task bg_7f1ffcd2-f3f9-4cb1-b021-c33fb35f5a33",
+          "observedAt": "2026-12-16T12:02:43.000Z",
+          "result": "PASS",
+          "residual": "Real-host coverage: Pi-Web 0.22.2 isolated profile renders installed workbench.js; covers local/none provider, S01 proposal receipt, S04 disconnect, light/dark palette, five tabs (zh), zh/en settings round-trip, panel widths 605/461/305/473 with per-screenshot metrics. Exact 480/320 geometry, S02/S03/S05/S06, EN non-settings pages and stream-focus retention are verified in the real-Chrome component harness (76/76) plus deterministic tests, not the real host. External OPS transport injection and MCode CLI controller real-host smoke remain R4/R5. CLI equivalents: deepstack controller CLI/MCP plus renderWorkbenchTerminal shared projection; no standalone workbench CLI subcommand. Residual P3: S02 screenshot bytes vary with dynamic commandId/time; modal has role=dialog/aria-modal/Escape without initial focus trap; evidence.tree local conflict path covered for projection API callers (real host uses ciRecord/reviewRecord tree binding); static security audit scans scripts/lib (new files manually scanned clean); corrupted command JSON treated as absent; read-only SDK list APIs not role-gated; external provider timeout relies on transport rejection; EN 480 stage badges wrap (no overlap/clip).",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_7f1ffcd2-f3f9-4cb1-b021-c33fb35f5a33",
+            "p0": 0,
+            "p1": 0,
+            "p2": 0,
+            "p3": [
+              "Harness asserts save sends no controller-set-provider but does not assert refresh is appended; independent probe confirmed refresh-only.",
+              "none->local provider switching verified in real host; local->none direction covered by code path/options only.",
+              "CLI equivalents are deepstack controller CLI/MCP plus renderWorkbenchTerminal library semantic renderer; no standalone workbench CLI subcommand.",
+              "Real host viewInput does not supply top-level evidence; evidence.tree conflict fix covers projection API callers while real host binds via ciRecord/reviewRecord candidateTree.",
+              "Recorded residuals: S02 byte instability; modal focus trap; real-host stream focus/440-520/EN non-settings coverage gaps; external OPS and MCode controller real-host smoke in R4/R5; security-audit scan scope; corrupted JSON treated absent; read-only list APIs not role-gated; external timeout transport-dependent; EN 480 stage wrap."
+            ],
+            "reviewHistory": [
+              "bg_8d0e7296-711f-4485-bc1b-38d5e4f20c2c on f672622: FAIL (unbound evidence PASS, revision unchecked, MCP stray dir, harness candidate null, real-host coverage, caller-declared semantics)",
+              "bg_4197ae04-20f3-4f3c-8152-fcf9e0adb3a3 on cee2f7b: FAIL (remote bound tree-conflict PASS still PASS; EN 480 stage badge overlap)",
+              "bg_316776bd-eb65-49bb-8c87-b57b93a49dd9 on 79486d7: PASS_WITH_COMMENTS (P1/P2 fixes verified; unique new P2 external provider select fell back to none/save could downgrade; P3 evidence.tree/orphan/wording/residuals)",
+              "bg_7f1ffcd2-f3f9-4cb1-b021-c33fb35f5a33 on 02cba9e (evidence HEAD a7c07ca): PASS_WITH_COMMENTS (P0/P1/P2=0; external provider locked OPS · ops-lab with save refresh-only; evidence.tree conflict downgrades; 11/11, verify 31/31, 559/559, release 9/9; clean-clone harness 76/76 and real host 32/32; accepted as R3 final candidate; AC-10 PASS recommended with recorded residuals)"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-11",
@@ -345,5 +377,5 @@
     "research": "c8dee7ce86d2b9050d91b54b67934c43becd7e23",
     "hostVerification": "f6dd992b7fcd4bbdc0a9506c84ac27855bd255a7"
   },
-  "updatedAt": "2026-12-16T08:15:09.915Z"
+  "updatedAt": "2026-12-16T12:02:43.000Z"
 }

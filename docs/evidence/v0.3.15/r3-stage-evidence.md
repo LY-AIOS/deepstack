@@ -1,6 +1,6 @@
 # v0.3.15 R3 — Controller SDK, controller clients & Workbench V2
 
-Status: **R3 final candidate after third independent review (PASS_WITH_COMMENTS) and P2 remediation; final sign-off review pending. AC-10 NOT_RUN until sign-off. R4 not started.**
+Status: **R3 stage gate CLOSED — final sign-off review PASS_WITH_COMMENTS (P0/P1/P2 = 0); AC-10 PASS recorded in evals/v0315-acceptance.json; candidate 02cba9e / tree 61a61b0 accepted. R4 next.**
 
 ## Exact candidate and environment
 
@@ -55,4 +55,4 @@ Status: **R3 final candidate after third independent review (PASS_WITH_COMMENTS)
    - P2: external provider rendered as disabled selected `OPS · <id>`; Save skips `controller-set-provider`; harness asserts selected/disabled and no provider message on save; screenshot updated.
    - P3: local `evidence.tree` conflict downgrades ci/review PASS with test; orphan `real-host-overview-default-full.png` removed; wording corrected to host window viewport; EN 480 wrapping kept (no overlap/clip, geometry asserted).
    - Accepted residuals (non-blocking, recorded): S02 screenshot bytes vary with dynamic commandId/time (assertions deterministic); modal has role=dialog/aria-modal/Escape but no initial focus trap; real-host stream focus, exact 440–520 interval, and non-settings English pages covered by harness/tests not real host; exact 480/320 geometry harness-asserted while real host measured 605/461/305/473; external OPS real transport, MCode CLI controller real-host smoke belong to R4/R5; security-audit static scan scope `scripts/`/`lib/` (manual scan of new files clean; installer CLI keeps existing sync fs); corrupted command JSON treated as absent; read-only SDK list APIs not role-gated; external provider timeout relies on transport rejection; EN 480 stage badges wrap (design deviation, no overlap/clip).
-- Final sign-off review pending at authoring; AC-10 remains NOT_RUN until it passes.
+5. Sign-off review (`bg_7f1ffcd2-f3f9-4cb1-b021-c33fb35f5a33`) on `02cba9e` (evidence HEAD `a7c07ca`): **PASS_WITH_COMMENTS**, P0/P1/P2 = 0. Independently verified external provider select selected/disabled `OPS · ops-lab` and save refresh-only; local `evidence.tree` conflict downgrades ci/review to UNKNOWN while matching tree keeps PASS; clean-clone harness 76/76 (23 screenshots) and real host 32/32 (13 screenshots); main-repo gates 11/11, verify 31/31, 559/559, release 9/9; worktree clean. Accepted `02cba9e` as R3 final candidate, recommended AC-10 PASS and R3 gate closure; P3 comments recorded in matrix (save refresh assertion tightening, local→none direction, CLI equivalent wording, evidence.tree caller path, prior residuals). AC-10 set PASS in `evals/v0315-acceptance.json`; K01-K04 closure rebind follows the matrix update.
