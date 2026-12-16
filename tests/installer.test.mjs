@@ -794,3 +794,26 @@ test('upgrade refuses unmanaged targets without creating a backup', (t) => {
   assert.equal(fs.existsSync(path.join(path.resolve(agentDir), 'extensions', '.deepstack-pi.previous')), false);
   assert.equal(fs.readFileSync(path.join(targetDir, 'keep.txt'), 'utf8'), 'user data');
 });
+
+
+test('Pi-family install stages the canonical skills closure into the managed target', (t) => {
+  const source = cloneSource(t, { version: '0.3.14' });
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-skills');
+  const targetDir = path.join(path.resolve(agentDir), 'extensions', 'deepstack-pi');
+  const applied = parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', source, '--apply', '--compact']));
+  assert.equal(applied.ok, true);
+  const pkg = JSON.parse(fs.readFileSync(path.join(targetDir, 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.pi.skills, ['./skills']);
+  assert.equal(fs.existsSync(path.join(targetDir, 'skills', 'deepstack', 'SKILL.md')), true);
+  const skillDirs = fs.readdirSync(path.join(targetDir, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).length;
+  assert.ok(skillDirs >= 1);
+  assert.ok(fs.readdirSync(path.join(targetDir, 'docs')).length >= 1);
+  const marker = JSON.parse(fs.readFileSync(path.join(targetDir, MANAGED_MARKER), 'utf8'));
+  assert.ok(marker.skillsCount >= 1);
+  const status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  fs.rmSync(path.join(targetDir, 'skills', 'deepstack'), { recursive: true, force: true });
+  const drift = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(drift.status, 'INSTALLED_DRIFT');
+  assert.ok(drift.driftReasons.includes('skills-missing'));
+});

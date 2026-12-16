@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { computeBuildManifestAsync, verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
+import { SKILL_DOC_CLOSURE } from '../../scripts/release-artifact.mjs';
 import { createAsyncBridge, inspectRollbackReadinessAsync } from './lib/async-bridge.js';
 import { inspectSourceGit } from '../../lib/git-probe.mjs';
 
@@ -92,15 +93,44 @@ function readSourceVersions(sourceRoot) {
   };
 }
 
-function loaderPackageJson(version) {
+function loaderPackageJson(version, { withSkills = false } = {}) {
   return `${JSON.stringify({
     name: '@deepstack/pi-extension-loader',
     version,
     private: true,
     type: 'module',
     main: './index.js',
-    pi: { extensions: ['./index.js'] },
+    pi: { extensions: ['./index.js'], ...(withSkills ? { skills: ['./skills'] } : {}) },
   }, null, 2)}\n`;
+}
+
+function stagePiSkillsClosure(sourceRoot, targetDir) {
+  const srcSkills = path.join(sourceRoot, 'skills');
+  if (!fs.existsSync(srcSkills)) return { staged: false, skillsCount: 0 };
+  const skillsOut = path.join(targetDir, 'skills');
+  fs.mkdirSync(skillsOut, { recursive: true });
+  let skillsCount = 0;
+  for (const entry of fs.readdirSync(srcSkills, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (!fs.existsSync(path.join(srcSkills, entry.name, 'SKILL.md'))) continue;
+    fs.cpSync(path.join(srcSkills, entry.name), path.join(skillsOut, entry.name), { recursive: true });
+    skillsCount += 1;
+  }
+  for (const rel of SKILL_DOC_CLOSURE) {
+    const src = path.join(sourceRoot, rel);
+    if (!fs.existsSync(src)) continue;
+    const dest = path.join(targetDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  for (const rel of ['evals/hosts.json', 'evals/goal-adapters.json']) {
+    const src = path.join(sourceRoot, rel);
+    if (!fs.existsSync(src)) continue;
+    const dest = path.join(targetDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  return { staged: true, skillsCount };
 }
 
 function loaderEntrySource(targetEntryAbs, runtimeConfig) {
@@ -291,7 +321,8 @@ async function run() {
       if (fullManifest) {
         fs.writeFileSync(manifestOutPath, `${JSON.stringify(fullManifest, null, 2)}\n`, 'utf8');
       }
-      fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion), 'utf8');
+      const stagedSkills = stagePiSkillsClosure(sourceRoot, targetDir);
+      fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion, { withSkills: stagedSkills.staged }), 'utf8');
       fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry, runtimeConfig), 'utf8');
       fs.writeFileSync(
         path.join(targetDir, MARKER_FILE),
@@ -303,6 +334,8 @@ async function run() {
           deepstackRoot: sourceRoot,
           sourceEntry,
           entrySha256,
+          skillsCount: stagedSkills.skillsCount,
+          skillsStaged: stagedSkills.staged,
           ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount, buildManifestPath: manifestOutPath } : {}),
           gitStatus: gitInfo.status,
           gitReason: gitInfo.reason,
