@@ -1,0 +1,706 @@
+{
+  "schema": 1,
+  "gate": "release-artifact",
+  "ok": true,
+  "version": "0.3.14",
+  "tarball": {
+    "filename": "ly-aios-deepstack-0.3.14.tgz",
+    "bytes": 363747,
+    "sha256": "612a4825ca7208c488a61eaf821b2e81fc597a576cf388b66379e6d6a6a3026d",
+    "unpackedFileCount": 127,
+    "unpackedBytes": 1271025
+  },
+  "checks": [
+    {
+      "name": "npm-pack",
+      "ok": true,
+      "detail": "ly-aios-deepstack-0.3.14.tgz",
+      "issues": []
+    },
+    {
+      "name": "check-plugin",
+      "ok": true,
+      "detail": "OK plugin manifests=3 skills=14 route_cases=10",
+      "issues": []
+    },
+    {
+      "name": "skill-doc-references",
+      "ok": true,
+      "detail": "checked 35 markdown files",
+      "issues": []
+    },
+    {
+      "name": "piweb-extension-and-skills",
+      "ok": true,
+      "detail": "loaded extension=deepstack,deepstack-batch,deepstack-rollback-check,deepstack-status tools=deepstack_status skills=14 build=0.3.14",
+      "issues": []
+    },
+    {
+      "name": "minimax-code-staging",
+      "ok": true,
+      "detail": "staged skills=14 mcpEntry=mcp-entry.mjs miniapp=server.mjs",
+      "issues": []
+    },
+    {
+      "name": "cli-entries",
+      "ok": true,
+      "detail": "deepstack-hook=exit2 deepstack-install-hooks=exit2 deepstack-doctor=exit2 verify=SOURCE_REPOSITORY_ONLY offline-bench=ok",
+      "issues": []
+    },
+    {
+      "name": "artifact-contents",
+      "ok": true,
+      "detail": "files=127 docs=7",
+      "issues": []
+    },
+    {
+      "name": "secret-scan",
+      "ok": true,
+      "detail": "scanned 127 files",
+      "issues": []
+    },
+    {
+      "name": "dependency-closure",
+      "ok": true,
+      "detail": "checked 68 modules",
+      "issues": []
+    }
+  ],
+  "files": [
+    {
+      "path": ".claude-plugin/marketplace.json",
+      "bytes": 464,
+      "sha256": "67cc7195562fdb5c2016dbbc28400d8c6c57a9903b6d03433b907ac74a592d1e"
+    },
+    {
+      "path": ".claude-plugin/plugin.json",
+      "bytes": 236,
+      "sha256": "19a46fe5ecd363f261d5a8510d70529d1ad01d9b9d4910de1eaf6e44122a2262"
+    },
+    {
+      "path": ".zcode-plugin/plugin.json",
+      "bytes": 236,
+      "sha256": "19a46fe5ecd363f261d5a8510d70529d1ad01d9b9d4910de1eaf6e44122a2262"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "bytes": 31439,
+      "sha256": "2c92692c48a371b20588c4bc74b334c9b43ae9ca5998258b9a3d3303c5144936"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1064,
+      "sha256": "ee52766943c0f89bab23d2ef981c8b99e98eb74194dbc134b44f02278e124399"
+    },
+    {
+      "path": "README.en.md",
+      "bytes": 14369,
+      "sha256": "7ef7cf8043f82ad4611a3ce46f160f72dbfce150cdb064f1a90b42abe1e33883"
+    },
+    {
+      "path": "README.md",
+      "bytes": 13625,
+      "sha256": "017f3c77bbfba7c9d6308516450ccd013c2105e224060e65796548e9ba94c51a"
+    },
+    {
+      "path": "adapters/mcp-bridge/advisor-runner.mjs",
+      "bytes": 6423,
+      "sha256": "2b6ebbfb57a57ab9004a38b8e81334960db5c95d56c454a559188b5c0743765a"
+    },
+    {
+      "path": "adapters/mcp-bridge/mcp-stdio-server.mjs",
+      "bytes": 5963,
+      "sha256": "603a7b1ef6de0aca5ef2581b444c683ae57178c131e2a2da06f18085788aa748"
+    },
+    {
+      "path": "adapters/mcp-bridge/ops-piweb-gateway.mjs",
+      "bytes": 54942,
+      "sha256": "26b5ca9431bbba0f70fb407a604e749cc256815f5b4e5bd347b8f784f850d392"
+    },
+    {
+      "path": "adapters/mcp-bridge/sdk-client.mjs",
+      "bytes": 1933,
+      "sha256": "4ae2118206913342242a4b181c6a690469cc104a74bd87d52fcdbf02f4ddcadd"
+    },
+    {
+      "path": "adapters/mcp-bridge/serve-gateway.mjs",
+      "bytes": 10660,
+      "sha256": "ac23cfbed11260ce9711a8faf11e024174e15bb031ebc8f51f550506c79308c6"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/.minimax-plugin/plugin.json",
+      "bytes": 497,
+      "sha256": "6ed87924102f1a8e4494efb8bfacebf1f7961f026bb362160cf16e6fef6fff11"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/deepstack-bridge.mcp.json",
+      "bytes": 199,
+      "sha256": "749659501a3571b13faa19d97cf2b9b74caaee4f71fa371fd9e1920156becdec"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/icon.png",
+      "bytes": 180,
+      "sha256": "18f7f2a3d9c2aa86341720d19601698236c32a97772085bab6656cb66f0fb9e4"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/miniapp/client/index.html",
+      "bytes": 52012,
+      "sha256": "2efbcf285118dd2f59a835dd32c9631b0eadfa5854a84ed9e834728dc9c5b4c1"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/miniapp/miniapp.json",
+      "bytes": 286,
+      "sha256": "c2e043280998af647cd46df32d5f55baee7731f04d2dd61b11dfdac9337e67f5"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/miniapp/node/server.mjs",
+      "bytes": 7497,
+      "sha256": "349ec256a09ae6af96072b8b935c96ed32cf976190aa6a83cd6b8201c8fa4f16"
+    },
+    {
+      "path": "adapters/minimax-code/deepstack-console/package.json",
+      "bytes": 178,
+      "sha256": "069e77c7f64eb48a8623d00e985ba479f8fced61f5e5161191bb555ac53ecac4"
+    },
+    {
+      "path": "adapters/minimax-code/stage-package.mjs",
+      "bytes": 4664,
+      "sha256": "b13407f4bceeb618e93e2c60717155a9ad9b400acad40555d63bb87c215fd0cf"
+    },
+    {
+      "path": "docs/ENGINEERING-GOVERNANCE.md",
+      "bytes": 19256,
+      "sha256": "41e4220bda9a6486b71e1c10af50de4b2ce2384815ad23531ba6ae3c104b37a2"
+    },
+    {
+      "path": "docs/HOST-ACCEPTANCE.md",
+      "bytes": 4050,
+      "sha256": "7e07f869e473f04ee0adfbb12239835618b7c165dd2314c3bd1170d9c93c8c8a"
+    },
+    {
+      "path": "docs/HOST-CAPABILITIES.md",
+      "bytes": 5746,
+      "sha256": "cb983141cfb0bce7c7ee1380e5eeef53a422d3779c5a2eb434f6e940175ce98e"
+    },
+    {
+      "path": "docs/HOST-VALIDATION.md",
+      "bytes": 18230,
+      "sha256": "806e528649b72ee3341c3c2d0c6bf3195bfd07739b816b613d445fa8e679b0e1"
+    },
+    {
+      "path": "docs/MODEL-POLICY.md",
+      "bytes": 6483,
+      "sha256": "50f00b6b482ab80c4b4a1c840375858f4634aa97d4f5a26091c929bd50c27308"
+    },
+    {
+      "path": "docs/TASK-ENVELOPE.md",
+      "bytes": 34676,
+      "sha256": "436494c79694dea53873e28b615ce07867cb3f3fc9234015f84a5d864d38acfa"
+    },
+    {
+      "path": "docs/VERIFICATION.md",
+      "bytes": 10222,
+      "sha256": "d6d8b2c3e3c94a57180d416530f59f5b01d65dab942efc1ddc00b94f1d08117b"
+    },
+    {
+      "path": "evals/goal-adapters.json",
+      "bytes": 1446,
+      "sha256": "e86c7d3fe185d9034fbb36c4de68490dd79b813960683dd844696b9fad7c2827"
+    },
+    {
+      "path": "evals/goal-state.json",
+      "bytes": 874,
+      "sha256": "e04c97a34ee3315e70e045de79b6ac611b9b6b8b08972534e9e36127241bca02"
+    },
+    {
+      "path": "evals/hosts.json",
+      "bytes": 32183,
+      "sha256": "e073ad70736b7435f20ded04627e34ae2de3fa497a9421f06382661a5861cdef"
+    },
+    {
+      "path": "evals/model-policy.json",
+      "bytes": 18567,
+      "sha256": "9351f36ceb0f80c86555e7743fa23ff6a2635f36e3813195055ef7d36c9391b5"
+    },
+    {
+      "path": "evals/quality-gate.json",
+      "bytes": 282,
+      "sha256": "74ae8792a914793b82c2238f21e75adeee5db1af3efe16a7fd4b3d07434e853f"
+    },
+    {
+      "path": "evals/route-acceptance.json",
+      "bytes": 1761,
+      "sha256": "d6e8188346e83a0df1efc4782f046d6eaeaebb4f4690038b68bbc619a28e5a4c"
+    },
+    {
+      "path": "evals/router-cases.json",
+      "bytes": 2290,
+      "sha256": "9b75002ef9cf941ffda943a7cd343dbcf0b0bfc649b2df62b6b4aa765657e207"
+    },
+    {
+      "path": "evals/verification-suite.json",
+      "bytes": 3008,
+      "sha256": "1d782aaae1caa797fb46f9dacdbba20fc809281f39072a5b4cb8c0d2f8da2268"
+    },
+    {
+      "path": "extensions/deepstack-pi/index.js",
+      "bytes": 73490,
+      "sha256": "3d025ed9157c5ce36d0839747be0a571c0b00d54d0fd37ad996131d813a4cc49"
+    },
+    {
+      "path": "extensions/deepstack-pi/install.mjs",
+      "bytes": 15430,
+      "sha256": "29f9ee63c0fe2a068cacff01b04523bff41b4dbdf31070e73a01d6982578b4f0"
+    },
+    {
+      "path": "extensions/deepstack-pi/lib/async-bridge.js",
+      "bytes": 35972,
+      "sha256": "fab82d23e08ff7174ca6913b15946ad7c4f7e29339f41d3d95a9e8f8b1bf8072"
+    },
+    {
+      "path": "extensions/deepstack-pi/lib/core-loader.js",
+      "bytes": 2049,
+      "sha256": "64af7ff382b9e2ab9022706afebd53fd08403b74c431e339c462b3ad20d9556c"
+    },
+    {
+      "path": "extensions/deepstack-pi/lib/path-guard.js",
+      "bytes": 24832,
+      "sha256": "ab4010586598a16f375f732b2727842e264fe8289d832551219b44e8b64ed047"
+    },
+    {
+      "path": "extensions/deepstack-pi/lib/session-state.js",
+      "bytes": 6784,
+      "sha256": "72e90950b0d0ce70e8d71bb4abd09e8bfacba75c10e135120bc49c393b320a7f"
+    },
+    {
+      "path": "extensions/deepstack-pi/lib/workbench-state.js",
+      "bytes": 21974,
+      "sha256": "0226288a27488de7e034f9b8b5d93b181631ef4171fdbc7a1f798b8318f208d6"
+    },
+    {
+      "path": "extensions/deepstack-pi/package.json",
+      "bytes": 496,
+      "sha256": "fd1740b2145ea6945056096329402675b67daa065bcaab850e412e1078dd73b4"
+    },
+    {
+      "path": "extensions/deepstack-pi/web/tool-card.js",
+      "bytes": 1222,
+      "sha256": "5c4c26c072480aa519a243d343c520b5b1f7b4c55f06832e95fc8846372c6e3d"
+    },
+    {
+      "path": "extensions/deepstack-pi/web/workbench.js",
+      "bytes": 34753,
+      "sha256": "2f7ebb857e6ace62f7f98799b13cad97eca66f6ea2b8f9c33c9f3bca9b717061"
+    },
+    {
+      "path": "lib/advisor-contract.mjs",
+      "bytes": 8602,
+      "sha256": "6952927d6c8d15ac3ff24305a535d502376f11f68d0341ce7a681a901ba99a00"
+    },
+    {
+      "path": "lib/advisor-request-registry.mjs",
+      "bytes": 15137,
+      "sha256": "eaee0f510221d08954f9ffa474b3a9f0157e26836febd60319739e4fd139b19e"
+    },
+    {
+      "path": "lib/agent-bridge.mjs",
+      "bytes": 5725,
+      "sha256": "91bf95b15f6a4f5272901c12ced4baa596d58a6070c6a0307d3b6e2feded4b9a"
+    },
+    {
+      "path": "lib/build-manifest.mjs",
+      "bytes": 20206,
+      "sha256": "efb7fff5bd53b1119a95a8de1496f9f060b28f7def60da475b90beda9d95a230"
+    },
+    {
+      "path": "lib/ci-evidence.mjs",
+      "bytes": 10810,
+      "sha256": "c98a0c7f8829061bcf5a5639df6fc3b42089cfcb2497adf2197db4ed81c79d74"
+    },
+    {
+      "path": "lib/compact-output.mjs",
+      "bytes": 14202,
+      "sha256": "2bb1106847c04e698adf026b8a260709314ec06c3a87ff7a0695a5021fdc9bd9"
+    },
+    {
+      "path": "lib/flag-schema.mjs",
+      "bytes": 9380,
+      "sha256": "d8f777d384158e9fc409fdf0a930241d4a1f97ee95f3752fbc3b5cabb7b6e443"
+    },
+    {
+      "path": "lib/git-env.mjs",
+      "bytes": 4684,
+      "sha256": "704b053816e80ceb107d82b148030fb74fa73040a6c589a3e70d3134f6f1f536"
+    },
+    {
+      "path": "lib/git-filters.mjs",
+      "bytes": 1819,
+      "sha256": "7ebac5bbdb6d453c71a9f7ba7802ba474c34ec5959fcb42f3e421f1daa603c41"
+    },
+    {
+      "path": "lib/git-probe.mjs",
+      "bytes": 3128,
+      "sha256": "8dae08508953db6b97031e5c9dd4cd0741ed6c7641d49e73fc671e365d510017"
+    },
+    {
+      "path": "lib/governance-batch.mjs",
+      "bytes": 18896,
+      "sha256": "c8a27ede08a0eef155b6e6ecc622af3a231f2de59ea724186fa84988e3bfe764"
+    },
+    {
+      "path": "lib/hook-runner.mjs",
+      "bytes": 15692,
+      "sha256": "17c2d870e204f7549b2940cb63099daac0c67564dceb9ca1e2da7cbf50a32901"
+    },
+    {
+      "path": "lib/host-gates.mjs",
+      "bytes": 12844,
+      "sha256": "4e0f077964cd92f569651935eefd92e40fba523a048ada6ea2da0b3d49ecfb36"
+    },
+    {
+      "path": "lib/install-hooks.mjs",
+      "bytes": 12588,
+      "sha256": "3c6c06e8136b8aaad47e6b6b79e8fadd021751439da122ee194efbf5f985b5b7"
+    },
+    {
+      "path": "lib/issue-governance.mjs",
+      "bytes": 4127,
+      "sha256": "26344f6c8d1f877ffee0f17b36a9c0978273427a1415cf681268c8aa1d40e356"
+    },
+    {
+      "path": "lib/managed-auth.mjs",
+      "bytes": 31228,
+      "sha256": "d90b786c148de9e7ad363f4f741fcebe0132ba7a34cca5565cff60b68eaa96d4"
+    },
+    {
+      "path": "lib/model-policy.mjs",
+      "bytes": 12427,
+      "sha256": "5fc0448d6dfbfbc4dd3b78e13c1b5133d72b84cac1519ff8c857684ef2fd626d"
+    },
+    {
+      "path": "lib/path-utils.mjs",
+      "bytes": 442,
+      "sha256": "32f7ca198b19809ab78eaea0536649d84e5ac202e512922f62e152c231404003"
+    },
+    {
+      "path": "lib/perf-metrics.mjs",
+      "bytes": 2513,
+      "sha256": "bf1ae947179b6087b54af21228fd99fe21dd6b9ed8688540ece18d706b61a627"
+    },
+    {
+      "path": "lib/project-doctor.mjs",
+      "bytes": 7736,
+      "sha256": "283dfc02cb3a7e30ad9890c1b1dcda8dcec1c93b2d4a0c4d9461c4eb97bd1fcb"
+    },
+    {
+      "path": "lib/recovery-diagnostics.mjs",
+      "bytes": 4533,
+      "sha256": "93ce0ff412dfd13b01823e8ee1e0543e7c867784bd87e1f887f5cad3a52b5a4c"
+    },
+    {
+      "path": "lib/review-evidence.mjs",
+      "bytes": 9898,
+      "sha256": "c00eeab2a9aaa0eb308fd32a97b4edb68b0e0250398d3f9588b59309f9a5ede0"
+    },
+    {
+      "path": "lib/route-contract.mjs",
+      "bytes": 8546,
+      "sha256": "5c2d6570b1f8c230f56c683c068fa416eeb8ba86ea700196bce10854bd46c18b"
+    },
+    {
+      "path": "lib/runtime.mjs",
+      "bytes": 2095,
+      "sha256": "8f6cc7cffff4fe617eee1704a6947797aa6a87e0e090eb43e36043298532c094"
+    },
+    {
+      "path": "lib/scm-workflow.mjs",
+      "bytes": 21733,
+      "sha256": "781faeb18eb39eca2f7f31c51afc4464535130134e87bc1553726d37f59d1bd7"
+    },
+    {
+      "path": "lib/search-rewrite.mjs",
+      "bytes": 9056,
+      "sha256": "34a89deb7d58c3e44b6157e88b20bb0b0ee56841abea3b9de1e91a42e60b1ffe"
+    },
+    {
+      "path": "lib/staged-check.mjs",
+      "bytes": 6527,
+      "sha256": "bf74be05402d49ecc8e1d23c4a1aca82c13bfccf2ad22c51381af47af0ea7b5f"
+    },
+    {
+      "path": "lib/task-envelope.mjs",
+      "bytes": 109301,
+      "sha256": "071312ecd8bdb8253118937cb3ed6b5621d5053b36900688bd5142625c7ca5e3"
+    },
+    {
+      "path": "lib/writer-lease.mjs",
+      "bytes": 22916,
+      "sha256": "681b7dd4170428e53ffebd4c6c591eec6ae31e3a8e170ecc89a8281dc9759bd7"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1331,
+      "sha256": "b39fbd1140faec620696d92df4838a9d1b393673c51d0b9dad06be7dbb87d168"
+    },
+    {
+      "path": "plugin.json",
+      "bytes": 311,
+      "sha256": "c2271834a8b5f77c7268f31c4fc664082644c5d750042ca3fafe6aabf919fa7d"
+    },
+    {
+      "path": "scripts/agent-preflight.mjs",
+      "bytes": 2322,
+      "sha256": "9af833e4146309bec441b674d66c01191c4e219dab65fe41e6b6e2c90f23041d"
+    },
+    {
+      "path": "scripts/bench-chain.mjs",
+      "bytes": 8147,
+      "sha256": "a0a64521c6069115e9c406fcf2ca4d2c27e68798a77ed2e929a5a1d2fb865b0a"
+    },
+    {
+      "path": "scripts/check-plugin.mjs",
+      "bytes": 40434,
+      "sha256": "67a48a47c0aafff80f7663fb4ef083c85c030dae49cc245eeb8cde502aa92342"
+    },
+    {
+      "path": "scripts/ci-evidence.mjs",
+      "bytes": 5467,
+      "sha256": "73eb21dacfb87206175933ec3118acb570edaebdf8ec043b4b6f3409a4f6c68d"
+    },
+    {
+      "path": "scripts/goal-state.mjs",
+      "bytes": 22723,
+      "sha256": "09c085f4c9ae37f3800dceadce38a8ccb2f5e9445f3e424ff297f072335e6d64"
+    },
+    {
+      "path": "scripts/governance-batch.mjs",
+      "bytes": 3626,
+      "sha256": "ebfc29ff391be8851f22e96629c35549659b3e954adc6a11941685f5df3a643a"
+    },
+    {
+      "path": "scripts/hook-runner.mjs",
+      "bytes": 13137,
+      "sha256": "2f032d4019c2f39b7c41c0caea4288a3b669c51fdfc822d9c59a432c67aeb10a"
+    },
+    {
+      "path": "scripts/host-acceptance.mjs",
+      "bytes": 16878,
+      "sha256": "3440e7fc7658a6cbb2adeffaa2414de9e4865fc27ca97c22a7c7d02676da71bb"
+    },
+    {
+      "path": "scripts/install-hooks.mjs",
+      "bytes": 1634,
+      "sha256": "4508d7b4ded35ea455ef1609b51732e4f5de790dbf8227da89024adfa0d4338c"
+    },
+    {
+      "path": "scripts/issue-governance.mjs",
+      "bytes": 5445,
+      "sha256": "952a96867e6efaf6202bbb2e958d78ab9dd5d6a5dadba1ee77c7f3b743de5bc6"
+    },
+    {
+      "path": "scripts/model-policy.mjs",
+      "bytes": 719,
+      "sha256": "33fc0db2b501b136e8dd9c6fe35d0f1856f6690bec1a2306e06a211e9ad90e96"
+    },
+    {
+      "path": "scripts/offline-bench.mjs",
+      "bytes": 9484,
+      "sha256": "c4beb45a4642b413cb453002a1a29062a1d3b75fa05a68d914a8b854cba938f7"
+    },
+    {
+      "path": "scripts/project-doctor.mjs",
+      "bytes": 823,
+      "sha256": "a0d5a12522b2a4a09ee245c2068534cd46ec101d385878c3b532d2795a120e22"
+    },
+    {
+      "path": "scripts/quality-gate.mjs",
+      "bytes": 20942,
+      "sha256": "470eb28528155779299e638793c70be2f97bf62ca995722954c22449b6a971f2"
+    },
+    {
+      "path": "scripts/readonly-guard.mjs",
+      "bytes": 6200,
+      "sha256": "c9fcc56903e4e944551949b34f4020f9cc091faf75afe6c34ae38b0de87eadf6"
+    },
+    {
+      "path": "scripts/release-artifact.mjs",
+      "bytes": 24646,
+      "sha256": "bc37775e678c92b6a95bf4b08a88cab89b77fd384017bca55b9e333eca3f070c"
+    },
+    {
+      "path": "scripts/review-evidence.mjs",
+      "bytes": 14706,
+      "sha256": "ff463aea1c0954fbc18a96077b916bd811e7e778e074b087c26fda48a07d9cdc"
+    },
+    {
+      "path": "scripts/route-adjudicate.mjs",
+      "bytes": 2806,
+      "sha256": "80544c83a9eb489fa25e434654338b28eaef2bb44f7b661a44e436c10052a962"
+    },
+    {
+      "path": "scripts/scm-workflow.mjs",
+      "bytes": 2448,
+      "sha256": "f410514d427a6b667e12bfa1168f9360e77f0539dc71dbc535484792d515c5ca"
+    },
+    {
+      "path": "scripts/staged-check.mjs",
+      "bytes": 2750,
+      "sha256": "ffffc6c654cd78765ed97cabcf1115a3bd1cdaf3aafc9c15bfd2f999bdb9a810"
+    },
+    {
+      "path": "scripts/task-envelope.mjs",
+      "bytes": 12065,
+      "sha256": "160bc740d9e440080e293e8e9024fc70980c7873cdb382bd1223211ae49ee079"
+    },
+    {
+      "path": "scripts/verify.mjs",
+      "bytes": 14321,
+      "sha256": "b256d37b305d7cc8bda2f50db686b345662eaa750f32c99b072772a60103f447"
+    },
+    {
+      "path": "scripts/writer-lease.mjs",
+      "bytes": 3097,
+      "sha256": "e16af74660b59d2b4c2f2bc4f254eaeff8b2745e6e94b426528beb22b9683026"
+    },
+    {
+      "path": "skills/architect/SKILL.md",
+      "bytes": 1373,
+      "sha256": "bc8f262c7d996e2fb96073ac2880533f607749f259b0bb818871d9bf5417c7e0"
+    },
+    {
+      "path": "skills/arena/SKILL.md",
+      "bytes": 1679,
+      "sha256": "67cf1cb69b7f3cbe6b16947331a4ff82db5831aa0438f014fa845c15ca7e5314"
+    },
+    {
+      "path": "skills/deep-fix/SKILL.md",
+      "bytes": 1595,
+      "sha256": "c80e9f1fc9ba073174be1b832c07010614a7d963ba405253b440c58a839ec502"
+    },
+    {
+      "path": "skills/deepstack/SKILL.md",
+      "bytes": 5627,
+      "sha256": "6aea3b23272b2221d89e2c1e442589bd37f4b141c6d5150c023ec73c5da5c1b5"
+    },
+    {
+      "path": "skills/deepstack/playbooks/bug-fix.md",
+      "bytes": 1723,
+      "sha256": "02e8341f62ffe848ff48514b5eb3bc31e43ada0a86bfdf898859b028d83c594e"
+    },
+    {
+      "path": "skills/deepstack/playbooks/delivery.md",
+      "bytes": 1293,
+      "sha256": "3fd0b66f93d22c4abffb391526fd4efc75872bceafad432ae8e028d7b65ca229"
+    },
+    {
+      "path": "skills/deepstack/playbooks/feature.md",
+      "bytes": 1113,
+      "sha256": "df48c9fb97233b89d9844a9a87f29bdb48ecd4cc2aba373a3ce9ebaf66b076dc"
+    },
+    {
+      "path": "skills/deepstack/playbooks/goal.md",
+      "bytes": 1628,
+      "sha256": "68b6496d74dede66a3142d47b1da318784cbe41aebdf1beb8a9454b5a0f9652f"
+    },
+    {
+      "path": "skills/deepstack/playbooks/investigation.md",
+      "bytes": 935,
+      "sha256": "e254dbb314a2d7c44ffc129b5a15cc7fa6fb1468243f841b35826bbd652c6ef9"
+    },
+    {
+      "path": "skills/deepstack/playbooks/pickup.md",
+      "bytes": 933,
+      "sha256": "f0e91e3977e2cba1c5d55193968bd8ab502ebffe3a3dc9289b3aa601cd402721"
+    },
+    {
+      "path": "skills/deepstack/playbooks/refactor.md",
+      "bytes": 1000,
+      "sha256": "7d12dbcc703609e5d45cf95f21efa1465efb0de850a1b8a0b6ba4896481fafbf"
+    },
+    {
+      "path": "skills/deepstack/references/governance.md",
+      "bytes": 4391,
+      "sha256": "cfb0444f468b6e305f794221792b33cd82be26812ac8f71fafd47972210c6c80"
+    },
+    {
+      "path": "skills/goal/SKILL.md",
+      "bytes": 2025,
+      "sha256": "329c090c762eb772d42d3d4e4449bee5480b7beb8d3c6cdaf91957ce556d8d6d"
+    },
+    {
+      "path": "skills/goal/references/protocol.md",
+      "bytes": 3101,
+      "sha256": "1518122a66ffbd719456db8e287acca1d469f8e545233fa22e949ddeb78faebe"
+    },
+    {
+      "path": "skills/interrogate/SKILL.md",
+      "bytes": 1564,
+      "sha256": "84f550854b2d4444822c2897a0adb2cdbc8cf0976afd577b0d11f32fa6208578"
+    },
+    {
+      "path": "skills/pickup/SKILL.md",
+      "bytes": 1396,
+      "sha256": "d289c25a3d7472675cf40b923ff55474da75001326968169c3a5c6c56072f4d5"
+    },
+    {
+      "path": "skills/principles/SKILL.md",
+      "bytes": 1711,
+      "sha256": "3f74a274ed43d30ffd5caa50cd8ab49bb578a910be2de1acc43617363f1a0afb"
+    },
+    {
+      "path": "skills/principles/references/architecture.md",
+      "bytes": 848,
+      "sha256": "1785fd4f0862bb14bbacf783c282577056b1fda2300ac9e7f18a4404d41d583f"
+    },
+    {
+      "path": "skills/principles/references/core.md",
+      "bytes": 674,
+      "sha256": "92e847bc70e2a6d832e4e16ecc02b93233979f81fbab526c027ac535804ccf15"
+    },
+    {
+      "path": "skills/principles/references/delegation.md",
+      "bytes": 517,
+      "sha256": "20117458ca459f2cfd16b4ff97162cfda7a14bf50d61a74c13404d8188414cd9"
+    },
+    {
+      "path": "skills/principles/references/meta.md",
+      "bytes": 165,
+      "sha256": "d7ef2e6efcc04bf2b6f491894e590e01fc03da41d7c4285afa8e7a7e0130f940"
+    },
+    {
+      "path": "skills/principles/references/verification.md",
+      "bytes": 526,
+      "sha256": "d2fc239ceabf19d65d983d3aa1f8542a3537d82a1964d2d8fbbdf1336e1e92ea"
+    },
+    {
+      "path": "skills/quality-gate/SKILL.md",
+      "bytes": 2083,
+      "sha256": "568d56383aac4f760c299a66b9493cfbbe39ed52282557c0c07c46b49c692820"
+    },
+    {
+      "path": "skills/refactor/SKILL.md",
+      "bytes": 1350,
+      "sha256": "b725f11ce2d89695db927465d6a02bfd77bc5cd619c6153ccb44fe9983f1b678"
+    },
+    {
+      "path": "skills/reflect/SKILL.md",
+      "bytes": 1475,
+      "sha256": "fd0db315d61b471d40b75d74202b2309036e971683666078a6cbdabb9c3cc15a"
+    },
+    {
+      "path": "skills/ship/SKILL.md",
+      "bytes": 1396,
+      "sha256": "89861e459892882b5a6b357f2245eacf6dcbb2c8ad00e3c3fae3086ba63daddf"
+    },
+    {
+      "path": "skills/swarm/SKILL.md",
+      "bytes": 1508,
+      "sha256": "694ca991bbe1e63b99c565102883a252d1d120bccb3016f265bb613b82cac0d4"
+    },
+    {
+      "path": "skills/tdd/SKILL.md",
+      "bytes": 1200,
+      "sha256": "a7a46d2a3e204ca69f1f4cfd508d71c592a139a58ba807048bdde07fa039b389"
+    }
+  ]
+}
