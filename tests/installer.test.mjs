@@ -816,4 +816,42 @@ test('Pi-family install stages the canonical skills closure into the managed tar
   const drift = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
   assert.equal(drift.status, 'INSTALLED_DRIFT');
   assert.ok(drift.driftReasons.includes('skills-missing'));
+
+  assert.equal(fs.existsSync(path.join(agentDir, 'skills', 'deepstack', 'SKILL.md')), true);
+  assert.equal(fs.existsSync(path.join(agentDir, 'skills', 'deepstack', '.deepstack-owned.json')), true);
+  fs.rmSync(path.join(agentDir, 'skills', 'deepstack', 'SKILL.md'), { force: true });
+  const agentDrift = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(agentDrift.status, 'INSTALLED_DRIFT');
+  assert.ok(agentDrift.driftReasons.includes('agent-skills-missing'));
+  const uninstall = parseStdout(runCli(['uninstall', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force-remove', '--compact']));
+  assert.equal(uninstall.ok, true);
+  assert.equal(uninstall.agentResourcesCleaned.removedSkills.includes('deepstack'), true);
+  assert.equal(fs.existsSync(path.join(agentDir, 'skills', 'deepstack')), false);
+});
+
+test('Pi-family install refuses to overwrite unmanaged agent-dir skills without force', (t) => {
+  const source = cloneSource(t, { version: '0.3.14' });
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-conflict');
+  const foreignSkill = path.join(agentDir, 'skills', 'deepstack');
+  fs.mkdirSync(foreignSkill, { recursive: true });
+  fs.writeFileSync(path.join(foreignSkill, 'SKILL.md'), 'user custom skill\n');
+  const plan = runCli(['plan', '--host', 'pi', '--agent-dir', agentDir, '--source-root', source, '--compact']);
+  assert.equal(plan.status, 1);
+  const planPayload = JSON.parse(plan.stdout);
+  assert.ok(planPayload.blockers.includes('unmanaged-skill:deepstack'));
+  const blocked = runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', source, '--apply', '--compact']);
+  assert.equal(blocked.status, 1);
+  assert.equal(fs.readFileSync(path.join(foreignSkill, 'SKILL.md'), 'utf8'), 'user custom skill\n');
+  assert.equal(fs.existsSync(path.join(foreignSkill, '.deepstack-owned.json')), false);
+
+  const agentDir2 = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-resource-conflict');
+  const foreignDoc = path.join(agentDir2, 'docs', 'HOST-CAPABILITIES.md');
+  fs.mkdirSync(path.dirname(foreignDoc), { recursive: true });
+  fs.writeFileSync(foreignDoc, 'user custom doc\n');
+  const plan2 = runCli(['plan', '--host', 'pi', '--agent-dir', agentDir2, '--source-root', source, '--compact']);
+  assert.equal(plan2.status, 1);
+  assert.ok(JSON.parse(plan2.stdout).blockers.includes('unmanaged-agent-resource:docs/HOST-CAPABILITIES.md'));
+  const blocked2 = runCli(['install', '--host', 'pi', '--agent-dir', agentDir2, '--source-root', source, '--apply', '--compact']);
+  assert.equal(blocked2.status, 1);
+  assert.equal(fs.readFileSync(foreignDoc, 'utf8'), 'user custom doc\n');
 });

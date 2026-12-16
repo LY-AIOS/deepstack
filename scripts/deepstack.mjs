@@ -362,6 +362,7 @@ async function main() {
         uninstallMode: opts.forceRemove ? 'force-remove' : 'safe-rollback',
         backupRetained: fs.existsSync(plan.backupDir),
         locksUntouched: true,
+        agentResourcesCleaned: ran.native?.agentResourcesCleaned ?? null,
         native: ran.native,
         stderr: ran.stderr,
         exitCode: ran.exitCode,
