@@ -22,3 +22,24 @@ Controller creates task proposal with scope/acceptance, submits through authoriz
 Use shared projections for candidate/attempt/task and evidence; compare candidate tree, SHA, attempt and applicable source. Show raw PASS separately from effective current evidence; unbound or stale is UNKNOWN/STALE, never current PASS. Local fallback recent envelope clearly unbound. Render actual permissions and capability reason, NOT_RUN vs missing vs failure; last seen and source. On disconnect mark stale immediately, reconnect with cursor or bounded snapshot; gaps explicit. External task source independent from DS state. No credentials, full transcripts or uncontrolled logs in browser. Bounded pagination/filtering; OPS state aggregation server-side, not repeated full evidence/hash/git scans.
 
 Acceptance: real host renders all five tabs, settings, both enabled views, stream/resize/theme/i18n, keyboard/focus, fault-injected missing/stale/conflicting evidence; same fixture gives same normalized result in terminal/web; real command receipts and failure states shown. Static HTML inspection alone is insufficient. UI snapshot/test artifacts are illustrative, not host qualification. Advisor mode controls reflect effective native/extension state and capability, never double-enable.
+
+## Versioned visual baseline (v0.3.15)
+
+The SVG references below are the visual implementation target, not screenshots of a working product. All values and controls are examples. Load these directly from the checked-out repository before UI implementation; do not regenerate the design from a textual description alone.
+
+- [01 — local workbench: all five pages and settings](ui/v0315/01-local-workbench.svg)
+- [02 — controller workbench: all five pages and settings](ui/v0315/02-controller-workbench.svg)
+- [03 — proposals, intervention, receipts, disconnected/stale, Advisor waiting and wrong candidate](ui/v0315/03-interaction-states.svg)
+- [04 — 320px layout, dark theme and CLI/TUI semantic reference](ui/v0315/04-responsive-terminal.svg)
+
+![Local workbench](ui/v0315/01-local-workbench.svg)
+
+![Controller workbench](ui/v0315/02-controller-workbench.svg)
+
+### Visual and UX fidelity gate
+
+Standard right panel 480px reference, supported 440–520px and 320px minimum. Spacing 4/8/12/16/24px; body 14px, secondary 12px, section headings 17–20px. Neutral surfaces, thin borders, restrained status colors; host palette overrides exact sample colors. Preserve 5 main tabs + settings, mode switch, meaningful page hierarchy, visible source/identity and command receipts. SVG is not runtime code: implement accessible semantic controls and real data, not an SVG screenshot used as the UI. Native CLI/TUI uses equivalent semantics, not the exact graphical layout.
+
+R1 shared projection must support the state examples; R3 before coding, read this section and all four SVGs from the exact authorized revision. Deliver real host screenshots matching equivalent example states (mask dynamic values only), at 480px and 320px, light/dark, Chinese/English; inspect all tabs, settings, control confirmation, stale/unknown, advisor waiting, and evidence mismatch; check focus, keyboard, resize, long labels and stream updates. Use automated geometry/screenshot assertions where stable, plus independent visual and interaction review. A screenshot match alone cannot pass AC-10: validate real state and actions, scope/receipt/denied behavior, no fabricated values, and accessibility. Record artifact hashes and explain intentional differences; material layout/interaction changes require design authority approval. Do not edit the reference SVG to make an incorrect implementation pass. Existing host constraints may require a documented equivalent, not unsupported promises.
+
+`docs/ui/v0315/` is the design source, not runtime packaging. No extra framework, no new feature scope. Visual review and host behavior remain NOT_RUN until actual implementation is tested.
