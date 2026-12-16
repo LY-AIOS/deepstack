@@ -372,7 +372,7 @@ export function createDeepStackExtension(options = {}) {
     if (!cachedExtVersion) {
       cachedExtVersion = typeof extPkg?.version === 'string' && extPkg.version.trim()
         ? extPkg.version.trim()
-        : '0.3.14';
+        : '0.3.15';
     }
     // The package may be published under a scope ("@ly-aios/deepstack") while the extension
     // still belongs to the same root package; only the scope is a registry detail.
@@ -2222,7 +2222,7 @@ export function createDeepStackExtension(options = {}) {
     const advisorV2 = summarizeAdvisorV2ForSnapshot(state?.advisorV2);
     const pendingRaw = state?.advisorV2?.pending || null;
     const baseProps = {
-      version: opts.version || cachedExtVersion || '0.3.14',
+      version: opts.version || cachedExtVersion || '0.3.15',
       initialTab,
       locale: prefs.locale === 'en' ? 'en' : 'zh',
       mode,

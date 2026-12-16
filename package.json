@@ -1,6 +1,6 @@
 {
   "name": "@ly-aios/deepstack",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "type": "module",
   "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
   "publishConfig": {

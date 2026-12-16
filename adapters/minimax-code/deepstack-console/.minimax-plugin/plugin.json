@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "deepstack-console",
   "displayName": "DeepStack Console",
-  "version": "0.3.14",
+  "version": "0.3.15",
   "description": "DeepStack remote engineering console, governance status, and read-only Advisor/Hive workbench for MiniMax Code.",
   "author": "LY-AIOS",
   "icon": "icon.png",
