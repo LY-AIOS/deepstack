@@ -24,6 +24,7 @@
     "scripts/",
     "skills/",
     "evals/",
+    "!evals/v0315-acceptance.json",
     ".claude-plugin/",
     ".zcode-plugin/",
     "docs/HOST-CAPABILITIES.md",

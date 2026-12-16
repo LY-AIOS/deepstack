@@ -1872,3 +1872,51 @@ test('R4 workbench props: bounded readonly GitHub/OPS task-views.json projects i
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('R5 compatibility: v0.3.14 workbench/bridge/envelope state reads unchanged under 0.3.15', async () => {
+  const repo = makeTempGitRepo('ds-r5-compat-');
+  try {
+    const dsDir = path.join(repo, '.git', 'deepstack');
+    const taskDir = path.join(dsDir, 'envelopes', 'task-legacy');
+    fs.mkdirSync(taskDir, { recursive: true });
+    const head = spawnGit(['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const tree = spawnGit(['rev-parse', 'HEAD^{tree}'], { cwd: repo }).stdout.trim();
+    fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: 'task-legacy', package: null }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.dispatched.json'), JSON.stringify({ attempt: 1, class: 'dispatched', baselineHeadSha: head }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.terminal.json'), JSON.stringify({ attempt: 1, class: 'terminal', candidateHeadSha: head, candidateTreeSha: tree }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: 'task-legacy', sessionRef: 'pw-legacy-session', attempt: 1, cursor: 2,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'workbench-prefs.json'), JSON.stringify({
+      schema: 1, advisorMode: 'manual', searchRewriteEnabled: true, locale: 'en', viewMode: 'remote',
+      controlProvider: 'local', connectors: { github: true, ops: true },
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({
+      taskId: 'task-legacy', attempt: 1, reviewerClientId: 'reviewer-1', reviewerHostId: 'minimax-code',
+      reviewerSessionId: 'sess-legacy-review', candidateSha: head, candidateTree: tree, status: 'PASS',
+      independence: 'separate-session', identityTrust: 'caller-declared', evidenceAuthority: 'experimental-isolated-lab',
+      evidenceRefs: ['legacy-ref'], recordedAt: '2026-12-15T00:00:00.000Z', formalAcceptanceGranted: false,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'bridge-requests.json'), JSON.stringify({ schema: 1, requests: [] }), 'utf8');
+    const snap = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: repo, deepstackRoot: ROOT, gitStatus: 'CLEAN' });
+    assert.equal(snap.bridgeSession.status, 'CONNECTED');
+    assert.equal(snap.bridgeSession.sessionRef, 'pw-legacy-session');
+    assert.equal(snap.taskId, 'task-legacy');
+    assert.equal(snap.attempt, 1);
+    assert.equal(snap.candidateHead, head);
+    assert.equal(snap.candidateTree, tree);
+    assert.equal(snap.reviewRecord.reviewerSessionId, 'sess-legacy-review');
+    assert.equal(snap.reviewEvidenceGrade, 'experimental-isolated-lab');
+    assert.equal(snap.reviewRecord.formalAcceptanceGranted, false);
+    assert.equal(Array.isArray(snap.taskList), true);
+    const prefs = await loadWorkbenchPrefsAsync(snap.dsDir);
+    assert.equal(prefs.advisorMode, 'manual');
+    assert.equal(prefs.searchRewriteEnabled, true);
+    assert.equal(prefs.locale, 'en');
+    assert.equal(prefs.viewMode, 'remote');
+    assert.equal(prefs.controlProvider, 'local');
+    assert.deepEqual(prefs.connectors, { github: true, ops: true });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
