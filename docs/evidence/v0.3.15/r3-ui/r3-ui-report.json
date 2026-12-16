@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "stage": "R3",
-  "generatedAt": "2026-12-16T09:01:44.507Z",
+  "generatedAt": "2026-12-16T10:02:59.399Z",
   "candidate": {
     "sha": null,
     "tree": null
@@ -214,7 +214,7 @@
     {
       "name": "mode switch: remote subtitle shows OPS connected + Controller",
       "pass": true,
-      "detail": "OPS · 已连接 · Controller"
+      "detail": "OPS · ops-lab · 已连接 · Controller"
     },
     {
       "name": "mode switch: set-view-mode sent",
@@ -294,7 +294,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "msg-mxpwiot9-c20832",
+        "commandId": "msg-mxpypgh5-b8574d",
         "kind": "message",
         "target": {
           "taskId": "T-02",
@@ -315,10 +315,10 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "proposal-mxpwioxv-b34acb",
+        "commandId": "proposal-mxpypglb-2e0d14",
         "kind": "propose",
         "target": {
-          "taskId": "T-577",
+          "taskId": "T-560",
           "projectId": "p1",
           "attempt": null
         },
@@ -344,7 +344,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "cmd-mxpwip4t-8dced2",
+        "commandId": "cmd-mxpypgs7-d6d491",
         "kind": "stop",
         "target": {
           "taskId": "T-02",
@@ -385,7 +385,7 @@
     {
       "name": "S04 subtitle shows OPS disconnected",
       "pass": true,
-      "detail": "OPS · 未连接 · Controller"
+      "detail": "OPS · ops-lab · 未连接 · Controller"
     },
     {
       "name": "S04 cached counts not shown as live",
@@ -554,62 +554,62 @@
     {
       "name": "remote-overview-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-overview-480.png",
-      "bytes": 50829,
-      "sha256": "52888e72053c171857168ba36173af038efce25eb50c180d1ee92ef5b2eeb034"
+      "bytes": 51566,
+      "sha256": "81953d870837306ba9835f2f57744ef553b56682973a3ee6a81283fdc82a7fd3"
     },
     {
       "name": "remote-tasks-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-tasks-480.png",
-      "bytes": 49938,
-      "sha256": "a25ae4ae617dec94cd3e997d54ece9407ce7bf86aef6126fe0ff9e14e2e89a08"
+      "bytes": 50706,
+      "sha256": "560c7cba8970ab38c186348ea9087101109297ded2ada4c8cbf6befb580b5bc0"
     },
     {
       "name": "remote-collaboration-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-collaboration-480.png",
-      "bytes": 64832,
-      "sha256": "24055d0d64a0678db877ee5f3a5820dd0219b99524710ff41c5c56441b45ec54"
+      "bytes": 65556,
+      "sha256": "eaf752fde766129bbf96710edd397c286e6c704920d3eda274d404941d7feb5a"
     },
     {
       "name": "remote-quality-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-quality-480.png",
-      "bytes": 54168,
-      "sha256": "dc1c08434cd96bd7932986558085e22552db658172bf8b6e096ceb7b467a23a4"
+      "bytes": 54840,
+      "sha256": "5ccb121884fef653a1edf0582b3d37e07090bc976671ad6e12473bf172227b5b"
     },
     {
       "name": "remote-insights-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-insights-480.png",
-      "bytes": 54303,
-      "sha256": "6324c2cd8bdf36254ac878124a9058b16d9f122a4d7ac70c30e511cef398d2f1"
+      "bytes": 55019,
+      "sha256": "f3efbd54be07b756c857724b89acf73b705f9a5062d923c399739e6a5c19c135"
     },
     {
       "name": "remote-settings-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-settings-480.png",
-      "bytes": 59594,
-      "sha256": "700fd018953ed040b4e7edb2d8539dbcd1f072d539c4bb37feb61e62aa7e968f"
+      "bytes": 60313,
+      "sha256": "ca2208f06ced41c1a0b8a0752c5b7fdf367e8e08ced4ced4952dfe131112e265"
     },
     {
       "name": "s01-proposal-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s01-proposal-480.png",
-      "bytes": 58948,
-      "sha256": "213505b51d30d6bdb69bbe2d3119e205cf4bc10bcd7c5a40bbc60b72a7893884"
+      "bytes": 59640,
+      "sha256": "13993e76a765008136bee61b9b740790375b4d5c7b7bb45d4d945ba4a2e323c0"
     },
     {
       "name": "s02-stop-confirm-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s02-stop-confirm-480.png",
-      "bytes": 67652,
-      "sha256": "d87fad3608e9e320008a8d5b334c832e694d0b0bef9f7f95b3bafaf1a7ffe587"
+      "bytes": 68752,
+      "sha256": "497577211efec3add8b56f8c8d1f3814b6bd3933fe3bfa68615ea0fb16479a21"
     },
     {
       "name": "s03-unknown-receipt-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s03-unknown-receipt-480.png",
-      "bytes": 62099,
-      "sha256": "1563e0bdaecc88ba1647ac99fb58d6e6163c4aa553a70548f0e29f532e995157"
+      "bytes": 62817,
+      "sha256": "971b1de45f2d760a0911552739ed67316e4f4e505f07ef2ab14f16f116214a88"
     },
     {
       "name": "s04-stale-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s04-stale-480.png",
-      "bytes": 49313,
-      "sha256": "5e1d02fd57d28aad318ae4f51e5d99253c12769090fda594e0437f0478c83733"
+      "bytes": 50061,
+      "sha256": "211f33a60e11302d7bf289bcf24677fb45843208e1c7385348d52f1eb0dc1bb3"
     },
     {
       "name": "s05-advisor-waiting-480.png",
@@ -626,8 +626,8 @@
     {
       "name": "remote-overview-dark-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-overview-dark-480.png",
-      "bytes": 51213,
-      "sha256": "9d549e31c4b10d1627219f31628bb9a7f77de3c8ca98640e8bb92e75e7e15006"
+      "bytes": 51915,
+      "sha256": "ff2e54aa7095ffd5e9e6513bb2b53275a601d1607f9ca659f7350a6fca47561e"
     },
     {
       "name": "local-overview-320.png",

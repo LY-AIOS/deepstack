@@ -2057,10 +2057,14 @@ export default function workbenchCard(card) {
     const roleLabel = viewMode === 'remote'
       ? (view.remote.identity?.role || dd.localRole)
       : dd.localRole;
+    const conn = view.remote.connection || {};
+    const providerLabel = conn.providerId === 'local'
+      ? dd.providerLocal
+      : (conn.providerId && conn.providerId !== 'none'
+        ? (conn.providerKind === 'external' ? `OPS · ${conn.providerId}` : String(conn.providerId))
+        : dd.providerNone);
     const subtitle = viewMode === 'remote'
-      ? (view.remote.connection?.status === 'CONNECTED'
-        ? `OPS · ${dd.connected} · ${roleLabel}`
-        : `OPS · ${dd.disconnected} · ${roleLabel}`)
+      ? `${providerLabel} · ${conn.status === 'CONNECTED' ? dd.connected : dd.disconnected} · ${roleLabel}`
       : `${identity.hostLabel || 'Pi-Web'} · ${effectiveLang === 'en' ? 'local' : '本地'} · ${roleLabel}`;
     subtitleEl.textContent = subtitle;
     settingsBtn.textContent = dd.settings;

@@ -434,7 +434,8 @@ async function main() {
     check('view_mode.remote_persisted', prefsRemote?.viewMode === 'remote', prefsRemote?.viewMode ?? null);
     frame = await getFrame();
     const remoteDisconnectedText = await frame.locator('.ds-wb').innerText();
-    check('remote.none_provider_honest_disconnected', remoteDisconnectedText.includes('未连接') && remoteDisconnectedText.includes('未配置'), { hasDisconnected: remoteDisconnectedText.includes('未连接'), hasNone: remoteDisconnectedText.includes('未配置') });
+    const remoteNoneSub = await frame.locator('.ds-brand-sub').innerText();
+    check('remote.none_provider_honest_disconnected', remoteDisconnectedText.includes('未连接') && remoteDisconnectedText.includes('未配置') && remoteNoneSub.includes('未配置') && !remoteNoneSub.includes('OPS'), { hasDisconnected: remoteDisconnectedText.includes('未连接'), hasNone: remoteDisconnectedText.includes('未配置'), subtitle: remoteNoneSub });
     await screenshot('real-host-remote-disconnected-480.png');
 
     // Opt-in local provider inside the real host and submit a real proposal via the modal.
@@ -445,7 +446,8 @@ async function main() {
     frame = await getFrame();
     const localSettingsText = await frame.locator('.ds-wb').innerText();
     const prefsLocal = await waitPrefs((p) => p?.controlProvider === 'local');
-    check('local.provider_connected_in_real_host', localConnected && localSettingsText.includes('已连接') && localSettingsText.includes('local'), { connected: localSettingsText.includes('已连接'), provider: localSettingsText.includes('local') });
+    const localSub = await frame.locator('.ds-brand-sub').innerText();
+    check('local.provider_connected_in_real_host', localConnected && localSettingsText.includes('已连接') && localSettingsText.includes('local') && localSub.includes('本机控制') && !localSub.includes('OPS'), { connected: localSettingsText.includes('已连接'), provider: localSettingsText.includes('local'), subtitle: localSub });
     check('local.provider_persisted_prefs', prefsLocal?.controlProvider === 'local', prefsLocal?.controlProvider ?? null);
     await screenshot('real-host-remote-local-provider-480.png');
 

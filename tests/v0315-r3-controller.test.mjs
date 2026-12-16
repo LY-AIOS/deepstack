@@ -846,8 +846,10 @@ test('R3 Workbench V2 source contract: self-contained web module with five tabs,
     if (token === 'Normalize' || token === 'normalizeWorkbenchView') continue;
     assert.ok(src.includes(token), `missing workbench contract token: ${token}`);
   }
-  // No fabricated progress/chart markup.
+  // No fabricated progress/chart markup, and no hardcoded OPS subtitle for the local provider.
   assert.equal(/<progress|ds-progress-bar|canvas|chart\.js/i.test(src), false);
+  assert.equal(/OPS · \$\{dd\.connected\}/.test(src), false);
+  assert.ok(src.includes('providerLabel'));
   // Five main tabs + independent settings entry in both dictionaries.
   for (const lang of ['zh', 'en']) {
     assert.ok(src.includes(`${lang}:`));
