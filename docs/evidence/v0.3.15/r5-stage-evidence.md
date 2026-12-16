@@ -1,13 +1,13 @@
 # v0.3.15 R5 — 发布候选独立验证、兼容与回滚
 
-- 发布候选代码/清单/测试提交：`e05f41d24d2612776b721b8d59b786ceb1c91be1`（tree `900e5d7b2af199eee885188979ca613cb11866c7`）
+- 发布候选提交：`d5152b73e3cfe6177431cae85041f70b16c12dc6`（tree `c16fbc1aec83692a9e91b6c5127669d57b5de658`；代码/清单/测试在 `e05f41d`，本提交仅修正 R5 证据探测脚本）
 - 版本提交：`fea841d`（清单与 fallback 统一升至 `0.3.15`，`evals/hosts.json` boundary=0.3.15）
 - 证据文件：`docs/evidence/v0.3.15/r5-host-artifact-install.json`、`r5-release-artifact.json`
 - 状态：**RELEASE_CANDIDATE_READY（发布候选）**；npm 发布、GitHub Release、OPS 生产切换均未执行且需单独授权。
 
 ## 1. 实际制品
 
-- 构建：`node docs/evidence/v0.3.15/run-r5-artifact-install.mjs` 从干净 commit `e05f41d` 执行真实 `npm pack`（保留副本路径记录于 JSON `artifact.keptPath`，默认 `/var/folders/.../deepstack-r5-candidate/ly-aios-deepstack-0.3.15.tgz`）。
+- 构建：`node docs/evidence/v0.3.15/run-r5-artifact-install.mjs` 从干净 commit `d5152b7` 执行真实 `npm pack`（保留副本路径记录于 JSON `artifact.keptPath`，默认 `/var/folders/.../deepstack-r5-candidate/ly-aios-deepstack-0.3.15.tgz`）。
 - 制品：`ly-aios-deepstack-0.3.15.tgz`，**457921 bytes**，SHA-256 `91b962f2ebf730e51092957dde0f7f0b6593676a0ba6e0ba3082a91f38c146c2`。
 - 制品门禁：`node scripts/release-artifact.mjs --tgz <候选 tgz> --out docs/evidence/v0.3.15/r5-release-artifact.json` → **ok=true，8/8 checks**（check-plugin、skill-doc-references、piweb-extension-and-skills、minimax-code-staging、cli-entries、artifact-contents、secret-scan、dependency-closure），140 个解包文件 / 1686908 bytes；完整逐文件哈希见 JSON。
 - 制品内容不含验收矩阵 `evals/v0315-acceptance.json`（`package.json` files 排除），避免制品哈希与验收证据自引用；其余运行时 `evals/*.json` 随包。`workingTreeClean=true`。
@@ -19,9 +19,9 @@
 
 | 目标宿主 | 基线 0.3.14 安装 | 升级 0.3.15（状态+文件清单） | 回滚 0.3.14 | 再次升级 0.3.15 + 真实宿主加载 | 卸载与保留 |
 |---|---|---|---|---|---|
-| Pi CLI 1.10.0 | v0.3.14 旧 opt-in `install.mjs` 安装成功 | 0.3.15 / manifest 0.3.15 / 备份在 `.deepstack-pi.previous`（不在 extensions 发现路径） | restoredVersion 0.3.14 / status 0.3.14 / manifest 0.3.14 | 真实 Pi CLI RPC `get_commands`：4 扩展命令（deepstack、deepstack-batch、deepstack-rollback-check、deepstack-status）、14 个 Skills、`skill:deepstack` 存在 | 卸载后 `NOT_INSTALLED`、target 删除、无关 sentinel 保留 |
-| Pi-Web 0.22.2 | v0.3.14 旧 opt-in `install.mjs` 安装成功 | 同上（共享 Pi 扩展路径） | 同上 | 真实 Pi-Web server：`get_commands` 4 扩展命令 + `/api/skills` 14 项且 deepstack 来自 agentDir | 同上 |
-| MiniMax Code CLI 0.8.8 | 真实 0.3.14 baseline 制品经候选 CLI 安装（旧 0.3.14 无统一 CLI） | 0.3.15 / manifest 0.3.15 / 备份 `.deepstack.previous` | restoredVersion 0.3.14 / status 0.3.14 / manifest 0.3.14 | 真实 `mcode plugin list --json`：`deepstack-console@local` 0.3.15、enabled、14 skills、1 MCP | 卸载后 `NOT_INSTALLED`、target 删除、sentinel 保留 |
+| Pi CLI 1.10.0（JSON `hosts.pi.hostVersion`） | v0.3.14 旧 opt-in `install.mjs` 安装成功 | 0.3.15 / manifest 0.3.15 / 备份在 `.deepstack-pi.previous`（不在 extensions 发现路径） | restoredVersion 0.3.14 / status 0.3.14 / manifest 0.3.14 | 真实 Pi CLI RPC `get_commands`：4 扩展命令（deepstack、deepstack-batch、deepstack-rollback-check、deepstack-status）、14 个 Skills、`skill:deepstack` 存在 | 卸载后 `NOT_INSTALLED`、target 删除、无关 sentinel 保留 |
+| Pi-Web 0.22.2（JSON `hosts.piWeb.hostVersion`） | v0.3.14 旧 opt-in `install.mjs` 安装成功 | 同上（共享 Pi 扩展路径） | 同上 | 真实 Pi-Web server：`get_commands` 4 扩展命令 + `/api/skills` 14 项且 deepstack 来自 agentDir | 同上 |
+| MiniMax Code CLI 0.8.8（JSON `hosts.mcode.hostVersion`） | 真实 0.3.14 baseline 制品经候选 CLI 安装（旧 0.3.14 无统一 CLI） | 0.3.15 / manifest 0.3.15 / 备份 `.deepstack.previous` | restoredVersion 0.3.14 / status 0.3.14 / manifest 0.3.14 | 真实 `mcode plugin list --json`：`deepstack-console@local` 0.3.15、enabled、14 skills、1 MCP | 卸载后 `NOT_INSTALLED`、target 删除、sentinel 保留 |
 
 要点：
 - Pi 家族基线使用真实 v0.3.14 旧 `extensions/deepstack-pi/install.mjs`（与统一安装器共用 `managedBy=deepstack-pi-installer` 标记），验证真实旧安装 → 0.3.15 升级 → 回滚 → 升级链路。

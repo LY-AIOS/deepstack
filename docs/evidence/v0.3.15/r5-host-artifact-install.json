@@ -2,13 +2,13 @@
   "schema": 1,
   "stage": "R5",
   "kind": "release-artifact-three-host-install",
-  "observedAt": "2026-12-16T14:07:39.267Z",
-  "candidateSha": "e05f41d24d2612776b721b8d59b786ceb1c91be1",
-  "candidateTree": "900e5d7b2af199eee885188979ca613cb11866c7",
+  "observedAt": "2026-12-16T14:26:08.322Z",
+  "candidateSha": "d5152b73e3cfe6177431cae85041f70b16c12dc6",
+  "candidateTree": "c16fbc1aec83692a9e91b6c5127669d57b5de658",
   "workingTreeClean": true,
   "baselineCommit": "9322223b0b0ca0da4fc26002e008428156be72ae",
   "artifact": {
-    "tgz": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r5-artifact-X1jniE/candidate-pack/ly-aios-deepstack-0.3.15.tgz",
+    "tgz": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r5-artifact-N9WX8x/candidate-pack/ly-aios-deepstack-0.3.15.tgz",
     "filename": "ly-aios-deepstack-0.3.15.tgz",
     "bytes": 457921,
     "sha256": "91b962f2ebf730e51092957dde0f7f0b6593676a0ba6e0ba3082a91f38c146c2",
@@ -68,7 +68,8 @@
         "baseInstallStatus": null,
         "upgradeFrom": "0.3.14",
         "backupPath": ".deepstack-pi.previous"
-      }
+      },
+      "hostVersion": "1.10.0"
     },
     "piWeb": {
       "ok": true,
@@ -104,7 +105,7 @@
           "skills": {
             "count": 14,
             "fromAgentDir": true,
-            "deepstackFilePath": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r5-artifact-X1jniE/web-home/.pi/agent/skills/deepstack/SKILL.md"
+            "deepstackFilePath": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r5-artifact-N9WX8x/web-home/.pi/agent/skills/deepstack/SKILL.md"
           }
         },
         "uninstallOk": true,
@@ -117,7 +118,8 @@
         "baseInstallStatus": null,
         "upgradeFrom": "0.3.14",
         "backupPath": ".deepstack-pi.previous"
-      }
+      },
+      "hostVersion": "0.22.2"
     },
     "mcode": {
       "ok": true,
