@@ -520,7 +520,7 @@ async function mcodeMcpSmoke(lab, bin, home, cwd, token) {
   }
 }
 
-async function mcodeCliSmoke(bin, lab) {
+async function mcodeCliSmoke(bin, lab, managedSource) {
   const home = path.join(lab, 'mcode-home');
   const agentDir = path.join(home, '.minimax');
   const work = path.join(lab, 'mcode-work');
@@ -541,7 +541,6 @@ async function mcodeCliSmoke(bin, lab) {
     '--api-format', 'openai-completions', '--model', MCODE_PROBE_MODEL, '--api-key-env', 'MAGPIE_API_KEY',
   ], { cwd: work, timeout: 30000 });
   const keySelect = mcodeRun(bin, home, ['provider', 'set-minimax-key', '--api-key-env', 'MCODE_PROVIDER_API_KEY'], { cwd: work, timeout: 30000 });
-  const managedSource = cloneSource(lab, '0.3.15');
   const installEnv = { ...process.env, HOME: home };
   const plan = cli(['plan', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', ROOT, '--allow-user-profile'], { env: installEnv });
   const install = cli(['install', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', ROOT, '--allow-user-profile', '--apply'], { env: installEnv });
@@ -677,6 +676,7 @@ async function main() {
   const piWebVersion = String(run(PIWEB_BIN, ['version']).stdout || '').trim().split(/\r?\n/).pop() || 'unknown';
   const lab = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r2-host-'));
   try {
+    const source015 = cloneSource(lab, '0.3.15');
     // --- Pi CLI: unified CLI install into isolated profile, real host load + two real model turns
     const piAgent = path.join(lab, 'pi-agent');
     const piWork = path.join(lab, 'pi-work');
@@ -695,6 +695,12 @@ async function main() {
     const agentSkillsStaged = fs.existsSync(path.join(piAgent, 'skills'))
       ? fs.readdirSync(path.join(piAgent, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).length
       : 0;
+    const piUpgrade = cli(['upgrade', '--host', 'pi', '--agent-dir', piAgent, '--source-root', source015, '--apply']);
+    const piStatusUpgraded = cli(['status', '--host', 'pi', '--agent-dir', piAgent]);
+    const piBackupOutsideExtensions = fs.existsSync(path.join(piAgent, '.deepstack-pi.previous'))
+      && !fs.existsSync(path.join(piAgent, 'extensions', '.deepstack-pi.previous'));
+    const piRollback = cli(['rollback', '--host', 'pi', '--agent-dir', piAgent, '--apply']);
+    const piStatusRolledBack = cli(['status', '--host', 'pi', '--agent-dir', piAgent]);
     const uninstall = cli(['uninstall', '--host', 'pi', '--agent-dir', piAgent, '--apply', '--force-remove']);
     const statusUninstalled = cli(['status', '--host', 'pi', '--agent-dir', piAgent]);
     const piResult = {
@@ -708,6 +714,15 @@ async function main() {
       agentSkillsStaged,
       host: piHost,
       statusAfterTurns: statusAfter.json?.status || null,
+      upgradeRollback: {
+        upgradeOk: piUpgrade.json?.ok === true,
+        upgradedVersion: piStatusUpgraded.json?.version || null,
+        upgradedStatus: piStatusUpgraded.json?.status || null,
+        backupOutsideExtensions: piBackupOutsideExtensions,
+        rollbackOk: piRollback.json?.ok === true,
+        rolledBackVersion: piStatusRolledBack.json?.version || null,
+        rolledBackStatus: piStatusRolledBack.json?.status || null,
+      },
       uninstall: {
         ok: uninstall.json?.ok === true,
         removedSkills: uninstall.json?.agentResourcesCleaned?.removedSkills || [],
@@ -762,7 +777,7 @@ async function main() {
       };
     } else {
       try {
-        mcodeCli = { ...(await mcodeCliSmoke(mcodeBin, lab)), binaries: mcodeBinaries, binaryProvidedViaEnv: Boolean(process.env.MCODE_BIN) };
+        mcodeCli = { ...(await mcodeCliSmoke(mcodeBin, lab, source015)), binaries: mcodeBinaries, binaryProvidedViaEnv: Boolean(process.env.MCODE_BIN) };
       } catch (error) {
         mcodeCli = { result: 'FAIL', binaries: mcodeBinaries, error: String(error?.message || error).slice(0, 500) };
       }
@@ -770,6 +785,9 @@ async function main() {
 
     const piFamilyOk = piResult.planOk && piResult.installOk && piResult.host?.commands?.skills?.length === 14
       && piResult.host?.newTurnReset === true && piResult.host?.finalReviewCleared === true
+      && piResult.upgradeRollback?.upgradeOk === true && piResult.upgradeRollback?.upgradedVersion === '0.3.15'
+      && piResult.upgradeRollback?.backupOutsideExtensions === true
+      && piResult.upgradeRollback?.rollbackOk === true && piResult.upgradeRollback?.rolledBackVersion === '0.3.14'
       && piWebResult.host?.ready === true && piWebResult.host?.skills?.count === 14
       && piWebResult.host?.skills?.fromAgentDir === true;
     const mcodeExecuted = mcodeCli.result === 'PASS';
