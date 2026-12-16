@@ -1815,10 +1815,17 @@ export default function workbenchCard(card) {
     const provider = isRemote
       ? (view.remote.settings?.control?.providerKind === 'external' ? 'external' : (conn.providerId === 'local' ? 'local' : 'none'))
       : (conn.providerId === 'local' ? 'local' : 'none');
-    const providerOptions = [{ value: 'none', label: d.providerNone }, { value: 'local', label: d.providerLocal }];
+    const providerLocked = provider === 'external';
+    const providerOptions = [
+      ...(providerLocked ? [{ value: 'external', label: `OPS · ${conn.providerId || 'external'}` }] : []),
+      { value: 'none', label: d.providerNone },
+      { value: 'local', label: d.providerLocal },
+    ];
     const providerSelect = select({
       class: 'ds-select', 'data-focus-key': 'control-provider', 'aria-label': d.controlProvider,
+      ...(providerLocked ? { disabled: true, 'aria-disabled': 'true' } : {}),
       onChange: (event) => {
+        if (providerLocked) return;
         drafts.set('control-provider', event.target.value);
         send({ type: 'controller-set-provider', provider: event.target.value });
       },
@@ -1891,7 +1898,7 @@ export default function workbenchCard(card) {
         el('button', {
           type: 'button', class: 'ds-btn', text: d.saveSettings,
           onClick: () => {
-            send({ type: 'controller-set-provider', provider: providerSelect.value });
+            if (!providerLocked) send({ type: 'controller-set-provider', provider: providerSelect.value });
             send({ type: 'refresh' });
           },
         }),

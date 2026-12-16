@@ -752,6 +752,20 @@ test('R3 Workbench projection: unbound, stale or conflicting PASS is never curre
   assert.equal(localTreeConflict.local.quality.checks.find((c) => c.id === 'review').status, 'UNKNOWN');
   assert.equal(localTreeConflict.local.quality.mismatch.detected, true);
   assert.notEqual(localTreeConflict.local.overview.stage.review, 'done');
+  const localEvidenceTreeConflict = normalizeWorkbenchView({
+    ...localBase,
+    quality: {
+      ci: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+      review: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+    },
+    evidence: { tree: treeB },
+  });
+  assert.equal(localEvidenceTreeConflict.local.quality.checks.find((c) => c.id === 'ci').status, 'UNKNOWN');
+  assert.equal(localEvidenceTreeConflict.local.quality.checks.find((c) => c.id === 'ci').rawStatus, 'PASS');
+  assert.equal(localEvidenceTreeConflict.local.quality.checks.find((c) => c.id === 'review').status, 'UNKNOWN');
+  assert.equal(localEvidenceTreeConflict.local.quality.mismatch.detected, true);
+  assert.equal(localEvidenceTreeConflict.local.quality.mismatch.effectiveStatus, 'UNKNOWN');
+  assert.ok(localEvidenceTreeConflict.local.quality.warnings.includes('evidence-mismatch'));
 
   // Connected remote view with unbound and stale PASS must also fail closed.
   const controller = {

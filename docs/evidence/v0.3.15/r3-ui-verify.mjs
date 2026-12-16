@@ -644,6 +644,16 @@ async function main() {
       const rSettings = await page.locator('[data-panel="settings"]').innerText();
       check('remote settings shows connection/role/capabilities/security boundary',
         ['远程连接', 'Control Provider', 'Controller', '授权能力', '写入凭据', '不在客户端保存', '测试连接', '保存设置', '安全边界'].every((s) => rSettings.includes(s)), rSettings.slice(0, 200));
+      const providerSelectState = await page.evaluate(() => {
+        const sel = document.querySelector('[data-focus-key="control-provider"]');
+        if (!sel) return null;
+        return { value: sel.value, disabled: sel.disabled, label: sel.options[sel.selectedIndex]?.textContent || '' };
+      });
+      check('remote external provider shown as selected and locked (not none)', providerSelectState?.value === 'external' && providerSelectState?.disabled === true && providerSelectState?.label.includes('OPS · ops-lab'), providerSelectState);
+      await page.evaluate(() => { const b = [...document.querySelectorAll('[data-panel="settings"] button')].find((x) => x.textContent === '保存设置'); b?.click(); });
+      await page.waitForTimeout(40);
+      const sentAfterSave = await page.evaluate(() => window.__sent.map((m) => m.type));
+      check('remote external provider save does not send controller-set-provider', !sentAfterSave.includes('controller-set-provider'), sentAfterSave);
       await shot(page, 'remote-settings-480.png');
 
       // Interaction: task select -> collaboration -> instruction preview -> confirm message.
