@@ -998,3 +998,29 @@ test('Pi-family rollback refuses to overwrite unmanaged or locally modified agen
   assert.equal(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));
   assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceA, docRel), 'utf8'));
 });
+test('Pi-family rollback blocks local edits inside owned skill dirs without force', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const skillRel = path.join('skills', 'deepstack', 'SKILL.md');
+  fs.appendFileSync(path.join(sourceB, skillRel), '\n<!-- v15 skill -->\n');
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-skill-edit-rollback');
+  const skillFile = path.join(agentDir, skillRel);
+  assert.equal(parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact'])).ok, true);
+  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact'])).ok, true);
+  fs.appendFileSync(skillFile, '\nlocal skill edit\n');
+  const status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_DRIFT');
+  assert.ok(status.driftReasons.includes('agent-skills-drift'));
+
+  const dry = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--compact']);
+  assert.equal(dry.status, 1);
+  assert.ok(JSON.parse(dry.stdout).blockers.includes('modified-agent-skill:deepstack'));
+  const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']);
+  assert.equal(blocked.status, 1);
+  assert.equal(JSON.parse(blocked.stdout).status, 'BLOCKED');
+  assert.ok(fs.readFileSync(skillFile, 'utf8').includes('local skill edit'));
+  const forced = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force', '--compact']));
+  assert.equal(forced.ok, true);
+  assert.equal(forced.restoredVersion, '0.3.14');
+  assert.equal(fs.readFileSync(skillFile, 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));
+});

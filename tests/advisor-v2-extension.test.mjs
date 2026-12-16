@@ -383,3 +383,17 @@ test('advisor v2 Pi hooks: invalid saved advisorMode falls back to effective con
   assert.equal(entry.advisorV2.owner, 'none');
   assert.equal(host.activeTools.includes('advisor_consult'), false);
 });
+test('advisor v2 Pi hooks: corrupt persisted state preserves a native host advisor tool', async (t) => {
+  const { dir, dsDir } = seedRepo(t, { sessionId: 'sess-corrupt-native', advisorMode: 'bounded-auto' });
+  fs.writeFileSync(path.join(dsDir, 'advisor-v2-state.json'), '{not valid json', 'utf8');
+  const host = createMockPiHost({ sessionId: 'sess-corrupt-native', cwd: dir });
+  host.activeTools.push('advisor_consult');
+  const ext = createDeepStackExtension({ deepstackRoot: root, env: {}, nativeAdvisorAvailable: true });
+  ext.register(host.pi);
+  await host.emit('session_start', { reason: 'startup' });
+  await host.emit('before_agent_start', { messageType: 'user', prompt: 'work' });
+  const entry = ext.store.findBySessionId('sess-corrupt-native')[0];
+  assert.equal(entry.advisorV2, null);
+  assert.ok(String(entry.advisorV2LoadError || '').includes('advisor-v2-state-corrupt'));
+  assert.equal(host.activeTools.includes('advisor_consult'), true, 'native host tool must survive corrupt extension state');
+});

@@ -938,7 +938,10 @@ export function createDeepStackExtension(options = {}) {
           // On-demand mode exposes the advisor tool; proactive/off/native/corrupt modes remove it.
           syncAdvisorToolExposure(pi, state);
         } else if (store.isCurrent(state)) {
-          syncAdvisorToolExposure(pi, null);
+          // Corrupt/unavailable state fails closed for the extension tool, but a host-owned
+          // native advisor tool must still be preserved.
+          const nativeAdvisor = options.nativeAdvisorAvailable === true || envFallback.DEEPSTACK_NATIVE_ADVISOR === '1';
+          syncAdvisorToolExposure(pi, { advisorV2: { owner: nativeAdvisor ? 'native' : 'none', mode: 'off' } });
         }
       } catch {
         // Advisor bookkeeping must never break agent start.
