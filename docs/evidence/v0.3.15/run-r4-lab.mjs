@@ -339,7 +339,12 @@ async function scenarioB(sourceRoot, rport) {
     out.dualControllerRace = results;
     const effected = results.filter((r) => r.state === 'effected');
     const rejected = results.filter((r) => r.state === 'rejected');
-    check('B', 'two controllers racing stop: exactly one effected, one rejected', effected.length === 1 && rejected.length === 1 && effected[0].terminated === true && effected[0].writerFenced === true, results);
+    check('B', 'two controllers racing stop: exactly one effected, one rejected', effected.length === 1 && rejected.length === 1 && effected[0].state === 'effected' && effected[0].detail?.termination === 'host-confirmed', results);
+    const rawStopA = await lab.transport.execute({ commandId: 'r4-b-stop-a', kind: 'stop', target: { taskId: 'T-R4-B', attempt: 1 }, payload: { reason: 'controller A stop' }, expected: { attempt: 1 }, approvalId: 'r4-b-approve-a', requestedBy: CTRL1 });
+    const rawStopB = await lab.transport2.execute({ commandId: 'r4-b-stop-b', kind: 'stop', target: { taskId: 'T-R4-B', attempt: 1 }, payload: { reason: 'controller B stop' }, expected: { attempt: 1 }, approvalId: 'r4-b-approve-b', requestedBy: CTRL2 });
+    out.authorityRawReceipts = [rawStopA, rawStopB].map((r) => ({ state: r.state, reason: r.reason, terminated: r.terminated === true, writerFenced: r.writerFenced === true, replayed: r.replayed === true }));
+    const rawEffected = [rawStopA, rawStopB].find((r) => r.state === 'effected');
+    check('B', 'authority raw stop receipt reports terminated + writerFenced (replayed, no re-execution)', Boolean(rawEffected) && rawEffected.terminated === true && rawEffected.writerFenced === true && rawEffected.replayed === true, out.authorityRawReceipts);
 
     const afterStopMsg = await sdk1.submit({
       commandId: 'r4-b-msg-after-stop', kind: 'message', target: { taskId: 'T-R4-B', attempt: 1 },
@@ -386,7 +391,10 @@ async function scenarioC(sourceRoot, rport) {
     });
     out.takeover = receiptSummary(takeRes.receipt);
     const secondSessionId = takeRes.receipt.detail?.sessionId ?? null;
-    check('C', 'takeover verified termination + fencing and redispatched attempt 2 with fresh session', takeRes.ok && takeRes.receipt.state === 'effected' && takeRes.receipt.terminated === true && takeRes.receipt.writerFenced === true && takeRes.receipt.detail?.attempt === 2 && Boolean(secondSessionId) && secondSessionId !== firstSessionId, { ...out.takeover, firstSessionId, secondSessionId });
+    check('C', 'takeover verified termination + fencing and redispatched attempt 2 with fresh session', takeRes.ok && takeRes.receipt.state === 'effected' && takeRes.receipt.detail?.termination === 'host-confirmed' && takeRes.receipt.detail?.attempt === 2 && Boolean(secondSessionId) && secondSessionId !== firstSessionId, { ...out.takeover, firstSessionId, secondSessionId });
+    const rawTake = await lab.transport.execute({ commandId: 'r4-c-take-1', kind: 'takeover', target: { taskId: 'T-R4-C', attempt: 1 }, payload: { reason: 'worker stalled; redispatch' }, expected: { attempt: 1 }, approvalId: 'r4-c-approve-take', requestedBy: CTRL1 });
+    out.authorityRawTakeover = { state: rawTake.state, reason: rawTake.reason, terminated: rawTake.terminated === true, writerFenced: rawTake.writerFenced === true, replayed: rawTake.replayed === true };
+    check('C', 'authority raw takeover receipt reports terminated + writerFenced (replayed, no re-execution)', rawTake.state === 'effected' && rawTake.terminated === true && rawTake.writerFenced === true && rawTake.replayed === true, out.authorityRawTakeover);
 
     const staleMsg = await sdk.submit({
       commandId: 'r4-c-msg-stale-1', kind: 'message', target: { taskId: 'T-R4-C', attempt: 1 },
@@ -473,9 +481,10 @@ async function main() {
     process.exit(2);
   }
 
-  const remoteHostInfo = sshExec('hostname; uname -sr; node --version; node -e "const p=require(\"/tmp/r4-lab/piweb/node_modules/@agegr/pi-web/package.json\"); console.log(p.name+\"@\"+p.version)"', { timeoutMs: 20000 });
+  const remoteHostInfo = sshExec('hostname; uname -sr; node --version; grep -m1 version /tmp/r4-lab/piweb/node_modules/@agegr/pi-web/package.json', { timeoutMs: 20000 });
   report.remoteHost.details = String(remoteHostInfo.stdout || '').trim().split('\n');
   report.remoteHost.sshStatus = remoteHostInfo.status;
+  report.remoteHost.piwebVersionLine = report.remoteHost.details.find((line) => line.includes('version')) ?? null;
   const gatewayCheck = await httpJson(MODEL_GATEWAY + '/models');
   report.modelGateway.reachable = gatewayCheck.ok;
   if (gatewayCheck.ok && Array.isArray(gatewayCheck.json?.data)) {
