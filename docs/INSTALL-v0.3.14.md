@@ -1,4 +1,4 @@
-# DeepStack v0.3.14 安装说明与制品校验（发布候选）
+# DeepStack v0.3.14 安装说明与制品校验（正式发布）
 
 ## 1. 制品信息
 
@@ -7,7 +7,7 @@
 - **Tarball**：`ly-aios-deepstack-0.3.14.tgz`（由 `npm pack` 构建，共 127 文件；以实际门禁记录为准）
 - **完整性记录**：`docs/evidence/v0.3.14/release-artifact.json`（tarball SHA-256、逐文件字节数与 SHA-256、全部检查项）
 - **宿主加载冒烟记录**：`docs/evidence/v0.3.14/host-artifact-smoke.json`（实际 tarball 的隔离 Pi-Web 0.22.2 安装/扩展加载/Skill 读取与 MiniMax 暂存冒烟；真实模型任务为 `NOT_RUN`，宿主能力保持 `HISTORICAL_ONLY`）
-- **发布状态**：候选版本达到 READY_FOR_RELEASE 需以该候选提交上的本地门禁（`verify`、`offline-bench`、`release-artifact`）与四环境 exact-SHA CI 全部通过为准（验收记录见 DeepStack Issue #36 评论）；正式 Tag、GitHub Release 与 `npm publish` 需显式授权后执行，本候选不覆盖 v0.3.13 的历史 Tag 与 Release 附件。
+- **发布状态**：v0.3.14 已正式发布（GitHub Tag/Release `v0.3.14`），本制品经本地门禁、四环境 exact-SHA CI 与独立复核验证后随 Release 附件发布；未覆盖 v0.3.13 的历史 Tag 与 Release 附件。
 
 ## 2. 校验制品完整性
 
@@ -33,7 +33,7 @@ v0.3.13 正式 tarball 缺少插件清单与 Skill 引用文档，在此步骤�
 ## 4. Pi-Web 扩展安装
 
 ```bash
-# 方式 A：从本地 tarball 安装（授权发布后也可 npm install -g @ly-aios/deepstack@0.3.14）
+# 方式 A：从本地 tarball 安装（NPM 已发布时也可 npm install -g @ly-aios/deepstack@0.3.14）
 npm install -g ./ly-aios-deepstack-0.3.14.tgz
 
 # 方式 B：使用解包目录
@@ -68,6 +68,6 @@ node scripts/release-artifact.mjs --tgz ./ly-aios-deepstack-0.3.14.tgz --out /tm
 
 ## 8. 资格边界
 
-- **软件发布**：v0.3.14 为发布候选（READY_FOR_RELEASE），正式发布需显式授权。
+- **软件发布**：v0.3.14 已正式发布（GitHub Tag/Release `v0.3.14`）。
 - **OPS 实验消费**：仅限隔离实验环境，依据真实证据逐案接收。
 - **OPS 生产消费** / **正式 Managed**：仍为 `NOT_QUALIFIED` / `OFF`。

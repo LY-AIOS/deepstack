@@ -29,7 +29,7 @@
 
 ### 资格边界
 
-- 四级资格边界不变：本候选为发布候选（READY_FOR_RELEASE），正式 Tag/Release 与 `npm publish` 需显式授权；OPS 生产消费与正式 Managed 生产运行仍为 `NOT_QUALIFIED` 且默认关闭；UI 不绕过 `deepstack.config.json`、Writer Lease 或 OPS 权威。
+- 四级资格边界不变：v0.3.14 已正式发布（GitHub Tag/Release `v0.3.14`）；OPS 生产消费与正式 Managed 生产运行仍为 `NOT_QUALIFIED` 且默认关闭；UI 不绕过 `deepstack.config.json`、Writer Lease 或 OPS 权威。
 
 ## [0.3.13] — 2026-12-16
 

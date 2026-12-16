@@ -48,7 +48,7 @@
 npm install -g @ly-aios/deepstack
 ```
 
-或从 GitHub Release 下载 `ly-aios-deepstack-0.3.14.tgz`（附 `SHA256SUMS` 校验文件与中文安装说明 [docs/INSTALL-v0.3.14.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSTALL-v0.3.14.md)；正式 Tag/Release 与 npm 发布需显式授权）。**0.3.14 起 tarball 自包含插件清单与 Skill 引用文档，解包根可直接运行 `node scripts/check-plugin.mjs` 自检（期望 `OK plugin manifests=3 skills=14 route_cases=10`）**；v0.3.13 正式 tarball 曾因缺少这些文件在该步骤报 12 ERROR（Issue #36）。
+或从 GitHub Release 下载 `ly-aios-deepstack-0.3.14.tgz`（附 `SHA256SUMS` 校验文件与中文安装说明 [docs/INSTALL-v0.3.14.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSTALL-v0.3.14.md)）。**0.3.14 起 tarball 自包含插件清单与 Skill 引用文档，解包根可直接运行 `node scripts/check-plugin.mjs` 自检（期望 `OK plugin manifests=3 skills=14 route_cases=10`）**；v0.3.13 正式 tarball 曾因缺少这些文件在该步骤报 12 ERROR（Issue #36）。
 
 2. **通过源码安装器安装**（支持 `dev-link` 软链开发模式与 `--mode pinned` 不可变构建校验模式）：
 

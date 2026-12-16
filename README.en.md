@@ -48,7 +48,7 @@
 npm install -g @ly-aios/deepstack
 ```
 
-Or download `ly-aios-deepstack-0.3.14.tgz` from the GitHub Release (with `SHA256SUMS` and the Chinese install guide [docs/INSTALL-v0.3.14.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSTALL-v0.3.14.md); the formal tag/release and npm publish require explicit authorization). From 0.3.14 the tarball is self-contained: plugin manifests and Skill-referenced docs ship inside, so `node scripts/check-plugin.mjs` passes in the unpack root (`OK plugin manifests=3 skills=14 route_cases=10`); the v0.3.13 tarball failed there with 12 ERRORs (Issue #36).
+Or download `ly-aios-deepstack-0.3.14.tgz` from the GitHub Release (with `SHA256SUMS` and the Chinese install guide [docs/INSTALL-v0.3.14.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSTALL-v0.3.14.md)). From 0.3.14 the tarball is self-contained: plugin manifests and Skill-referenced docs ship inside, so `node scripts/check-plugin.mjs` passes in the unpack root (`OK plugin manifests=3 skills=14 route_cases=10`); the v0.3.13 tarball failed there with 12 ERRORs (Issue #36).
 
 2. **Install via source installer** (supports `dev-link` symlink mode and `--mode pinned` immutable build verification):
 
