@@ -103,6 +103,9 @@ export function validateSkillReferences(root) {
   for (const rel of walkFiles(root, "skills")) {
     if (rel.endsWith(".md")) queue.push(rel);
   }
+  for (const rel of ["README.md", "README.en.md", "CHANGELOG.md"]) {
+    if (fs.existsSync(path.join(root, rel))) queue.push(rel);
+  }
   let checkedFiles = 0;
   while (queue.length) {
     const rel = queue.shift();
@@ -289,12 +292,8 @@ async function checkExtensionAndSkills(unpackRoot, pkg) {
   };
 }
 
-async function checkMiniMaxStaging(unpackRoot, pkg, tmpDir) {
+export async function validateMiniMaxStagedArtifact(outDir, pkg) {
   const issues = [];
-  const stageMod = await import(pathToFileURL(path.join(unpackRoot, "adapters/minimax-code/stage-package.mjs")).href);
-  const outDir = path.join(tmpDir, "minimax-stage");
-  const staged = stageMod.stageMiniMaxPackage(outDir, { version: pkg.version });
-  if (staged.version !== pkg.version) issues.push(`staged plugin version ${staged.version} != ${pkg.version}`);
   const required = [
     ".minimax-plugin/plugin.json",
     ".deepstack-staged",
@@ -305,6 +304,7 @@ async function checkMiniMaxStaging(unpackRoot, pkg, tmpDir) {
     "miniapp/node/sdk-client.mjs",
     "miniapp/node/lib/agent-bridge.mjs",
     "miniapp/client/index.html",
+    "evals/hosts.json",
   ];
   for (const rel of required) {
     if (!fs.existsSync(path.join(outDir, rel))) issues.push(`staged package missing ${rel}`);
@@ -323,6 +323,14 @@ async function checkMiniMaxStaging(unpackRoot, pkg, tmpDir) {
   const miniappEntry = miniapp.runtime?.entry;
   if (!miniappEntry || !fs.existsSync(path.join(outDir, miniappEntry))) issues.push(`staged MiniApp entry missing ${miniappEntry}`);
 
+  const stagedDocs = walkFiles(outDir, "docs");
+  const expectedDocs = [...SKILL_DOC_CLOSURE].sort();
+  if (JSON.stringify(stagedDocs) !== JSON.stringify(expectedDocs)) {
+    issues.push(`staged docs/ mismatch: ${JSON.stringify(stagedDocs)}`);
+  }
+  const skillRefs = validateSkillReferences(outDir);
+  if (!skillRefs.ok) issues.push(...skillRefs.broken.map((item) => `staged: ${item}`));
+
   const closure = validateImportClosure(outDir, ["miniapp", "skills"]);
   if (!closure.ok) issues.push(...closure.issues.map((issue) => `staged: ${issue}`));
 
@@ -333,8 +341,22 @@ async function checkMiniMaxStaging(unpackRoot, pkg, tmpDir) {
 
   return {
     ok: issues.length === 0,
-    detail: `staged skills=${(pluginJson.skills || []).length} mcpEntry=${path.basename(mcpArgs[0] || "")} miniapp=${path.basename(miniappEntry || "")}`,
+    detail: `staged skills=${(pluginJson.skills || []).length} docs=${stagedDocs.length} refs=${skillRefs.checkedFiles} mcpEntry=${path.basename(mcpArgs[0] || "")} miniapp=${path.basename(miniappEntry || "")}`,
     issues,
+  };
+}
+
+async function checkMiniMaxStaging(unpackRoot, pkg, tmpDir) {
+  const stageMod = await import(pathToFileURL(path.join(unpackRoot, "adapters/minimax-code/stage-package.mjs")).href);
+  const outDir = path.join(tmpDir, "minimax-stage");
+  const staged = stageMod.stageMiniMaxPackage(outDir, { version: pkg.version });
+  const versionIssues = [];
+  if (staged.version !== pkg.version) versionIssues.push(`staged plugin version ${staged.version} != ${pkg.version}`);
+  const validation = await validateMiniMaxStagedArtifact(outDir, pkg);
+  return {
+    ok: versionIssues.length === 0 && validation.ok,
+    detail: validation.detail,
+    issues: [...versionIssues, ...validation.issues],
   };
 }
 

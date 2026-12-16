@@ -6,6 +6,7 @@
 - **版本**：`0.3.14`
 - **Tarball**：`ly-aios-deepstack-0.3.14.tgz`（由 `npm pack` 构建，共 127 文件；以实际门禁记录为准）
 - **完整性记录**：`docs/evidence/v0.3.14/release-artifact.json`（tarball SHA-256、逐文件字节数与 SHA-256、全部检查项）
+- **宿主加载冒烟记录**：`docs/evidence/v0.3.14/host-artifact-smoke.json`（实际 tarball 的隔离 Pi-Web 0.22.2 安装/扩展加载/Skill 读取与 MiniMax 暂存冒烟；真实模型任务为 `NOT_RUN`，宿主能力保持 `HISTORICAL_ONLY`）
 - **发布状态**：候选版本达到 READY_FOR_RELEASE 需以该候选提交上的本地门禁（`verify`、`offline-bench`、`release-artifact`）与四环境 exact-SHA CI 全部通过为准（验收记录见 DeepStack Issue #36 评论）；正式 Tag、GitHub Release 与 `npm publish` 需显式授权后执行，本候选不覆盖 v0.3.13 的历史 Tag 与 Release 附件。
 
 ## 2. 校验制品完整性
@@ -42,7 +43,7 @@ npm install -g ./ly-aios-deepstack-0.3.14.tgz
 
 ## 5. MiniMax Code 插件暂存
 
-在解包目录中运行暂存脚本（脚本会拒绝写入仓库内部与 `~/.minimax`）：
+在解包目录中运行暂存脚本（脚本会拒绝写入仓库内部与 `~/.minimax`；暂存制品包含完整 14 项 Skills、Skill 引用闭包的 7 份 `docs/*.md` 与 `evals/hosts.json`）：
 
 ```bash
 node /opt/deepstack-0.3.14/adapters/minimax-code/stage-package.mjs /tmp/deepstack-minimax-0.3.14

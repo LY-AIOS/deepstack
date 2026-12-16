@@ -478,6 +478,7 @@ test('R35 gateway library rejects non-loopback listen host and non-isolated envi
     const gateway = createOpsPiWebGateway({ repoRoot: repo, piWebBaseUrl: 'http://127.0.0.1:1' });
     await assert.rejects(() => gateway.start({ host: '0.0.0.0' }), /loopback-host-required/);
     await assert.rejects(() => gateway.start({ host: '192.168.1.10' }), /loopback-host-required/);
+    await assert.rejects(() => gateway.start({ host: 'localhost' }), /loopback-host-required/);
     const started = await gateway.start();
     assert.equal(started.host, '127.0.0.1');
     assert.equal(started.baseUrl, `http://127.0.0.1:${started.port}`);

@@ -1,6 +1,6 @@
 # 跨宿主连接网关配置指南（Agent Bridge）
 
-> 适用版本：DeepStack v0.3.14（包名 `@ly-aios/deepstack`）。自 v0.3.14 起，`createOpsPiWebGateway` 库层也会拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（Issue #35）；正式入口 `serve-gateway` 配置层约束保持不变。MCP 网关仅跟踪自派发任务等跨版本边界见 [COMPATIBILITY.md](./COMPATIBILITY.md)。
+> 适用版本：DeepStack v0.3.14（包名 `@ly-aios/deepstack`）。自 v0.3.14 起，`createOpsPiWebGateway` 库层也会拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（仅接受 `127.0.0.1` / `::1`，不接受依赖系统 hosts 解析的 `localhost`，Issue #35）；正式入口 `serve-gateway` 配置层约束保持不变。MCP 网关仅跟踪自派发任务等跨版本边界见 [COMPATIBILITY.md](./COMPATIBILITY.md)。
 > 定位：本机回环（`127.0.0.1`）、隔离实验环境（`isolated-experimental-lab`）下的最小跨宿主协作入口。
 > 边界：不新增认证服务、不引入数据库或第二控制平面、不签发正式 Managed 授权；正式 Managed 生产资格仍为 `NOT_QUALIFIED`。
 

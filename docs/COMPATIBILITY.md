@@ -5,7 +5,7 @@
 ## 1. 权威与复用原则
 
 - **单一权威**：Writer 租约与 Task Envelope（`.deepstack/`）是唯一任务账本；MCP Gateway 和任何宿主适配器都只是投影、派发或读取通道，不构成第二套协调器或任务账本。本仓库不复制 OPS 协调器、不修改 OPS 仓库。
-- **复用 OPS 实测合同**：跨版本矩阵沿用 AIOS-OPS 仓库的 `srv/aios/governance/autonomy/tests/test-ds-crossversion.py`（0.3.8 / 0.3.12 / 0.3.13 全部 9 个有序“写者×读者”组合，396 过 / 0 败 / 9 跳过；OPS 证据目录 `.90:/srv/aios/governance/evidence/OPS-DS-UP-20261216/`）。DeepStack 侧不另行创建第二套跨版本编排，也不把该矩阵表述为本仓库 CI 的实时结果。
+- **复用 OPS 实测合同**：跨版本矩阵沿用 AIOS-OPS 仓库的 `srv/aios/governance/autonomy/tests/test-ds-crossversion.py`（0.3.8 / 0.3.12 / 0.3.13 全部 9 个有序“写者×读者”组合，406 过 / 0 败 / 9 跳过；OPS 证据目录 `.90:/srv/aios/governance/evidence/OPS-DS-UP-20261216/`）。DeepStack 侧不另行创建第二套跨版本编排，也不把该矩阵表述为本仓库 CI 的实时结果。
 - **不削弱新版本**：0.3.12+ 的 fail-closed 锁、relay 记账与上限断路器不会为了兼容 0.3.8 而放宽；兼容性通过升级/降级前置条件与清晰语义说明解决。
 - **OPS 既有任务归属**：OPS 已有任务的远程控制、授权与正式权威由 **AIOS-OPS #21** 负责；DeepStack 网关不承担该角色，也不宣称支持对既有 OPS 信封的远程控制。
 

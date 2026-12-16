@@ -6,16 +6,20 @@
 
 ### Added
 
-- **公开分发制品门禁（Issue #36）**：新增 `scripts/release-artifact.mjs` 与 `tests/release-artifact.test.mjs`，并接入 `.github/workflows/validate.yml` 的 POSIX 矩阵与 Windows 作业。门禁实际执行 `npm pack` → 全新空目录解包 → 解包根 `check-plugin` → Skill/文档引用闭包 → Pi-Web 扩展真实加载与 14 项 Skills → MiniMax Code 暂存及运行依赖加载 → 包内 CLI 行为（`deepstack-hook` / `deepstack-install-hooks` / `deepstack-doctor`、`verify.mjs` 显式源码限定、`offline-bench`）→ 制品文件清单/哈希/敏感信息/零外部依赖导入闭包；`--out` 输出逐文件字节数与 SHA-256 记录。
+- **公开分发制品门禁（Issue #36）**：新增 `scripts/release-artifact.mjs` 与 `tests/release-artifact.test.mjs`，并接入 `.github/workflows/validate.yml` 的 POSIX 矩阵与 Windows 作业。门禁实际执行 `npm pack` → 全新空目录解包 → 解包根 `check-plugin` → Skill/文档引用闭包（含 README/CHANGELOG 链接）→ Pi-Web 扩展与 14 项 Skills 模拟宿主注册（mock API，非真实宿主进程）→ MiniMax Code 暂存（含 7 份 docs 闭包、`evals/hosts.json` 与暂存根引用校验）及运行依赖加载 → 包内 CLI 行为（`deepstack-hook` / `deepstack-install-hooks` / `deepstack-doctor`、`verify.mjs` 显式源码限定、`offline-bench`）→ 制品文件清单/哈希/敏感信息/零外部依赖导入闭包；`--out` 输出逐文件字节数与 SHA-256 记录。
+- **MiniMax 暂存文档闭包修复**：`adapters/minimax-code/stage-package.mjs` 复用 `SKILL_DOC_CLOSURE` 复制 7 份 Skill 引用文档及 `evals/hosts.json`，`validateMiniMaxStagedArtifact` 在暂存根执行 Skill 引用校验并校验 docs 集合；新增完整暂存通过、删除必要文档失败、禁止从父目录借用缺失文档的判别测试。
+- **实际宿主加载冒烟证据**：`docs/evidence/v0.3.14/run-host-artifact-smoke.mjs` 以最终实际 tarball 在隔离 `PI_CODING_AGENT_DIR` 执行 `npm install --offline` 并启动真实 Pi-Web 0.22.2（列出 1 个扩展、14 项 Skills、4 个 DeepStack 命令并读取 `deepstack/SKILL.md`），同时验证同一 tarball 暂存的 MiniMax MiniApp HTTP 运行与 MCP stdio 握手；记录见 `docs/evidence/v0.3.14/host-artifact-smoke.json`。
 - **跨版本兼容性说明（Issue #37）**：新增 `docs/COMPATIBILITY.md`，复用 AIOS-OPS `test-ds-crossversion.py` 的实测合同，记录 0.3.8 不识别 `.tx.lock`、旧读者不可见 relay 记账、`rework-cap-reached` 与 `relay-cap-reached` 语义差异、MCP Gateway 仅跟踪自派发任务，以及 OPS #21 对既有任务远程控制与授权的权威归属。
 - **中文安装说明**：新增 `docs/INSTALL-v0.3.14.md`（制品校验、解包根自检、Pi-Web 扩展安装、MiniMax Code 暂存、公开 CLI 与门禁复跑、升级/兼容边界）。
 - **制品完整性记录**：`docs/evidence/v0.3.14/release-artifact.json`（tarball SHA-256、逐文件清单与哈希、全部门禁检查结果）与 `docs/evidence/v0.3.14/v0.3.13-tarball-repro.json`（修复前 v0.3.13 正式 tarball 失败反例）。
+- **证据等级口径**：`docs/VERIFICATION.md` 区分模拟注册测试、实际宿主加载与真实模型任务；本轮真实模型任务为 `NOT_RUN`，`evals/hosts.json` 全部宿主保持 `HISTORICAL_ONLY` / `verifiedAtCurrentVersion=false`。
 
 ### Fixed
 
 - **Issue #36 正式 tarball 不完整**：`package.json` 的 `files` 纳入 `.claude-plugin/`、`.zcode-plugin/` 及 Skill 引用闭包的 7 份文档（`HOST-CAPABILITIES`、`HOST-ACCEPTANCE`、`HOST-VALIDATION`、`MODEL-POLICY`、`ENGINEERING-GOVERNANCE`、`TASK-ENVELOPE`、`VERIFICATION`）与 `CHANGELOG.md`；不打包 `docs/evidence/`、`tests/`、`fixtures/`、`templates/` 等非运行时材料，保持单一权威 `skills/`。修复前 v0.3.13 正式 tarball（SHA256 `bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762`，115 文件）在解包根 `check-plugin` 报 12 ERROR；修复后解包根为 `OK plugin manifests=3 skills=14 route_cases=10`。
 - **不可运行的公开入口**：从 `bin` 移除依赖 `tests/`、`fixtures/` 与 CI 工作流的 `deepstack-verify`；`scripts/verify.mjs` 在非源码树中显式返回 `status:"SOURCE_REPOSITORY_ONLY"`（退出码 2）并指向制品门禁；`package.json` 的 `scripts` 仅保留在源码树与安装包内都可运行的 `check-plugin` / `release-artifact` / `bench`（开发期全量 `verify` 与测试直接运行 `node scripts/verify.mjs` / `node --test tests/*.test.mjs`）。
-- **Issue #35 网关库层纵深约束**：`createOpsPiWebGateway` 库层直接拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（仅允许 `127.0.0.1` / `::1` / `localhost`），IPv6 回环的 `baseUrl` 正确格式化为 `http://[::1]:port`，并新增反例测试；正式入口 `serve-gateway` 配置层约束保持不变。
+- **Issue #35 网关库层纵深约束**：`createOpsPiWebGateway` 库层直接拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（仅允许 `127.0.0.1` / `::1`，不接受依赖系统 hosts 解析的 `localhost`），IPv6 回环的 `baseUrl` 正确格式化为 `http://[::1]:port`，并新增反例测试；正式入口 `serve-gateway` 配置层约束保持不变。
+- **制品内文档链接与兼容计数**：`README.md`、`README.en.md`、`CHANGELOG.md` 中未随包分发的文档/测试/`AGENTS.md` 链接改为绝对 GitHub URL，`validateSkillReferences` 同步检查 README/CHANGELOG；`docs/COMPATIBILITY.md` 的 OPS 跨版本矩阵最终计数更新为 406 过 / 0 败 / 9 跳过。
 
 ### Changed
 
@@ -88,7 +92,7 @@
 
 ### Added
 
-- **治理链批量执行器**（`scripts/governance-batch.mjs` + `lib/governance-batch.mjs`）：一次进程执行 8 步交付链（租约→建信封→领取→完成回执→记录验证→记录审查→校验→释放），宿主往返 **8→1**（基准对照含 2 次 `show` 为 10→1）。CLI 与计划共用 `lib/flag-schema.mjs` 同一张 flag 表，不存在第二套词汇；写者令牌只经环境或 `lease-acquire` 步骤产生并仅存内存，计划携带 `writerToken`/`leaseId` 一律拒绝；失败链在收尾释放自己取得的租约；strict/relaxed 耐久模式逐次还原且如实随结果报告。实测（2026-12-04 单台开发机：macOS arm64、本地 SSD、热缓存；样本为 `--n 5` 基准会话）：CLI 链 1003 ms / 10 进程 → 批量 strict 72.1 ms（13.9×）/ relaxed 48.6 ms（20.6×）；保留全部保证的单链下界 ≈50–75 ms（fsync + 对象核验 + 仓库解析）是**该测量环境下**的实测推导值，不是普适物理极限，文档同时给出"要到 100× 必须放弃哪些保证"的边界。执行器是已有治理操作的组合，不是事务型工作流引擎、不是自动审查器、更不是交付权威。见 [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) 与可复现基准 `scripts/bench-chain.mjs`。
+- **治理链批量执行器**（`scripts/governance-batch.mjs` + `lib/governance-batch.mjs`）：一次进程执行 8 步交付链（租约→建信封→领取→完成回执→记录验证→记录审查→校验→释放），宿主往返 **8→1**（基准对照含 2 次 `show` 为 10→1）。CLI 与计划共用 `lib/flag-schema.mjs` 同一张 flag 表，不存在第二套词汇；写者令牌只经环境或 `lease-acquire` 步骤产生并仅存内存，计划携带 `writerToken`/`leaseId` 一律拒绝；失败链在收尾释放自己取得的租约；strict/relaxed 耐久模式逐次还原且如实随结果报告。实测（2026-12-04 单台开发机：macOS arm64、本地 SSD、热缓存；样本为 `--n 5` 基准会话）：CLI 链 1003 ms / 10 进程 → 批量 strict 72.1 ms（13.9×）/ relaxed 48.6 ms（20.6×）；保留全部保证的单链下界 ≈50–75 ms（fsync + 对象核验 + 仓库解析）是**该测量环境下**的实测推导值，不是普适物理极限，文档同时给出"要到 100× 必须放弃哪些保证"的边界。执行器是已有治理操作的组合，不是事务型工作流引擎、不是自动审查器、更不是交付权威。见 [docs/CHAIN-RUNNER.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/CHAIN-RUNNER.md) 与可复现基准 `scripts/bench-chain.mjs`。
 - **批量执行器报告保真与一链一任务**：verify/record-review 步骤条目携带与 CLI 相同的证据投影（`evidenceState`/`evidenceBinding`/`evidenceConsumption`/`identityTrust`/`acceptance`/`binding`/`integration`/`candidateTreeSha`），裸 PASS 不再隐藏交付资格限定；无顶层 `taskId` 的计划由 create 或首个任务步骤确定链任务，后续步骤换任务一律 `task-id-mismatch` 拒绝（修复"报告声称 t-a、证据落点 t-b"的切换漏洞）；收尾释放租约结果未决（成员删除失败）时整体裁决改报 `UNKNOWN`/`lease-release-failed`——仓库可能仍被锁死，绝不读作完整成功。全部带反例测试。
 - `docs/VERIFICATION.md` 新增**裁决词表**：治理链裁决（PASS/FAIL/UNKNOWN，退出码 0/1/3）、质量门状态（`NOT_CONFIGURED`/`SKIPPED` 不是通过）、`NOT_RUN` 计划项、宿主证据状态（仅 `VERIFIED_CURRENT`/`PARTIAL_CURRENT` 代表当前版本）、PreToolUse fail-closed BLOCK 与 pre-push opt-in 提示后放行、5 字段路由枚举——各域词表经源码核查无漂移后钉死。
 

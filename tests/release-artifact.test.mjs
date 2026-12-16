@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validateSkillReferences, validateImportClosure } from '../scripts/release-artifact.mjs';
+import { validateSkillReferences, validateImportClosure, validateMiniMaxStagedArtifact, SKILL_DOC_CLOSURE } from '../scripts/release-artifact.mjs';
+import { stageMiniMaxPackage } from '../adapters/minimax-code/stage-package.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -111,6 +112,49 @@ test('release artifact gate fails closed on an incomplete tarball', () => {
     for (const name of ['check-plugin', 'cli-entries', 'artifact-contents', 'piweb-extension-and-skills']) {
       assert.ok(failed.includes(name), `expected failed check ${name}, got ${failed.join(',')}`);
     }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('minimax staged artifact ships the skill doc closure and passes skill reference validation', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-stage-ok-'));
+  try {
+    const out = path.join(dir, 'stage');
+    const staged = stageMiniMaxPackage(out);
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    assert.equal(staged.docsCount, SKILL_DOC_CLOSURE.length);
+    assert.equal(fs.existsSync(path.join(out, 'evals', 'hosts.json')), true);
+    assert.deepEqual(
+      fs.readdirSync(path.join(out, 'docs')).sort(),
+      SKILL_DOC_CLOSURE.map((rel) => path.posix.basename(rel)).sort(),
+    );
+    assert.equal(validateSkillReferences(out).ok, true);
+    const result = await validateMiniMaxStagedArtifact(out, pkg);
+    assert.equal(result.ok, true, result.issues.join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('minimax staged artifact fails when a referenced doc is deleted and cannot borrow it from the parent directory', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-stage-missing-'));
+  try {
+    const out = path.join(dir, 'stage');
+    stageMiniMaxPackage(out);
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const missing = 'docs/HOST-CAPABILITIES.md';
+    fs.rmSync(path.join(out, missing));
+    // The repository and a temporary parent directory both contain the doc; neither may satisfy the gate.
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.copyFileSync(path.join(root, missing), path.join(dir, missing));
+    const refs = validateSkillReferences(out);
+    assert.equal(refs.ok, false);
+    assert.ok(refs.broken.some((item) => item.includes('HOST-CAPABILITIES.md')));
+    const result = await validateMiniMaxStagedArtifact(out, pkg);
+    assert.equal(result.ok, false);
+    assert.ok(result.issues.some((item) => item.includes('HOST-CAPABILITIES.md')));
+    assert.ok(result.issues.some((item) => item.includes('staged docs/ mismatch')));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

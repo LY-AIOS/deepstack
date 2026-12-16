@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SKILL_DOC_CLOSURE } from '../../scripts/release-artifact.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
@@ -59,6 +60,20 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
     }
   }
 
+  // Skills reference the same docs closure the npm artifact ships (../../docs/*.md).
+  for (const rel of SKILL_DOC_CLOSURE) {
+    const src = path.join(repoRoot, rel);
+    if (!fs.existsSync(src)) throw new Error(`missing skill doc: ${rel}`);
+    const dest = path.join(out, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  // Shipped docs link ../evals/hosts.json as the host-capability source of truth.
+  const hostsSrc = path.join(repoRoot, 'evals', 'hosts.json');
+  if (!fs.existsSync(hostsSrc)) throw new Error('missing skill doc dependency: evals/hosts.json');
+  fs.mkdirSync(path.join(out, 'evals'), { recursive: true });
+  fs.copyFileSync(hostsSrc, path.join(out, 'evals', 'hosts.json'));
+
   // Stage self-contained MCP bridge entry under miniapp/node/
   const nodeOut = path.join(out, 'miniapp', 'node');
   fs.mkdirSync(path.join(nodeOut, 'lib'), { recursive: true });
@@ -86,6 +101,7 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
     outDir: out,
     version: pluginJson.version,
     skillsCount: skillRefs.length,
+    docsCount: SKILL_DOC_CLOSURE.length,
     mcpEntry: path.join(nodeOut, 'mcp-entry.mjs'),
     miniappEntry: path.join(nodeOut, 'server.mjs'),
   };

@@ -18,7 +18,7 @@
 ---
 
 > [!NOTE]
-> DeepStack is a cross-host, evidence-driven engineering governance plugin and deterministic protocol toolkit for coding agents (pure Node.js ESM, zero external dependencies). You invoke a single entry point — `/deepstack` — and the plugin classifies the task and risk tier, then composes only the internal workflows, deterministic quality gates, and verifiable evidence chains that task actually needs. Built on the `pstack` skeleton; see [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) for inspirations and boundaries.
+> DeepStack is a cross-host, evidence-driven engineering governance plugin and deterministic protocol toolkit for coding agents (pure Node.js ESM, zero external dependencies). You invoke a single entry point — `/deepstack` — and the plugin classifies the task and risk tier, then composes only the internal workflows, deterministic quality gates, and verifiable evidence chains that task actually needs. Built on the `pstack` skeleton; see [docs/INSPIRATIONS.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSPIRATIONS.md) for inspirations and boundaries.
 
 ---
 
@@ -48,7 +48,7 @@
 npm install -g @ly-aios/deepstack
 ```
 
-Or download `ly-aios-deepstack-0.3.14.tgz` from the GitHub Release (with `SHA256SUMS` and the Chinese install guide [docs/INSTALL-v0.3.14.md](docs/INSTALL-v0.3.14.md); the formal tag/release and npm publish require explicit authorization). From 0.3.14 the tarball is self-contained: plugin manifests and Skill-referenced docs ship inside, so `node scripts/check-plugin.mjs` passes in the unpack root (`OK plugin manifests=3 skills=14 route_cases=10`); the v0.3.13 tarball failed there with 12 ERRORs (Issue #36).
+Or download `ly-aios-deepstack-0.3.14.tgz` from the GitHub Release (with `SHA256SUMS` and the Chinese install guide [docs/INSTALL-v0.3.14.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSTALL-v0.3.14.md); the formal tag/release and npm publish require explicit authorization). From 0.3.14 the tarball is self-contained: plugin manifests and Skill-referenced docs ship inside, so `node scripts/check-plugin.mjs` passes in the unpack root (`OK plugin manifests=3 skills=14 route_cases=10`); the v0.3.13 tarball failed there with 12 ERRORs (Issue #36).
 
 2. **Install via source installer** (supports `dev-link` symlink mode and `--mode pinned` immutable build verification):
 
@@ -57,7 +57,7 @@ node extensions/deepstack-pi/install.mjs --agent-dir <Pi agent dir> --install --
 ```
 
 - `dev-link` is the default for local development; use `--mode pinned` for immutable builds (with git-drift and build-manifest verification).
-- Preview with `--dry-run` before writing to disk; see [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) for install, uninstall, rollback, and drift semantics.
+- Preview with `--dry-run` before writing to disk; see [docs/PI-EXTENSION.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/PI-EXTENSION.md) for install, uninstall, rollback, and drift semantics.
 
 </details>
 
@@ -127,7 +127,7 @@ node adapters/mcp-bridge/serve-gateway.mjs --config /path/to/bridge-config.json
 ```
 
 - **Default Simplified Chinese + English Switch**: UI presentation layers default to Simplified Chinese with persisted locale preference (`.git/deepstack/workbench-prefs.json` for Pi-Web, browser local storage for Mini App). API/MCP tool names, JSON fields, enums, paths, and config keys remain unchanged.
-- **Configuration & Permissions**: See [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md) for role grants, advisor request/answer loop, and error codes.
+- **Configuration & Permissions**: See [docs/AGENT-BRIDGE-CONFIG.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/AGENT-BRIDGE-CONFIG.md) for role grants, advisor request/answer loop, and error codes.
 
 ---
 
@@ -158,7 +158,7 @@ The model begins its final response with the verbatim **five-field route contrac
 | **Quality gates** | Project-declared entry points only (`scripts` / `Makefile` / `manifest`-authorized commands); nothing auto-installed. |
 | **Writer lease** | Cooperative mutual exclusion across one Git `common-dir`; token stored only as SHA-256 digest; human `break` recovery. |
 | **Task envelope** | `dispatch → claim → execute → verify → review` event chain, sticky attempts, stale-receipt rejection, bounded `suspend` / `handoff` / `escalate`. |
-| **Batch chain runner** | Executes the 8-step delivery chain in one process (`8 → 1` host round-trips), stopping and releasing its lease on failure (see [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md)). |
+| **Batch chain runner** | Executes the 8-step delivery chain in one process (`8 → 1` host round-trips), stopping and releasing its lease on failure (see [docs/CHAIN-RUNNER.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/CHAIN-RUNNER.md)). |
 | **Advisor & Hive** | Read-only contract, secret stripping, UTF-8 byte truncation, cross-platform `mkdir` exclusive lock, and durable budget ledger (`lib/advisor-contract.mjs` / `lib/advisor-request-registry.mjs`). |
 | **Recovery diagnostics** | Separates `stateReadable` / `executionReconciled` / `storageSettled` with evidence-based `next` recovery guidance (never auto-deletes locks). |
 | **Conservative search rewrite** | Default-off `grep`/`find` → `rg`/`fd` whitelist rewrite (`lib/search-rewrite.mjs`), rejecting metacharacters and semantic drift. |
@@ -179,8 +179,8 @@ The model begins its final response with the verbatim **five-field route contrac
 
 ## 🛡️ Optional Hooks & Security Boundaries
 
-- **Zero third-party dependencies, zero hidden network**: `scripts/` and `lib/` use only `node:*` built-ins and local relative imports; no `fetch`, `eval`, or `shell:true` (enforced by [tests/security-audit.test.mjs](tests/security-audit.test.mjs)).
-- **Opt-in hooks**: [scripts/hook-runner.mjs](scripts/hook-runner.mjs) handles `stop-gate`, `pre-commit`, `pre-push`, and opt-in `pre-tool-use` with hard interception of `hooks.protectedPaths` (exit code `2`). Preview: `node scripts/install-hooks.mjs <repo> --claude --git --dry-run`. Details: [docs/HOOKS.md](docs/HOOKS.md).
+- **Zero third-party dependencies, zero hidden network**: `scripts/` and `lib/` use only `node:*` built-ins and local relative imports; no `fetch`, `eval`, or `shell:true` (enforced by [tests/security-audit.test.mjs](https://github.com/LY-AIOS/deepstack/blob/main/tests/security-audit.test.mjs)).
+- **Opt-in hooks**: [scripts/hook-runner.mjs](scripts/hook-runner.mjs) handles `stop-gate`, `pre-commit`, `pre-push`, and opt-in `pre-tool-use` with hard interception of `hooks.protectedPaths` (exit code `2`). Preview: `node scripts/install-hooks.mjs <repo> --claude --git --dry-run`. Details: [docs/HOOKS.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/HOOKS.md).
 - **No silent privilege escalation**: `~/.claude`, `~/.codex`, `~/.pi`, `~/.minimax`, and other host-global configs are never modified; commits, pushes, publishing, and persistent-memory changes require explicit authorization.
 
 ---
@@ -189,20 +189,20 @@ The model begins its final response with the verbatim **five-field route contrac
 
 | Document | Contents |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Repository invariants, DS-PAR boundaries, and verification requirements |
+| [AGENTS.md](https://github.com/LY-AIOS/deepstack/blob/main/AGENTS.md) | Repository invariants, DS-PAR boundaries, and verification requirements |
 | [docs/ENGINEERING-GOVERNANCE.md](docs/ENGINEERING-GOVERNANCE.md) | Governance kernel, read-only guards, unimplemented boundaries |
 | [docs/MODEL-POLICY.md](docs/MODEL-POLICY.md) | Risk tiers and degradation policy |
 | [docs/TASK-ENVELOPE.md](docs/TASK-ENVELOPE.md) | Task envelope protocol, lease binding, and recovery manual |
-| [docs/CHAIN-RUNNER.md](docs/CHAIN-RUNNER.md) | Governance batch chain runner: usage, boundaries, durability modes |
-| [docs/GOAL-MODE.md](docs/GOAL-MODE.md) | Goal mode and fallback checkpoints |
-| [docs/PI-EXTENSION.md](docs/PI-EXTENSION.md) | Optional Pi / Pi-Web extension install, config, and rollback guide |
-| [docs/AGENT-BRIDGE-CONFIG.md](docs/AGENT-BRIDGE-CONFIG.md) | Cross-host bridge config, role grants, Mini App & advisor loop |
+| [docs/CHAIN-RUNNER.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/CHAIN-RUNNER.md) | Governance batch chain runner: usage, boundaries, durability modes |
+| [docs/GOAL-MODE.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/GOAL-MODE.md) | Goal mode and fallback checkpoints |
+| [docs/PI-EXTENSION.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/PI-EXTENSION.md) | Optional Pi / Pi-Web extension install, config, and rollback guide |
+| [docs/AGENT-BRIDGE-CONFIG.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/AGENT-BRIDGE-CONFIG.md) | Cross-host bridge config, role grants, Mini App & advisor loop |
 | [docs/HOST-ACCEPTANCE.md](docs/HOST-ACCEPTANCE.md) | Host acceptance workflow and evidence import |
 | [docs/HOST-CAPABILITIES.md](docs/HOST-CAPABILITIES.md) | Host capability probing protocol |
-| [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) | 0.3.8 ↔ 0.3.13/0.3.14 cross-version boundaries (`.tx.lock`, relay, circuit breakers, MCP gateway tracking) |
-| [docs/INSTALL-v0.3.14.md](docs/INSTALL-v0.3.14.md) | v0.3.14 Chinese install guide and artifact verification |
+| [docs/COMPATIBILITY.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/COMPATIBILITY.md) | 0.3.8 ↔ 0.3.13/0.3.14 cross-version boundaries (`.tx.lock`, relay, circuit breakers, MCP gateway tracking) |
+| [docs/INSTALL-v0.3.14.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSTALL-v0.3.14.md) | v0.3.14 Chinese install guide and artifact verification |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | Offline verification contract: source-development gate vs public artifact gate |
-| [docs/INSPIRATIONS.md](docs/INSPIRATIONS.md) | Design inspirations and implementation boundaries |
+| [docs/INSPIRATIONS.md](https://github.com/LY-AIOS/deepstack/blob/main/docs/INSPIRATIONS.md) | Design inspirations and implementation boundaries |
 | [CHANGELOG.md](CHANGELOG.md) | Full version history |
 
 ---
@@ -230,7 +230,7 @@ Public distribution artifact gate (real `npm pack` -> clean-directory unpack; al
 node scripts/release-artifact.mjs
 ```
 
-`verify` is the source-development gate (requires `tests/`, `fixtures/` and CI workflows that are not shipped; inside an installed package it exits 2 with `SOURCE_REPOSITORY_ONLY`). `release-artifact` verifies the public artifact itself: unpack-root `check-plugin`, Skill/doc reference closure, real Pi-Web extension/Skills load, MiniMax Code staging and runtime deps, packaged CLI behavior, manifest/hash/secret scan and zero-dependency import closure. Contributions must preserve zero external dependencies and honest evidence reporting; version bumps must keep all release manifests in sync (`check-plugin.mjs` blocks drift).
+`verify` is the source-development gate (requires `tests/`, `fixtures/` and CI workflows that are not shipped; inside an installed package it exits 2 with `SOURCE_REPOSITORY_ONLY`). `release-artifact` verifies the public artifact itself: unpack-root `check-plugin`, Skill/doc reference closure, simulated host registration for the Pi-Web extension and 14 Skills (not a real host process), MiniMax Code staging (including the 7-file docs closure and reference validation) and runtime deps, packaged CLI behavior, manifest/hash/secret scan and zero-dependency import closure. Evidence levels for actual host loading vs real model tasks are defined in `docs/VERIFICATION.md`. Contributions must preserve zero external dependencies and honest evidence reporting; version bumps must keep all release manifests in sync (`check-plugin.mjs` blocks drift).
 
 ---
 

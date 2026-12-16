@@ -61,7 +61,7 @@ node extensions/deepstack-pi/install.mjs --agent-dir /path/to/agent-dir --uninst
 v0.3.13 曾以 `@ly-aios/deepstack@0.3.13` 发布到 npm 与 GitHub Release，但正式 tarball 缺少插件清单与 Skill 引用的文档（Issue #36：解包根 `check-plugin` 12 ERROR）。v0.3.14 修复了分发闭包；正式 Tag/Release 与 `npm publish` 仍需显式授权，本仓库不自行执行。
 
 - `package.json` 的 `files` 现包含 `.claude-plugin/`、`.zcode-plugin/` 与 Skill 引用闭包的 7 份 `docs/*.md`（以及 `CHANGELOG.md`）；不打包 `docs/evidence/`、`tests/`、`fixtures/`、`templates/` 等非运行时材料。解包根可直接运行 `node scripts/check-plugin.mjs`（期望 `OK plugin manifests=3 skills=14 route_cases=10`）。
-- 公开制品门禁 `node scripts/release-artifact.mjs` 执行真实 `npm pack` → 全新空目录解包 → 解包根 `check-plugin` → Skill 文档引用闭包 → Pi-Web 扩展与 Skills 实际加载 → MiniMax Code 暂存及运行依赖 → CLI 入口真实行为 → 文件清单/哈希/敏感信息/零外部依赖导入闭包；完整记录见 `docs/evidence/v0.3.14/release-artifact.json`。
+- 公开制品门禁 `node scripts/release-artifact.mjs` 执行真实 `npm pack` → 全新空目录解包 → 解包根 `check-plugin` → Skill 文档引用闭包 → Pi-Web 扩展与 14 项 Skills 模拟宿主注册（mock API，非真实宿主进程）→ MiniMax Code 暂存（含 7 份 docs 闭包、`evals/hosts.json` 与暂存根引用校验）及运行依赖 → CLI 入口真实行为 → 文件清单/哈希/敏感信息/零外部依赖导入闭包；完整记录见 `docs/evidence/v0.3.14/release-artifact.json`。真实宿主加载与真实模型任务的证据等级见 `docs/VERIFICATION.md` 与 `docs/evidence/v0.3.14/host-artifact-smoke.json`。
 - `deepstack-verify` 不再作为公开 CLI 发布；`scripts/verify.mjs` 是源码仓库开发门禁，在安装包内会显式返回 `SOURCE_REPOSITORY_ONLY`（退出码 2）。安装与校验步骤见 `docs/INSTALL-v0.3.14.md`。
 - 发布身份不变：npm 包名为 `@ly-aios/deepstack`；`publishConfig.access` 为 `public`。插件身份仍为无作用域的 `deepstack`（`plugin.json`、`.claude-plugin`、`.zcode-plugin` 三处一致），`check-plugin` 比较 npm 名时剥离 scope，并有测试覆盖「允许 scope、禁止 basename 不一致」。
 - 仍阻塞项：**发布需显式授权** —— 未执行任何 `npm publish` 或正式 Tag；另外发布前需该 scope 的 npm 权限。

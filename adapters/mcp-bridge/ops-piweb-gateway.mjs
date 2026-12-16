@@ -1250,7 +1250,7 @@ export function createOpsPiWebGateway({
     // Port 0 (the default) keeps the tests on an ephemeral port; a host needing a stable
     // URL for its MCP entry passes an explicit port.
     start: ({ port: listenPort = 0, host: listenHost = '127.0.0.1' } = {}) => new Promise((resolve, reject) => {
-      if (!['127.0.0.1', '::1', 'localhost'].includes(listenHost)) {
+      if (!['127.0.0.1', '::1'].includes(listenHost)) {
         reject(new Error(`loopback-host-required: refusing to listen on ${listenHost}`));
         return;
       }
