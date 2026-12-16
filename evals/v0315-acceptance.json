@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "0.3.15",
-  "status": "R3_PASS_REVIEWED",
+  "status": "R4_PASS_REVIEWED",
   "baseline": {
     "commit": "9322223b0b0ca0da4fc26002e008428156be72ae",
     "tree": "548087cb21988d0b96071bbfdbee80a2476e2611"
@@ -216,8 +216,40 @@
       "title": "Remote real task and intervention",
       "requiredEvidence": "Mac controller to authorized Linux task; receipts, actual consumed instruction, no second scheduler",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R4-AC-06",
+          "candidateSha": "e5b565522f3a5b75331903ee079c0d2eecf54223",
+          "candidateTree": "6da8812aa798a5b4f4487093505ad3ab2d272a5e",
+          "codeCandidateSha": "26e574ba233aeb330b1d0afaf1160a9218c669d8",
+          "hostVersionIfApplicable": "Mac darwin 27.0.1 arm64, Node v26.13.0; vm80 ubuntu2604 Linux 7.0.0-31-generic, Node v24.21.0, Pi-Web 0.22.2",
+          "modelIdentityIfApplicable": "DeepSeek V4.1 Flash 1214 request deepseek/deepseek-flash (response deepseek/deepseek-flash; Pi-Web configured magpie/deepseek/deepseek-flash); MiniMax M4 request auto/minimax-m4 (response group/auto-minimax-m4; Pi-Web configured magpie/auto/minimax-m4); local group/gm (Pi-Web configured magpie/group/gm)",
+          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> PASS 35/35, scenarios A/B/C/D COMPLETED, candidateSha e5b5655/tree 6da8812 clean, productionChanged false; scenario A real instruction consumed + followUp intervention + authority-only receipts; node --test tests/v0315-r4-lab.test.mjs (9/9); docs/evidence/v0.3.15/r4-stage-evidence.md",
+          "observedAt": "2026-12-16T13:18:23.950Z",
+          "result": "PASS",
+          "residual": "Isolated experimental OPS authority adapter (adapters/ops-lab) is not production AIOS-OPS; production remains NOT_QUALIFIED and untouched. n=1 per lab scenario on one Linux worker host. Authority stores worker lease token in 0600 .git/deepstack state for restart recovery. Lab modelIdentity fields are configured references, not observed responses (response identity via A/B). Workbench task-views.json cache has no built-in producer (external host/control-plane required).",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "Lab modelIdentity is a configured Pi-Web provider/model reference, not a response observation; corrected in docs/evidence/v0.3.15/r4-stage-evidence.md (commit 0faab42); actual response model identity is evidenced by r4-ab-results.json direct responses (deepseek/deepseek-flash -> deepseek/deepseek-flash; auto/minimax-m4 -> group/auto-minimax-m4).",
+              "Workbench task-views.json has no built-in producer; documented as residual in r4-stage-evidence.md with format/owner contract (external authorized host/control-plane writes collectReadonlyTaskViews output)."
+            ],
+            "p3": [
+              "A/B results store parsed outputs/grades only, not raw model text; preregistration-before-run is self-attested by file timestamps (runner reads tasks/thresholds from the preregistration).",
+              "approval-revoked/approval-expired code paths exist but lack direct R4 unit tests; controller token revocation/expiry and shared approval consumption race are covered.",
+              "run-r4-lab.mjs passes ephemeral random tokens via remote env command string (not persisted in evidence/logs).",
+              "Lab check 20 uses OR over running/stream flags; actual observed values satisfy safe flags (running true, isStreaming false, isPromptRunning false)."
+            ],
+            "reviewHistory": [
+              "bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0 on 70f0778 (candidate e5b5655/tree 6da8812): PASS_WITH_COMMENTS (P0/P1=0; independently ran r4-lab 9/9, r3-final 30/30, security-audit 6/6, verify 31/31; recomputed A/B aggregates and host-matrix hash; 2 P2 evidence/wiring issues addressed in docs commit 0faab42; 4 P3 recorded)."
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-07",
@@ -225,8 +257,40 @@
       "title": "Reconnect",
       "requiredEvidence": "disconnect without task cancellation, cursor gaps, restart and idempotent reconciliation",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R4-AC-07",
+          "candidateSha": "e5b565522f3a5b75331903ee079c0d2eecf54223",
+          "candidateTree": "6da8812aa798a5b4f4487093505ad3ab2d272a5e",
+          "codeCandidateSha": "26e574ba233aeb330b1d0afaf1160a9218c669d8",
+          "hostVersionIfApplicable": "Mac darwin 27.0.1 arm64, Node v26.13.0; vm80 ubuntu2604 Linux 7.0.0-31-generic, Node v24.21.0, Pi-Web 0.22.2",
+          "modelIdentityIfApplicable": "DeepSeek V4.1 Flash 1214 request deepseek/deepseek-flash (response deepseek/deepseek-flash)",
+          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> scenario A: controller tunnel disconnected 3245ms while task completed, reconnect from cursor 4 read seq 5 worker_candidate_recorded with gaps=[], idempotent replay produced no new events; node --test tests/v0315-r4-lab.test.mjs (9/9, includes reconnect cursor/idempotent reconciliation/restart persistence and bounded retention cursor gaps); docs/evidence/v0.3.15/r4-lab.json",
+          "observedAt": "2026-12-16T13:18:23.950Z",
+          "result": "PASS",
+          "residual": "Reconnect evidence is one real scenario (n=1) plus deterministic tests; authority state is lab-only 0600 file persistence, not production durable scheduling. Real controller tunnel loss only tested on vm80 topology.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "Lab modelIdentity is a configured Pi-Web provider/model reference, not a response observation; corrected in docs/evidence/v0.3.15/r4-stage-evidence.md (commit 0faab42); actual response model identity is evidenced by r4-ab-results.json direct responses (deepseek/deepseek-flash -> deepseek/deepseek-flash; auto/minimax-m4 -> group/auto-minimax-m4).",
+              "Workbench task-views.json has no built-in producer; documented as residual in r4-stage-evidence.md with format/owner contract (external authorized host/control-plane writes collectReadonlyTaskViews output)."
+            ],
+            "p3": [
+              "A/B results store parsed outputs/grades only, not raw model text; preregistration-before-run is self-attested by file timestamps (runner reads tasks/thresholds from the preregistration).",
+              "approval-revoked/approval-expired code paths exist but lack direct R4 unit tests; controller token revocation/expiry and shared approval consumption race are covered.",
+              "run-r4-lab.mjs passes ephemeral random tokens via remote env command string (not persisted in evidence/logs).",
+              "Lab check 20 uses OR over running/stream flags; actual observed values satisfy safe flags (running true, isStreaming false, isPromptRunning false)."
+            ],
+            "reviewHistory": [
+              "bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0 on 70f0778 (candidate e5b5655/tree 6da8812): PASS_WITH_COMMENTS (P0/P1=0; independently ran r4-lab 9/9, r3-final 30/30, security-audit 6/6, verify 31/31; recomputed A/B aggregates and host-matrix hash; 2 P2 evidence/wiring issues addressed in docs commit 0faab42; 4 P3 recorded)."
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-08",
@@ -234,8 +298,40 @@
       "title": "Writer fencing on stop/takeover",
       "requiredEvidence": "termination verified; stale writer and old authorization rejected; two controllers conflict test",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R4-AC-08",
+          "candidateSha": "e5b565522f3a5b75331903ee079c0d2eecf54223",
+          "candidateTree": "6da8812aa798a5b4f4487093505ad3ab2d272a5e",
+          "codeCandidateSha": "26e574ba233aeb330b1d0afaf1160a9218c669d8",
+          "hostVersionIfApplicable": "Mac darwin 27.0.1 arm64, Node v26.13.0; vm80 ubuntu2604 Linux 7.0.0-31-generic, Node v24.21.0, Pi-Web 0.22.2",
+          "modelIdentityIfApplicable": "MiniMax M4 request auto/minimax-m4 (response group/auto-minimax-m4)",
+          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> scenario B dual controllers concurrent stop: exactly one effected with raw terminated=true/writerFenced=true, other rejected attempt-not-active; lease UNLOCKED; old writer verifyStatus=FAIL and stale write FAIL; scenario C takeover attempt 2 new session, stale attempt message rejected stale-attempt, old token pre-PASS/post-FAIL; node --test tests/v0315-r4-lab.test.mjs (9/9)",
+          "observedAt": "2026-12-16T13:18:23.950Z",
+          "result": "PASS",
+          "residual": "Approval object revoked/expired paths implemented but lack direct R4 unit tests (controller token revocation/expiry and shared approval consumption race are covered; recorded P3). Lab authority is experimental isolated adapter, not production OPS; n=1 per scenario.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "Lab modelIdentity is a configured Pi-Web provider/model reference, not a response observation; corrected in docs/evidence/v0.3.15/r4-stage-evidence.md (commit 0faab42); actual response model identity is evidenced by r4-ab-results.json direct responses (deepseek/deepseek-flash -> deepseek/deepseek-flash; auto/minimax-m4 -> group/auto-minimax-m4).",
+              "Workbench task-views.json has no built-in producer; documented as residual in r4-stage-evidence.md with format/owner contract (external authorized host/control-plane writes collectReadonlyTaskViews output)."
+            ],
+            "p3": [
+              "A/B results store parsed outputs/grades only, not raw model text; preregistration-before-run is self-attested by file timestamps (runner reads tasks/thresholds from the preregistration).",
+              "approval-revoked/approval-expired code paths exist but lack direct R4 unit tests; controller token revocation/expiry and shared approval consumption race are covered.",
+              "run-r4-lab.mjs passes ephemeral random tokens via remote env command string (not persisted in evidence/logs).",
+              "Lab check 20 uses OR over running/stream flags; actual observed values satisfy safe flags (running true, isStreaming false, isPromptRunning false)."
+            ],
+            "reviewHistory": [
+              "bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0 on 70f0778 (candidate e5b5655/tree 6da8812): PASS_WITH_COMMENTS (P0/P1=0; independently ran r4-lab 9/9, r3-final 30/30, security-audit 6/6, verify 31/31; recomputed A/B aggregates and host-matrix hash; 2 P2 evidence/wiring issues addressed in docs commit 0faab42; 4 P3 recorded)."
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-09",
@@ -316,8 +412,40 @@
       "title": "Real model and host qualification",
       "requiredEvidence": "actual DeepSeek and MiniMax configured IDs; real tasks; current artifact, host/feature evidence; sequential decline if parallel unqualified",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R4-AC-11",
+          "candidateSha": "e5b565522f3a5b75331903ee079c0d2eecf54223",
+          "candidateTree": "6da8812aa798a5b4f4487093505ad3ab2d272a5e",
+          "codeCandidateSha": "26e574ba233aeb330b1d0afaf1160a9218c669d8",
+          "hostVersionIfApplicable": "Mac darwin 27.0.1 arm64, Node v26.13.0, loopback gateway http://127.0.0.1:3425/v1; vm80 ubuntu2604 Linux 7.0.0-31-generic, Node v24.21.0, Pi-Web 0.22.2",
+          "modelIdentityIfApplicable": "DeepSeek V4.1 Flash 1214: request deepseek/deepseek-flash -> observed response deepseek/deepseek-flash; MiniMax M4: request auto/minimax-m4 -> observed response group/auto-minimax-m4; local group/gm configured magpie/group/gm (lab D)",
+          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-ab.mjs -> 48 records (60 model calls), prereg docs/evidence/v0.3.15/r4-ab-preregistration.json: context full-raw 11/12 pass / 22941 prompt_tokens vs compacted 12/12 pass / 2907 prompt_tokens => 87.33% saving, qualityNonInferior true, decision ACCEPT_FOR_SCOPED_USE; advisor off 12/12 / 4383 tokens / 21.4s vs on-demand 12/12 / 17367 tokens / 76.3s / advisorValid 10/12 => NO_DEMONSTRATED_BENEFIT_KEEP_OFF; node docs/evidence/v0.3.15/run-r4-host-matrix.mjs -> ALL_HOSTS_SEQUENTIAL_DECLINE (7/7 hosts DECLINE, parallelAllowed=false); node docs/evidence/v0.3.15/run-r4-lab.mjs -> PASS 35/35 with real models; verify 31/31 and tests 572/572",
+          "observedAt": "2026-12-16T13:15:33.287Z",
+          "result": "PASS",
+          "residual": "A/B uses small deterministic synthetic fixtures, n=3 fresh reps per condition, single host/gateway; does not establish general performance and stores parsed outputs/grades only (no raw model text). Context compaction accepted only for scoped fixture use; no default code change. Advisor remains off by default because no quality benefit was demonstrated. No host parallel qualification is claimed; all 7 hosts remain sequential DECLINE and real host parallel capability matrix is not executed. No production switch/npm release.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "Lab modelIdentity is a configured Pi-Web provider/model reference, not a response observation; corrected in docs/evidence/v0.3.15/r4-stage-evidence.md (commit 0faab42); actual response model identity is evidenced by r4-ab-results.json direct responses (deepseek/deepseek-flash -> deepseek/deepseek-flash; auto/minimax-m4 -> group/auto-minimax-m4).",
+              "Workbench task-views.json has no built-in producer; documented as residual in r4-stage-evidence.md with format/owner contract (external authorized host/control-plane writes collectReadonlyTaskViews output)."
+            ],
+            "p3": [
+              "A/B results store parsed outputs/grades only, not raw model text; preregistration-before-run is self-attested by file timestamps (runner reads tasks/thresholds from the preregistration).",
+              "approval-revoked/approval-expired code paths exist but lack direct R4 unit tests; controller token revocation/expiry and shared approval consumption race are covered.",
+              "run-r4-lab.mjs passes ephemeral random tokens via remote env command string (not persisted in evidence/logs).",
+              "Lab check 20 uses OR over running/stream flags; actual observed values satisfy safe flags (running true, isStreaming false, isPromptRunning false)."
+            ],
+            "reviewHistory": [
+              "bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0 on 70f0778 (candidate e5b5655/tree 6da8812): PASS_WITH_COMMENTS (P0/P1=0; independently ran r4-lab 9/9, r3-final 30/30, security-audit 6/6, verify 31/31; recomputed A/B aggregates and host-matrix hash; 2 P2 evidence/wiring issues addressed in docs commit 0faab42; 4 P3 recorded)."
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-12",
@@ -325,8 +453,40 @@
       "title": "Security negative tests",
       "requiredEvidence": "authorization/replay, privacy, credentials, unsafe commands, loopback/isolated guard, native capability unsupported",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R4-AC-12",
+          "candidateSha": "e5b565522f3a5b75331903ee079c0d2eecf54223",
+          "candidateTree": "6da8812aa798a5b4f4487093505ad3ab2d272a5e",
+          "codeCandidateSha": "26e574ba233aeb330b1d0afaf1160a9218c669d8",
+          "hostVersionIfApplicable": "darwin 27.0.1 arm64, Node v26.13.0; Linux vm80 Node v24.21.0 (lab); offline static/test gates",
+          "modelIdentityIfApplicable": "N/A for security negatives (no model dependency); real-model lab also exercised",
+          "commandOrRunRef": "node --test tests/v0315-r4-lab.test.mjs (9/9: auth/identity/expired/revoked controller token, self-approval rejected, wrong task/scope, invalid kind/payload/goal length/expected revision, idempotency conflict, loopback/isolated environment guard, view excludes tokens); node --test tests/v0313-r3-final.test.mjs (30/30 incl. R4 env-config fail-closed, MiniApp runtime, workbench task-views); node --test tests/security-audit.test.mjs (6/6: zero external deps/hidden network/dynamic execution/shell=true); node scripts/verify.mjs (31/31); docs/evidence/v0.3.15/r4-lab.json (35/35, no plaintext tokens)",
+          "observedAt": "2026-12-16T13:18:23.950Z",
+          "result": "PASS",
+          "residual": "Approval-object approval-revoked/approval-expired direct unit coverage missing (implementation exists; controller token revocation/expiry tested) recorded as P3. Static audit scans scripts/lib; lab evidence script token passes via remote env command string (ephemeral random tokens, not persisted). Native host parallel capability unsupported remains declined, not simulated.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "Lab modelIdentity is a configured Pi-Web provider/model reference, not a response observation; corrected in docs/evidence/v0.3.15/r4-stage-evidence.md (commit 0faab42); actual response model identity is evidenced by r4-ab-results.json direct responses (deepseek/deepseek-flash -> deepseek/deepseek-flash; auto/minimax-m4 -> group/auto-minimax-m4).",
+              "Workbench task-views.json has no built-in producer; documented as residual in r4-stage-evidence.md with format/owner contract (external authorized host/control-plane writes collectReadonlyTaskViews output)."
+            ],
+            "p3": [
+              "A/B results store parsed outputs/grades only, not raw model text; preregistration-before-run is self-attested by file timestamps (runner reads tasks/thresholds from the preregistration).",
+              "approval-revoked/approval-expired code paths exist but lack direct R4 unit tests; controller token revocation/expiry and shared approval consumption race are covered.",
+              "run-r4-lab.mjs passes ephemeral random tokens via remote env command string (not persisted in evidence/logs).",
+              "Lab check 20 uses OR over running/stream flags; actual observed values satisfy safe flags (running true, isStreaming false, isPromptRunning false)."
+            ],
+            "reviewHistory": [
+              "bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0 on 70f0778 (candidate e5b5655/tree 6da8812): PASS_WITH_COMMENTS (P0/P1=0; independently ran r4-lab 9/9, r3-final 30/30, security-audit 6/6, verify 31/31; recomputed A/B aggregates and host-matrix hash; 2 P2 evidence/wiring issues addressed in docs commit 0faab42; 4 P3 recorded)."
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-13",
@@ -377,5 +537,5 @@
     "research": "c8dee7ce86d2b9050d91b54b67934c43becd7e23",
     "hostVerification": "f6dd992b7fcd4bbdc0a9506c84ac27855bd255a7"
   },
-  "updatedAt": "2026-12-16T12:02:43.000Z"
+  "updatedAt": "2026-12-16T13:33:30.520Z"
 }
