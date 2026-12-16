@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-16T01:13:50.388Z",
+  "recordedAt": "2026-12-16T01:20:58.422Z",
   "version": "0.3.14",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.14.tgz",
-    "bytes": 365958,
-    "sha256": "5a8221e9b933462f92bb280212e54460d0fefb75e320753bbb46ed83e52c7ae9"
+    "bytes": 366004,
+    "sha256": "0b587bd04c1fcfba5f554de3a8dac56f4a578284a171b91d85a786ed2de1d340"
   },
   "evidenceLevels": {
     "simulatedRegistration": "scripts/release-artifact.mjs checks piweb-extension-and-skills / minimax-code-staging with mocked host APIs; not a live host",
@@ -71,6 +71,7 @@
       "VERIFICATION.md"
     ],
     "hostsJsonPresent": true,
+    "goalAdaptersJsonPresent": true,
     "skillReferences": {
       "ok": true,
       "checkedFiles": 35

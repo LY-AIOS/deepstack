@@ -5,10 +5,10 @@
   "version": "0.3.14",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.14.tgz",
-    "bytes": 365958,
-    "sha256": "5a8221e9b933462f92bb280212e54460d0fefb75e320753bbb46ed83e52c7ae9",
+    "bytes": 366004,
+    "sha256": "0b587bd04c1fcfba5f554de3a8dac56f4a578284a171b91d85a786ed2de1d340",
     "unpackedFileCount": 127,
-    "unpackedBytes": 1278426
+    "unpackedBytes": 1278752
   },
   "checks": [
     {
@@ -78,8 +78,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 33340,
-      "sha256": "b235cfd1f6dd0c14e4a857f8d454558bce72628223bbce2b8e494077947ed502"
+      "bytes": 33506,
+      "sha256": "51a8bfc3aef1e34b3565d6b7b0b650389c2cb90b982ea09c304a17cfb38c3e08"
     },
     {
       "path": "LICENSE",
@@ -158,8 +158,8 @@
     },
     {
       "path": "adapters/minimax-code/stage-package.mjs",
-      "bytes": 5530,
-      "sha256": "c0d091fd99c158ebc0ff3a0d84c71054454b28cef5254fda9de3f2406524357e"
+      "bytes": 5567,
+      "sha256": "8cc50bc274031bef42c1c688dc4df6d9c54a4d5e4eb07d2d0fc7dd578bd702cb"
     },
     {
       "path": "docs/ENGINEERING-GOVERNANCE.md",
@@ -193,8 +193,8 @@
     },
     {
       "path": "docs/VERIFICATION.md",
-      "bytes": 11488,
-      "sha256": "67a13f48176d0c5ef81097403e3349621c3a6541ef76955f2d0d010bf7d8b3f7"
+      "bytes": 11497,
+      "sha256": "6d1ba6eeced30f5cd8dd2901757349b136c8dfb163123a129916cd04892f03ae"
     },
     {
       "path": "evals/goal-adapters.json",
@@ -518,8 +518,8 @@
     },
     {
       "path": "scripts/release-artifact.mjs",
-      "bytes": 26017,
-      "sha256": "0c8658bee5c6eb06afd2a191b5cc4cc8d6052c38832b6c3dc654f3bc46ae067f"
+      "bytes": 26131,
+      "sha256": "03d617b3dd807597e6a7cd8c14626439139654ad63f95e452eabb791dd8f7438"
     },
     {
       "path": "scripts/review-evidence.mjs",
