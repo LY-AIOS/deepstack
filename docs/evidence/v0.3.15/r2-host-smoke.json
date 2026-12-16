@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-16T06:51:17.956Z",
+  "recordedAt": "2026-12-16T08:01:11.527Z",
   "candidate": {
-    "sha": "8182aad6270091f60b96becf021062dc06b7ee5b",
-    "tree": "175283e5f9220d6cc5d72c724c2dbc072eb4c5a2"
+    "sha": "de8c9fe0b5c1cc15b10435059d2b4532285e2bb9",
+    "tree": "014a866f7c9d133d204b5dc87fafb450d0d6dc73"
   },
   "hostPlatform": "darwin arm64, node v26.13.0",
   "piCli": {
@@ -76,6 +76,15 @@
       "stderr": ""
     },
     "statusAfterTurns": "INSTALLED_HEALTHY",
+    "upgradeRollback": {
+      "upgradeOk": true,
+      "upgradedVersion": "0.3.15",
+      "upgradedStatus": "INSTALLED_HEALTHY",
+      "backupOutsideExtensions": true,
+      "rollbackOk": true,
+      "rolledBackVersion": "0.3.14",
+      "rolledBackStatus": "INSTALLED_HEALTHY"
+    },
     "uninstall": {
       "ok": true,
       "removedSkills": [
@@ -130,18 +139,149 @@
     }
   },
   "mcodeCli": {
-    "result": "BLOCKED",
+    "result": "PASS",
+    "hostVersion": "0.8.8",
+    "isolatedProfile": true,
+    "modelIdentity": "custom_provider:magpie/group/gm via local gateway http://127.0.0.1:3425/v1 (placeholder MiniMax key only unlocks the CLI login gate; no MiniMax account call)",
+    "providerConfigured": true,
+    "nativeLoad": {
+      "installPlanOk": true,
+      "installAppliedOk": true,
+      "stagedSkillsCount": 14,
+      "stagedDocsCount": 7,
+      "skillsOnDisk": 14,
+      "pluginListAfterInstall": {
+        "exit": 0,
+        "plugin": {
+          "pluginId": "deepstack-console@local",
+          "version": "0.3.14",
+          "enabled": true,
+          "skillCount": 14,
+          "mcpServerCount": 1
+        },
+        "installedCount": 1
+      }
+    },
+    "headless": {
+      "ok": true,
+      "status": "succeeded",
+      "output": "OK",
+      "sessionId": "mvs_20dac2dca5b842e4ba5583bfc599ce73",
+      "model": {
+        "providerId": "custom_provider:magpie",
+        "modelId": "group/gm"
+      }
+    },
+    "skills": {
+      "ok": true,
+      "pluginSkillCount": 14,
+      "probeStatus": "succeeded",
+      "probeExit": 0,
+      "probeStderr": null,
+      "routerProbeOutput": "路由器状态：已路由\n路由：investigation\n模型策略：L0\n降级：无\n可用模型：未确认\n\n（按探针封装规则：主流程固定为只读调查 `investigation`；本次为纯路由探针，无实际执行、无工作区或外部写入，故风险档位定为 L0。模型注册表未在本次只读探针中读取，`可用模型` 按规则填 `未确认`。输出五字段后即停止，未读文件、未调用任何其他工具。）",
+      "routerFieldsPresent": [
+        "路由器状态",
+        "路由",
+        "模型策略",
+        "降级",
+        "可用模型"
+      ]
+    },
+    "sessionRecovery": {
+      "ok": true,
+      "sessionId": "mvs_7656e758f8e347e39c020e89aa1bf918",
+      "firstOutput": "STORED",
+      "recalledToken": "ALPHA-7419",
+      "statusAfterResume": "succeeded"
+    },
+    "goalRecovery": {
+      "ok": true,
+      "agentVersion": "0.8.8",
+      "sessionId": "mvs_97c24bf6b61a438bb4bb0d96638002ce",
+      "goalId": "tg_yehzyoshq4mxpucr4l",
+      "status": "active",
+      "objective": "DeepStack R2 MCode ACP goal recovery smoke",
+      "readBackBeforeRestart": true,
+      "loadOkAfterRestart": true,
+      "persistedAfterRestart": true,
+      "recoveredGoal": {
+        "goalId": "tg_yehzyoshq4mxpucr4l",
+        "status": "active",
+        "objective": "DeepStack R2 MCode ACP goal recovery smoke"
+      }
+    },
+    "mcp": {
+      "ok": true,
+      "gatewayReady": true,
+      "execExit": 0,
+      "execStatus": "succeeded",
+      "toolCall": {
+        "name": "mcp__deepstack-bridge__project_query",
+        "input": {
+          "requestId": "r2-mcode-smoke",
+          "authorization": {
+            "grantId": "gWorker"
+          }
+        }
+      },
+      "projectQuery": {
+        "ok": true,
+        "httpStatus": 200,
+        "leaseStatus": "UNLOCKED",
+        "supportedToolsCount": 10
+      }
+    },
+    "lifecycle": {
+      "upgrade": {
+        "ok": true,
+        "version": "0.3.15",
+        "pluginVersionAfter": "0.3.15",
+        "pluginListAfter": {
+          "exit": 0,
+          "plugin": {
+            "pluginId": "deepstack-console@local",
+            "version": "0.3.15",
+            "enabled": true,
+            "skillCount": 14,
+            "mcpServerCount": 1
+          },
+          "installedCount": 1
+        }
+      },
+      "rollback": {
+        "ok": true,
+        "restoredVersion": "0.3.14",
+        "pluginVersionAfter": "0.3.14",
+        "pluginListAfter": {
+          "exit": 0,
+          "plugin": {
+            "pluginId": "deepstack-console@local",
+            "version": "0.3.14",
+            "enabled": true,
+            "skillCount": 14,
+            "mcpServerCount": 1
+          },
+          "installedCount": 1
+        }
+      },
+      "uninstall": {
+        "ok": true,
+        "targetRemoved": true,
+        "pluginAfter": null,
+        "statusAfter": "NOT_INSTALLED"
+      }
+    },
+    "lifecycleOk": true,
+    "profileDedup": "single minimax-code plugin target (<agentDir>/plugins/deepstack); no shared Pi profile",
     "binaries": {
       "minimax": null,
       "minimax-code": null,
       "mcode": null
     },
-    "note": "No minimax/minimax-code/mcode CLI binary on this macOS host (Desktop app only); MCode CLI install/runtime/Goal/Skills/MCP/Headless evidence cannot be produced here."
+    "binaryProvidedViaEnv": true
   },
   "piFamilyOk": true,
-  "r2Gate": "BLOCKED",
-  "blockedReasons": [
-    "mcode-cli-unavailable"
-  ],
-  "ok": false
+  "r2Gate": "PASS",
+  "blockedReasons": [],
+  "ok": true
 }
