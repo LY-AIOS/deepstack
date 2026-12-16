@@ -73,3 +73,23 @@ minimax-code-staging, cli-entries, artifact-contents, secret-scan, dependency-cl
   upgrade/uninstall/rollback across three hosts remain R2 per contract.
 - Advisor V2, Controller SDK/Workbench V2 and real host/model experiments remain R2-R5.
 - Acceptance matrix statuses are updated only after independent exact-candidate review.
+
+## Independent review (exact candidate)
+
+Reviewer: read-only verifier task `bg_815def98-34fd-4339-859b-d53afe14abbc`.
+Reviewed candidate: `06540b6df4aef9c35251b7c203bba809adace7af` (tree
+`c14ceff53b6f4c724e86144aaba8fec8d3eacca5`); runtime closure candidate
+`b3b4adfc3c38ad85e9ab2ea715c4ed8d474688bb` (tree `5cfe4ee37689494730d09179c76cc8bc1e784a70`).
+Verdict: **PASS_WITH_COMMENTS** (0 P0, 0 P1). Reviewer independently reproduced
+`verify.mjs` 31/31, `node --test tests/*.test.mjs` 514/514, `release-artifact.mjs` 9/9,
+CI test list 49/49, build manifest `2286c665...` (90 artifacts), and a temporary standalone
+unpacked-extension load showing fail-closed UNKNOWN projection with raw status retained.
+
+P2 observations accepted as R1 residuals (non-blocking):
+- `lib/installer.mjs` pinned `status` skips manifest verification if a hand-edited marker omits
+  `deepstackRoot` (the native installer always writes it).
+- `lib/effective-config.mjs` rejects explicit `writerPolicy: null` while the default is `null`,
+  and validates `issueIndex` only as an object.
+
+This is a stage-gate review, not formal acceptance; publication and production qualification remain
+separate decisions.

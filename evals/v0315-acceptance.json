@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "0.3.15",
-  "status": "DESIGN_ONLY",
+  "status": "R1_REVIEWED",
   "baseline": {
     "commit": "9322223b0b0ca0da4fc26002e008428156be72ae",
     "tree": "548087cb21988d0b96071bbfdbee80a2476e2611"
@@ -32,8 +32,31 @@
       "title": "Standalone without OPS/GitHub credentials",
       "requiredEvidence": "fresh isolated profile; no network or external account required for core",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R1-AC-01",
+          "candidateSha": "06540b6df4aef9c35251b7c203bba809adace7af",
+          "candidateTree": "c14ceff53b6f4c724e86144aaba8fec8d3eacca5",
+          "closureCandidateSha": "b3b4adfc3c38ad85e9ab2ea715c4ed8d474688bb",
+          "hostVersionIfApplicable": "darwin 27.0.1 arm64, Node v26.12.1 (local macOS); Windows CI runner not executed in this run",
+          "modelIdentityIfApplicable": "N/A (no LLM or external account required)",
+          "commandOrRunRef": "node --test tests/installer.test.mjs (17/17 pass; standalone CLI detect/config/plan/status with isolated HOME and stripped credential env); node --test tests/security-audit.test.mjs; independent review: verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+          "observedAt": "2026-12-16T04:28:05.814Z",
+          "result": "PASS",
+          "residual": "No-network is evidenced by the static zero-network audit (scripts/ and lib/) plus credential-stripped isolated-HOME runs; OS-level network namespace isolation was not executed and the static audit does not scan extensions/.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "lib/installer.mjs pinned status skips manifest verification when a hand-edited marker omits deepstackRoot (narrow path; native installer always writes it)",
+              "lib/effective-config.mjs rejects explicit writerPolicy:null (default is null) and validates issueIndex only as an object"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-02",
@@ -50,8 +73,31 @@
       "title": "Effective configuration and provenance",
       "requiredEvidence": "defaults, override conflicts, policy cannot be widened, invalid configuration fails closed",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R1-AC-03",
+          "candidateSha": "06540b6df4aef9c35251b7c203bba809adace7af",
+          "candidateTree": "c14ceff53b6f4c724e86144aaba8fec8d3eacca5",
+          "closureCandidateSha": "b3b4adfc3c38ad85e9ab2ea715c4ed8d474688bb",
+          "hostVersionIfApplicable": "darwin 27.0.1 arm64, Node v26.12.1 (local macOS); Windows CI runner not executed in this run",
+          "modelIdentityIfApplicable": "N/A",
+          "commandOrRunRef": "node --test tests/effective-config.test.mjs tests/installer.test.mjs (config CLI cases); node scripts/verify.mjs (31/31); independent review: verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+          "observedAt": "2026-12-16T04:28:05.814Z",
+          "result": "PASS",
+          "residual": "Explicit writerPolicy:null is rejected although the default is null (P2); issueIndex only validated as object (P2); default user/host config discovery is explicit-flag/API only and project config is the automatic layer.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "lib/installer.mjs pinned status skips manifest verification when a hand-edited marker omits deepstackRoot (narrow path; native installer always writes it)",
+              "lib/effective-config.mjs rejects explicit writerPolicy:null (default is null) and validates issueIndex only as an object"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-04",
@@ -59,8 +105,31 @@
       "title": "Core regression and boundaries",
       "requiredEvidence": "verify + full node:test; unchanged protocol consumers; dependency gate; H04 mapping and rerun",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R1-AC-04",
+          "candidateSha": "06540b6df4aef9c35251b7c203bba809adace7af",
+          "candidateTree": "c14ceff53b6f4c724e86144aaba8fec8d3eacca5",
+          "closureCandidateSha": "b3b4adfc3c38ad85e9ab2ea715c4ed8d474688bb",
+          "hostVersionIfApplicable": "darwin 27.0.1 arm64, Node v26.12.1 (local macOS); Windows CI runner not executed in this run",
+          "modelIdentityIfApplicable": "N/A",
+          "commandOrRunRef": "node scripts/verify.mjs (exit 0: ok true, ran 31, passed 31); node --test tests/*.test.mjs (exit 0: tests 514, pass 514, fail 0); node scripts/release-artifact.mjs (ok true, 9/9 checks); node --test tests/v0315-r1-h04-mapping.test.mjs; baseline failure was d4-d5 K01 closure drift, fixed by evidence rebinding without weakening tests; independent review: verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+          "observedAt": "2026-12-16T04:28:05.814Z",
+          "result": "PASS",
+          "residual": "Windows CI runner not executed locally (explicit test list synced 49/49); pinned status missing deepstackRoot narrow path (P2); protocol libraries task-envelope/writer-lease/review-evidence/ci-evidence unchanged; H04 auto-stale-sweep retired under current .tx.lock contract.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "lib/installer.mjs pinned status skips manifest verification when a hand-edited marker omits deepstackRoot (narrow path; native installer always writes it)",
+              "lib/effective-config.mjs rejects explicit writerPolicy:null (default is null) and validates issueIndex only as an object"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-05",
@@ -104,8 +173,31 @@
       "title": "Shared projection and evidence binding",
       "requiredEvidence": "wrong tree/SHA/attempt/task, unbound CI and review, stale data; same normalized verdict",
       "required": true,
-      "status": "NOT_RUN",
-      "evidence": []
+      "status": "PASS",
+      "evidence": [
+        {
+          "id": "R1-AC-09",
+          "candidateSha": "06540b6df4aef9c35251b7c203bba809adace7af",
+          "candidateTree": "c14ceff53b6f4c724e86144aaba8fec8d3eacca5",
+          "closureCandidateSha": "b3b4adfc3c38ad85e9ab2ea715c4ed8d474688bb",
+          "hostVersionIfApplicable": "darwin 27.0.1 arm64, Node v26.12.1 (local macOS); Windows CI runner not executed in this run",
+          "modelIdentityIfApplicable": "N/A",
+          "commandOrRunRef": "node --test tests/state-projection.test.mjs tests/r1-p1-remediation.test.mjs tests/v0313-r2-01c-workbench-binding.test.mjs tests/v0313-joint-bridge-and-drills.test.mjs; independent unpacked-extension check reproduced FAIL_CLOSED UNKNOWN with raw status retained; independent review: verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+          "observedAt": "2026-12-16T04:28:05.814Z",
+          "result": "PASS",
+          "residual": "Legacy P1-08/R2-01C assertions were tightened (unbound evidence effective UNKNOWN with raw status retained; review requires task+attempt+candidateSha+candidateTree); standalone extension now loads core modules asynchronously via core-loader and reports schema 0 fail-closed UNKNOWN when core is absent.",
+          "independentReview": {
+            "verdict": "PASS_WITH_COMMENTS",
+            "reviewerRef": "verifier task bg_815def98-34fd-4339-859b-d53afe14abbc",
+            "p0": 0,
+            "p1": 0,
+            "p2": [
+              "lib/installer.mjs pinned status skips manifest verification when a hand-edited marker omits deepstackRoot (narrow path; native installer always writes it)",
+              "lib/effective-config.mjs rejects explicit writerPolicy:null (default is null) and validates issueIndex only as an object"
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "AC-10",
@@ -182,5 +274,6 @@
   "history": {
     "research": "c8dee7ce86d2b9050d91b54b67934c43becd7e23",
     "hostVerification": "f6dd992b7fcd4bbdc0a9506c84ac27855bd255a7"
-  }
+  },
+  "updatedAt": "2026-12-16T04:28:05.814Z"
 }
