@@ -62,7 +62,8 @@ test('dual npm pack tarballs load cleanly in isolation without ERR_MODULE_NOT_FO
     const extWithCore = mod.createDeepStackExtension({ deepstackRoot: repoRoot });
     const buildWithCore = await extWithCore.verifyBuildIdentityAsync(repoRoot);
     assert.equal(buildWithCore.ok, true);
-    assert.equal(buildWithCore.extVersion, '0.3.13');
+    const canonicalVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'plugin.json'), 'utf8')).version;
+    assert.equal(buildWithCore.extVersion, canonicalVersion);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

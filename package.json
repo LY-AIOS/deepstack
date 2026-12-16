@@ -1,6 +1,6 @@
 {
   "name": "@ly-aios/deepstack",
-  "version": "0.3.13",
+  "version": "0.3.14",
   "type": "module",
   "description": "Rigorous engineering workflows: one entry point, evidence-based routing, and project-aware quality gates.",
   "publishConfig": {
@@ -24,20 +24,28 @@
     "scripts/",
     "skills/",
     "evals/",
+    ".claude-plugin/",
+    ".zcode-plugin/",
+    "docs/HOST-CAPABILITIES.md",
+    "docs/HOST-ACCEPTANCE.md",
+    "docs/HOST-VALIDATION.md",
+    "docs/MODEL-POLICY.md",
+    "docs/ENGINEERING-GOVERNANCE.md",
+    "docs/TASK-ENVELOPE.md",
+    "docs/VERIFICATION.md",
     "plugin.json",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "bin": {
     "deepstack-hook": "./scripts/hook-runner.mjs",
     "deepstack-install-hooks": "./scripts/install-hooks.mjs",
-    "deepstack-doctor": "./scripts/project-doctor.mjs",
-    "deepstack-verify": "./scripts/verify.mjs"
+    "deepstack-doctor": "./scripts/project-doctor.mjs"
   },
   "scripts": {
-    "verify": "node scripts/verify.mjs",
-    "test": "node --test tests/*.test.mjs",
     "check-plugin": "node scripts/check-plugin.mjs",
+    "release-artifact": "node scripts/release-artifact.mjs",
     "bench": "node scripts/offline-bench.mjs --compact"
   }
 }

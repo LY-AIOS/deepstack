@@ -11,6 +11,21 @@ import { spawnGit } from "../lib/git-env.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const results = [];
 
+// Source-development gate only: the npm artifact ships without tests/, fixtures/ or CI workflows.
+// Fail with an explicit limitation instead of an ENOENT stack if run from an installed package.
+if (!fs.existsSync(path.join(root, "tests"))
+  || !fs.existsSync(path.join(root, "fixtures"))
+  || !fs.existsSync(path.join(root, ".github", "workflows", "validate.yml"))) {
+  console.log(JSON.stringify({
+    schema: 1,
+    command: "verify",
+    ok: false,
+    status: "SOURCE_REPOSITORY_ONLY",
+    reason: "verify.mjs requires tests/, fixtures/ and .github/workflows/validate.yml, which are not distributed in the npm artifact; use scripts/release-artifact.mjs for the artifact gate.",
+  }, null, 2));
+  process.exit(2);
+}
+
 function runNode(script, args = [], options = {}) {
   return spawnSync(process.execPath, [path.join(root, script), ...args], {
     cwd: root,

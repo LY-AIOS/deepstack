@@ -50,6 +50,12 @@ function writeJsonAtomic(filePath, data) {
 
 const MAX_SSE_RETRIES = 3;
 
+// IPv6 literal hosts need brackets in URLs: http://[::1]:8791, never http://::1:8791.
+export function loopbackBaseUrl(host, port) {
+  const authority = String(host).includes(":") ? `[${host}]` : host;
+  return `http://${authority}:${port}`;
+}
+
 export function createOpsPiWebGateway({
   repoRoot,
   piWebBaseUrl,
@@ -61,6 +67,11 @@ export function createOpsPiWebGateway({
 } = {}) {
   if (!repoRoot) throw new Error('repoRoot is required');
   if (!piWebBaseUrl) throw new Error('piWebBaseUrl is required');
+  // Defence in depth (Issue #35): the formal serve-gateway config validates these, but embedded
+  // callers construct the library directly, so the library must refuse the same unsafe inputs.
+  if (environment !== 'isolated-experimental-lab') {
+    throw new Error('environment-not-admitted: only isolated-experimental-lab is allowed');
+  }
 
   const resolvedRepo = path.resolve(repoRoot);
   const dsDir = resolveCommonDeepstackDir(resolvedRepo);
@@ -1239,10 +1250,14 @@ export function createOpsPiWebGateway({
     // Port 0 (the default) keeps the tests on an ephemeral port; a host needing a stable
     // URL for its MCP entry passes an explicit port.
     start: ({ port: listenPort = 0, host: listenHost = '127.0.0.1' } = {}) => new Promise((resolve, reject) => {
+      if (!['127.0.0.1', '::1'].includes(listenHost)) {
+        reject(new Error(`loopback-host-required: refusing to listen on ${listenHost}`));
+        return;
+      }
       server.once('error', reject);
       server.listen(listenPort, listenHost, () => {
         const addr = server.address();
-        resolve({ host: listenHost, port: addr.port, baseUrl: `http://${listenHost}:${addr.port}` });
+        resolve({ host: listenHost, port: addr.port, baseUrl: loopbackBaseUrl(listenHost, addr.port) });
       });
     }),
     stop: async () => {
