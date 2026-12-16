@@ -359,6 +359,7 @@ test('advisor v2 Pi hooks: corrupt persisted state fails closed without overwrit
   await host.emit('agent_end', { messages: [assistantMessage(1)] });
   const entry = ext.store.findBySessionId('sess-corrupt')[0];
   assert.equal(entry.advisorV2, null);
+  assert.equal(host.activeTools.includes('advisor_consult'), false, 'corrupt state fails closed and removes the on-demand tool');
   assert.ok(String(entry.advisorV2LoadError || '').includes('advisor-v2-state-corrupt'));
   assert.equal(fs.readFileSync(stateFile, 'utf8'), '{not valid json');
   assert.equal(fs.existsSync(path.join(dsDir, 'bridge-requests.json')), false);

@@ -932,8 +932,10 @@ export function createDeepStackExtension(options = {}) {
             state.advisorV2 = turn.state;
             await persistAdvisorV2Async(state, adv.core);
           }
-          // On-demand mode exposes the advisor tool; proactive/off/native modes remove it.
+          // On-demand mode exposes the advisor tool; proactive/off/native/corrupt modes remove it.
           syncAdvisorToolExposure(pi, state);
+        } else if (store.isCurrent(state)) {
+          syncAdvisorToolExposure(pi, null);
         }
       } catch {
         // Advisor bookkeeping must never break agent start.
