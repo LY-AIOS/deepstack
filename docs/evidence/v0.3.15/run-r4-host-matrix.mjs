@@ -13,7 +13,7 @@ const registry = JSON.parse(raw);
 const outPath = path.resolve(process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : path.join(ROOT, 'docs/evidence/v0.3.15/r4-host-matrix.json'));
 const hosts = registry.hosts.map((host) => {
   const result = adjudicateSkillGates(registry, host.id);
-  const scenario = result.scenario || {};
+  const scenario = result.parallelScenario || result.scenario || {};
   return {
     hostId: host.id,
     admission: host.acceptance?.admission ?? null,

@@ -59,4 +59,5 @@
 - 独立 Reviewer（verifier task `bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0`）结论：**PASS_WITH_COMMENTS**（P0/P1 = 0）。独立实测：`tests/v0315-r4-lab.test.mjs` 9/9、`tests/v0313-r3-final.test.mjs` 30/30、`tests/security-audit.test.mjs` 6/6、`node scripts/verify.mjs` 31/31 exit 0；重算 A/B 聚合与 host 矩阵哈希一致；r4-lab 无明文 token。
 - P2-1（实验室 modelIdentity 字面量/表述夸大）已按复核建议修正本节措辞；P2-2（task-views.json 无内置生产者）已登记为 residual 并记录格式/责任方。
 - P3 未整改项（记录为 residual）：A/B 仅存解析结果不存模型原始输出、预注册先于运行仅由文件时间戳自证；审批对象 `approval-revoked/approval-expired` 路径已实现但无直接单测（控制器 token 撤销/过期与审批消耗竞争已有覆盖）；`run-r4-lab.mjs` 通过远端 env 命令串传递临时随机 token（未入库/未入证据）；实验室检查 20 使用 OR 条件（实际数据同时满足安全值）。
+- 二次复评（verifier task `bg_8b29e979-c877-41dd-909d-2c5a7aace412`，HEAD `94856d3`）：**PASS_WITH_COMMENTS**（P0/P1=0；首轮 2 项 P2 已关闭；独立实测 verify 31/31、r4-lab 9/9、r3-final 30/30、security-audit 6/6、全量 572/572、K01 4/4）。发现新 P2：`run-r4-host-matrix.mjs` 误读 `result.scenario` 而非 `parallelScenario`，导致矩阵 JSON 的 `scenarioReason/matrix` 为空；已修正脚本并重生成 `r4-host-matrix.json`（字段与库函数输出一致：`parallel-capability-unconfirmed` 与两项 `UNCONFIRMED` 逐能力矩阵），不改变 `ALL_HOSTS_SEQUENTIAL_DECLINE` 结论。P3 记录一致；未重跑 vm80 实验室/真实网关（NOT_RUN，按复评指示）。
 - 正式发布/生产切换仍需单独授权；生产 OPS 保持 NOT_QUALIFIED。

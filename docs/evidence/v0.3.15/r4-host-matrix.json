@@ -2,7 +2,7 @@
   "schema": 1,
   "stage": "R4",
   "issue": "#17",
-  "generatedAt": "2026-12-16T13:20:30.588Z",
+  "generatedAt": "2026-12-16T13:44:21.921Z",
   "registryPath": "evals/hosts.json",
   "registrySha256": "e073ad70736b7435f20ded04627e34ae2de3fa497a9421f06382661a5861cdef",
   "policy": "Parallel admission requires trusted admission, current-version evidence currency, and per-capability current PASS coverage within one coherent hostVersion; missing evidence declines.",
@@ -25,9 +25,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     },
     {
       "hostId": "codex-cli",
@@ -42,9 +55,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     },
     {
       "hostId": "pi-agent",
@@ -59,9 +85,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     },
     {
       "hostId": "dsh",
@@ -76,9 +115,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     },
     {
       "hostId": "pi-web",
@@ -93,9 +145,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     },
     {
       "hostId": "zcode",
@@ -110,9 +175,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     },
     {
       "hostId": "minimax-code",
@@ -127,9 +205,22 @@
       "status": "PASS",
       "decision": "DECLINE",
       "parallelAllowed": false,
-      "reason": null,
-      "scenarioReason": null,
-      "matrix": []
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
     }
   ]
 }
