@@ -163,6 +163,11 @@ export async function loadWorkbenchPrefsAsync(dsDir) {
     advisorMode: ['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? prefs.advisorMode : null,
     searchRewriteEnabled: prefs.searchRewriteEnabled === true,
     locale: prefs.locale === 'zh' || prefs.locale === 'en' ? prefs.locale : null,
+    viewMode: prefs.viewMode === 'local' || prefs.viewMode === 'remote' ? prefs.viewMode : null,
+    controlProvider: prefs.controlProvider === 'local' || prefs.controlProvider === 'none' ? prefs.controlProvider : null,
+    connectors: prefs.connectors && typeof prefs.connectors === 'object'
+      ? { github: prefs.connectors.github === true, ops: prefs.connectors.ops === true }
+      : null,
   };
 }
 
@@ -175,6 +180,11 @@ export async function saveWorkbenchPrefsAsync(dsDir, prefs = {}) {
       ...(['off', 'manual', 'bounded-auto'].includes(prefs.advisorMode) ? { advisorMode: prefs.advisorMode } : {}),
       searchRewriteEnabled: prefs.searchRewriteEnabled === true,
       ...((prefs.locale === 'zh' || prefs.locale === 'en') ? { locale: prefs.locale } : {}),
+      ...((prefs.viewMode === 'local' || prefs.viewMode === 'remote') ? { viewMode: prefs.viewMode } : {}),
+      ...((prefs.controlProvider === 'local' || prefs.controlProvider === 'none') ? { controlProvider: prefs.controlProvider } : {}),
+      ...(prefs.connectors && typeof prefs.connectors === 'object'
+        ? { connectors: { github: prefs.connectors.github === true, ops: prefs.connectors.ops === true } }
+        : {}),
       updatedAt: new Date().toISOString(),
     };
     const target = path.join(dsDir, 'workbench-prefs.json');
@@ -443,8 +453,13 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     });
   }
 
+  const taskList = dsDir && core.controllerSdk && typeof core.controllerSdk.listLocalTasksAsync === 'function'
+    ? await core.controllerSdk.listLocalTasksAsync({ dsDir, limit: 30 })
+    : [];
   return {
     dsDir,
+    taskList,
+    configSources: Array.isArray(effectiveConfig?.sources) ? effectiveConfig.sources : [],
     writerStatus: leaseStatus,
     leaseHeld,
     leaseOwner,

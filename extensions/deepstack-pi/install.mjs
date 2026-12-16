@@ -433,6 +433,7 @@ async function run() {
       deepstackRoot: sourceRoot,
       installMode: opts.mode,
       expectedVersion: extVersion,
+      webBase: './web',
       ...(opts.mode === 'pinned' ? {
         loaderDir: targetDir,
         loaderEntryPath: path.join(targetDir, 'index.js'),
@@ -449,6 +450,10 @@ async function run() {
       }
       const stagedSkills = stagePiSkillsClosure(sourceRoot, targetDir);
       const stagedAgentResources = stageAgentResources(sourceRoot, opts.agentDir, agentResPlan);
+      const sourceWebDir = path.join(path.dirname(sourceEntry), 'web');
+      if (fs.existsSync(sourceWebDir)) {
+        fs.cpSync(sourceWebDir, path.join(targetDir, 'web'), { recursive: true });
+      }
       fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion, { withSkills: stagedSkills.staged }), 'utf8');
       fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry, runtimeConfig), 'utf8');
       fs.writeFileSync(

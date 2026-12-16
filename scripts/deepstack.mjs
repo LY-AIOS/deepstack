@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 /**
  * Unified DeepStack CLI foundation (v0.3.15 R1–R2).
- * Commands: detect | plan | status | install | upgrade | rollback | uninstall | config.
+ * Commands: detect | plan | status | install | upgrade | rollback | uninstall | config |
+ *           controller <status|capabilities|tasks|events|receipts|approvals|propose|message|
+ *                     pause|resume|stop|retry|takeover|reconcile|approve>.
  * Deterministic JSON output; zero network dependencies; explicit --agent-dir required for
  * any host path (never defaults to ~/.pi or ~/.minimax).
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
@@ -23,12 +26,19 @@ import {
 } from '../lib/installer.mjs';
 import { loadEffectiveConfigAsync } from '../lib/effective-config.mjs';
 import { stageMiniMaxPackage } from '../adapters/minimax-code/stage-package.mjs';
+import {
+  COMMAND_KINDS,
+  createControllerSdk,
+  createLocalControllerProvider,
+  listLocalTasksAsync,
+  resolveDeepstackStateDirAsync,
+} from '../lib/controller-sdk.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INSTALLER = path.join(ROOT, 'extensions', 'deepstack-pi', 'install.mjs');
 
 function usage() {
-  console.error('用法：node scripts/deepstack.mjs <detect|plan|status|install|upgrade|rollback|uninstall|config> [选项]');
+  console.error('用法：node scripts/deepstack.mjs <detect|plan|status|install|upgrade|rollback|uninstall|config|controller> [选项]');
   process.exit(2);
 }
 
@@ -46,12 +56,13 @@ function parseArgs(argv) {
     else if (arg === '--force') opts.force = true;
     else if (arg === '--force-remove') opts.forceRemove = true;
     else if (arg === '--allow-user-profile') opts.allowUserProfile = true;
-    else if (['--host', '--agent-dir', '--source-root', '--mode', '--repo', '--home', '--search-path', '--user-config', '--host-config'].includes(arg)) {
+    else if (['--host', '--agent-dir', '--source-root', '--mode', '--repo', '--home', '--search-path', '--user-config', '--host-config', '--task', '--attempt', '--command-id', '--approval-id', '--instruction', '--goal', '--scope', '--acceptance', '--approved-by', '--action', '--client-id', '--host-id', '--role', '--limit', '--cursor'].includes(arg)) {
       const key = arg.slice(2).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       const value = argv[++i];
-      if (!value || value.startsWith('--')) usage();
+      if (value === undefined || value.startsWith('--')) usage();
       opts[key] = value;
     } else if (!arg.startsWith('-') && !opts.command) opts.command = arg;
+    else if (!arg.startsWith('-') && opts.command === 'controller' && !opts.controllerAction) opts.controllerAction = arg;
     else usage();
   }
   if (!opts.command) usage();
@@ -86,9 +97,102 @@ function cleanPartialTarget(plan) {
   }
 }
 
+async function runController(opts) {
+  const repoRoot = path.resolve(opts.repo || process.cwd());
+  const dsDir = await resolveDeepstackStateDirAsync(repoRoot);
+  const action = opts.controllerAction || 'status';
+  if (!dsDir) {
+    emit({ ok: false, action, reason: 'repository-state-dir-unavailable' }, opts.compact);
+    process.exit(1);
+  }
+  const hostId = opts.hostId || 'cli';
+  const clientId = opts.clientId || 'cli';
+  const identity = { role: opts.role || 'Controller', clientId, hostId };
+  const provider = createLocalControllerProvider({ repoRoot, dsDir });
+  const sdk = createControllerSdk({ provider, identity, storeDir: path.join(dsDir, 'controller') });
+  const finish = (payload) => {
+    emit(payload, opts.compact);
+    if (payload && payload.ok === false) process.exit(1);
+  };
+  if (action === 'status') {
+    const snapshot = await sdk.snapshot({ receiptLimit: 20 });
+    finish({ ok: true, action, ...snapshot, repoRoot });
+    return;
+  }
+  if (action === 'capabilities') {
+    const capabilities = await sdk.capabilities();
+    finish({ ok: true, action, provider: { id: provider.id, kind: provider.kind }, capabilities });
+    return;
+  }
+  if (action === 'tasks') {
+    const tasks = await listLocalTasksAsync({ dsDir, limit: 50 });
+    finish({ ok: true, action, tasks });
+    return;
+  }
+  if (action === 'receipts') {
+    const limit = opts.limit ? Number(opts.limit) : 50;
+    const page = await sdk.listReceipts({ limit, cursor: opts.cursor || null });
+    finish({ ok: true, action, ...page });
+    return;
+  }
+  if (action === 'events') {
+    const limit = opts.limit ? Number(opts.limit) : 100;
+    const page = await sdk.listEvents({ limit, cursor: opts.cursor || null });
+    finish({ ok: true, action, ...page });
+    return;
+  }
+  if (action === 'approvals') {
+    const page = await sdk.listApprovals({ limit: opts.limit ? Number(opts.limit) : 50 });
+    finish({ ok: true, action, ...page });
+    return;
+  }
+  if (action === 'approve') {
+    const attempt = opts.attempt !== undefined && /^[0-9]+$/.test(opts.attempt) ? Number(opts.attempt) : null;
+    const result = await sdk.recordApproval({
+      approvalId: opts.approvalId || `apr-${crypto.randomUUID()}`,
+      action: opts.action,
+      target: { taskId: opts.task, attempt },
+      approvedBy: opts.approvedBy,
+    });
+    finish(result);
+    return;
+  }
+  if (action === 'reconcile') {
+    if (!opts.commandId) usage();
+    const result = await sdk.reconcile(opts.commandId);
+    finish(result);
+    return;
+  }
+  if (action === 'propose' || action === 'message' || COMMAND_KINDS.includes(action)) {
+    const attempt = opts.attempt !== undefined && /^[0-9]+$/.test(opts.attempt) ? Number(opts.attempt) : null;
+    const commandId = opts.commandId || `cmd-${crypto.randomUUID()}`;
+    const target = { taskId: opts.task || commandId, attempt: action === 'propose' && !opts.attempt ? null : attempt };
+    const payload = action === 'propose'
+      ? { goal: opts.goal || '', scope: opts.scope || '', acceptance: opts.acceptance || '' }
+      : action === 'message'
+        ? { instruction: opts.instruction || '' }
+        : { ...(opts.instruction || opts.goal ? { reason: opts.instruction || opts.goal } : {}) };
+    const result = await sdk.submit({
+      commandId,
+      kind: action,
+      target,
+      payload,
+      ...(opts.approvalId ? { approvalId: opts.approvalId } : {}),
+    });
+    finish({ ...result, action });
+    return;
+  }
+  usage();
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const command = opts.command;
+
+  if (command === 'controller') {
+    await runController(opts);
+    return;
+  }
 
   if (command === 'detect') {
     const env = { ...process.env };

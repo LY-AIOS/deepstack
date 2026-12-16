@@ -380,7 +380,12 @@ export function createDeepStackExtension(options = {}) {
     const isRootPackage = rootPkgName === 'deepstack'
       && Array.isArray(parentPkg?.pi?.extensions)
       && parentPkg.pi.extensions.includes('./extensions/deepstack-pi/index.js');
-    cachedWebBase = isRootPackage ? './extensions/deepstack-pi/web' : './web';
+    const overrideWebBase = typeof options.webBase === 'string'
+      && /^\.\/[A-Za-z0-9._/-]+$/.test(options.webBase)
+      && !options.webBase.split('/').includes('..')
+      ? options.webBase.replace(/\/+$/, '')
+      : null;
+    cachedWebBase = overrideWebBase || (isRootPackage ? './extensions/deepstack-pi/web' : './web');
     return { version: cachedExtVersion, webBase: cachedWebBase };
   }
 
@@ -462,6 +467,7 @@ export function createDeepStackExtension(options = {}) {
 
     const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
     const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+    state.workbenchViewModule = core?.workbenchView || state.workbenchViewModule || null;
     if (wantsManaged) {
       const trustConfigPath = options.trustConfigPath || envOpts.trustConfigPath;
       const grantPath = options.grantPath || envOpts.grantPath;
@@ -555,6 +561,9 @@ export function createDeepStackExtension(options = {}) {
           advisorMode: state.workbenchPrefs?.advisorMode || savedPrefs.advisorMode,
           searchRewriteEnabled: state.workbenchPrefs?.searchRewriteEnabled ?? savedPrefs.searchRewriteEnabled,
           ...(savedPrefs.locale ? { locale: savedPrefs.locale } : {}),
+          ...(savedPrefs.viewMode ? { viewMode: savedPrefs.viewMode } : {}),
+          ...(savedPrefs.controlProvider ? { controlProvider: savedPrefs.controlProvider } : {}),
+          ...(savedPrefs.connectors ? { connectors: savedPrefs.connectors } : {}),
         };
       }
     }
@@ -729,6 +738,91 @@ export function createDeepStackExtension(options = {}) {
 
   function advisorDigest(value) {
     return crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
+  }
+
+  function noControllerState(reason = 'no-control-provider-configured') {
+    return {
+      configured: false,
+      provider: { id: 'none', kind: 'none', status: 'DISCONNECTED', reason, lastSyncAt: null },
+      identity: null,
+      capabilities: null,
+      receipts: [],
+      approvals: [],
+    };
+  }
+
+  async function refreshControllerStateAsync(state, extra = {}) {
+    if (!state) return;
+    const bridge = await getBridge();
+    const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+    state.workbenchViewModule = core.workbenchView || null;
+    const sdkModule = core.controllerSdk;
+    if (!sdkModule) {
+      state.controllerState = noControllerState('controller-sdk-unavailable');
+      state.controllerSdk = null;
+      return;
+    }
+    const prefs = state.workbenchPrefs || {};
+    const providerOption = extra.controllerProvider !== undefined ? extra.controllerProvider : options.controllerProvider;
+    let provider = null;
+    let providerId = 'none';
+    if (providerOption) {
+      providerId = options.controllerProviderId || 'external';
+      provider = typeof providerOption.execute === 'function'
+        ? providerOption
+        : sdkModule.createExternalControllerProvider({ providerId, transport: providerOption });
+    } else if (prefs.controlProvider === 'local') {
+      provider = sdkModule.createLocalControllerProvider({ repoRoot: state.repoRoot || state.cwd });
+    }
+    if (!provider) {
+      state.controllerState = noControllerState();
+      state.controllerSdk = null;
+      return;
+    }
+    const identity = {
+      role: 'Controller',
+      clientId: `pi-web:${state.sessionId || 'local'}`,
+      hostId: 'pi-web',
+    };
+    const dsDir = state.readonlySnapshot?.dsDir || null;
+    if (!dsDir) {
+      state.controllerSdk = null;
+      state.controllerState = {
+        configured: true,
+        provider: { id: provider.id, kind: provider.kind, status: 'DISCONNECTED', reason: 'repository-state-dir-unavailable', lastSyncAt: null },
+        identity,
+        capabilities: null,
+        receipts: [],
+        approvals: [],
+      };
+      return;
+    }
+    try {
+      const sdk = sdkModule.createControllerSdk({
+        provider,
+        identity,
+        storeDir: path.join(dsDir, 'controller'),
+        ...(typeof options.now === 'function' ? { now: options.now } : {}),
+      });
+      const snap = await sdk.snapshot({ receiptLimit: 20 });
+      if (!store.isCurrent(state)) return;
+      state.controllerSdk = sdk;
+      state.controllerState = {
+        configured: true,
+        ...snap,
+        ...(extra.remoteData ? { remoteData: extra.remoteData } : {}),
+      };
+    } catch {
+      state.controllerSdk = null;
+      state.controllerState = {
+        configured: true,
+        provider: { id: provider.id, kind: provider.kind, status: 'UNKNOWN', reason: 'controller-snapshot-error', lastSyncAt: null },
+        identity,
+        capabilities: null,
+        receipts: [],
+        approvals: [],
+      };
+    }
   }
 
   async function pollAdvisorRequestOutcomeAsync(core, dsDir, requestId, state, timeoutMs) {
@@ -1675,8 +1769,8 @@ export function createDeepStackExtension(options = {}) {
     }
 
     const VALID_WORKBENCH_TABS = new Set([
-      'overview', 'tasks', 'verification', 'recovery',
-      'performance', 'advisor', 'remote', 'settings',
+      'overview', 'tasks', 'collaboration', 'quality', 'insights', 'settings',
+      'verification', 'recovery', 'performance', 'advisor', 'remote',
     ]);
 
     pi.registerCommand('deepstack', {
@@ -1692,6 +1786,7 @@ export function createDeepStackExtension(options = {}) {
         if (!bridge.isDraining()) {
           await refreshSessionContextAsync(ctx, state, bridge);
         }
+        await refreshControllerStateAsync(state);
         const { version: resolvedVersion, webBase } = await resolveExtMetaAsync();
         const argTab = typeof args === 'string' ? args.trim().toLowerCase() : '';
         if (VALID_WORKBENCH_TABS.has(argTab)) {
@@ -1727,9 +1822,15 @@ export function createDeepStackExtension(options = {}) {
                 }
                 const dsDir = state.readonlySnapshot?.dsDir || null;
                 const uiLocale = state.workbenchPrefs?.locale === 'en' ? 'en' : 'zh';
+                const rejectUiMessage = (note) => {
+                  state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                  if (note) safeNotify(ctx, note, 'warning');
+                  redraw();
+                };
                 if (message.type === 'refresh') {
                   getBridge().then(async (b) => {
                     await refreshSessionContextAsync(ctx, state, b);
+                    await refreshControllerStateAsync(state);
                     redraw();
                   }).catch(() => {});
                 } else if (message.type === 'set-locale') {
@@ -1742,6 +1843,117 @@ export function createDeepStackExtension(options = {}) {
                     state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
                     redraw();
                   }
+                } else if (message.type === 'set-view-mode') {
+                  if (message.viewMode === 'local' || message.viewMode === 'remote') {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.viewMode = message.viewMode;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    rejectUiMessage(`[DeepStack] Rejected invalid view mode.`);
+                  }
+                } else if (message.type === 'set-connectors') {
+                  const raw = message.connectors && typeof message.connectors === 'object' ? message.connectors : null;
+                  const keys = raw ? Object.keys(raw) : [];
+                  if (raw && keys.every((key) => key === 'github' || key === 'ops')
+                    && keys.every((key) => typeof raw[key] === 'boolean')) {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.connectors = {
+                      github: raw.github === true,
+                      ops: raw.ops === true,
+                    };
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    rejectUiMessage('[DeepStack] Rejected invalid connector settings.');
+                  }
+                } else if (message.type === 'controller-set-provider') {
+                  if (message.provider === 'none' || message.provider === 'local') {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.controlProvider = message.provider;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    refreshControllerStateAsync(state).then(redraw).catch(redraw);
+                  } else {
+                    rejectUiMessage('[DeepStack] Rejected unsupported control provider.');
+                  }
+                } else if (message.type === 'controller-test-connection') {
+                  refreshControllerStateAsync(state).then(redraw).catch(redraw);
+                } else if (message.type === 'controller-command') {
+                  const validKinds = ['propose', 'message', 'pause', 'resume', 'stop', 'retry', 'takeover'];
+                  const commandId = typeof message.commandId === 'string' ? message.commandId : '';
+                  const valid = validKinds.includes(message.kind)
+                    && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(commandId)
+                    && message.target && typeof message.target === 'object' && !Array.isArray(message.target)
+                    && message.payload && typeof message.payload === 'object' && !Array.isArray(message.payload);
+                  if (!valid) {
+                    rejectUiMessage('[DeepStack] Rejected invalid controller command message.');
+                  } else if (!state.controllerSdk || state.controllerState?.provider?.status !== 'CONNECTED') {
+                    rejectUiMessage('[DeepStack] Controller provider is not configured or not connected.');
+                  } else if ((message.kind === 'stop' || message.kind === 'takeover') && message.confirmed !== true) {
+                    rejectUiMessage('[DeepStack] Stop/takeover requires explicit confirmation.');
+                  } else {
+                    (async () => {
+                      const sdk = state.controllerSdk;
+                      let approvalId = null;
+                      if (message.kind === 'stop' || message.kind === 'takeover') {
+                        const approval = await sdk.recordApproval({
+                          approvalId: `apr-${commandId}`.slice(0, 128),
+                          action: message.kind,
+                          target: { taskId: message.target?.taskId, attempt: message.target?.attempt },
+                          approvedBy: typeof message.approvedBy === 'string' && message.approvedBy.trim()
+                            ? message.approvedBy.trim().slice(0, 128)
+                            : `ui:${state.sessionId || 'local'}`,
+                          scope: `ui-confirmed-${message.kind}`,
+                        });
+                        if (approval.ok) approvalId = approval.approval.approvalId;
+                      }
+                      await sdk.submit({
+                        commandId,
+                        kind: message.kind,
+                        target: message.target,
+                        payload: message.payload,
+                        ...(message.expected !== undefined ? { expected: message.expected } : {}),
+                        ...(approvalId ? { approvalId } : {}),
+                      });
+                      await refreshControllerStateAsync(state);
+                      redraw();
+                    })().catch(async () => {
+                      state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                      await refreshControllerStateAsync(state).catch(() => {});
+                      redraw();
+                    });
+                  }
+                } else if (message.type === 'controller-reconcile') {
+                  const commandId = typeof message.commandId === 'string' ? message.commandId : '';
+                  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(commandId)) {
+                    rejectUiMessage('[DeepStack] Rejected invalid reconcile request.');
+                  } else if (!state.controllerSdk) {
+                    rejectUiMessage('[DeepStack] Controller provider is not configured.');
+                  } else {
+                    (async () => {
+                      await state.controllerSdk.reconcile(commandId);
+                      await refreshControllerStateAsync(state);
+                      redraw();
+                    })().catch(async () => {
+                      state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                      redraw();
+                    });
+                  }
+                } else if (message.type === 'advisor-cancel') {
+                  getBridge().then(async (b) => {
+                    const core = await loadCoreModulesAsync(b.deepstackRoot);
+                    if (core?.advisorV2 && state.advisorV2) {
+                      const cancelled = core.advisorV2.cancelAdvisorV2Pending(state.advisorV2, {
+                        reason: 'cancelled-by-ui',
+                        now: new Date().toISOString(),
+                      });
+                      state.advisorV2 = cancelled.state;
+                      if (cancelled.cancelled) await persistAdvisorV2Async(state, core);
+                      redraw();
+                    } else {
+                      rejectUiMessage('[DeepStack] No pending advisor review to cancel.');
+                    }
+                  }).catch(() => rejectUiMessage('[DeepStack] Advisor cancel failed.'));
                 } else if (message.type === 'set-advisor-mode') {
                   if (['off', 'manual', 'bounded-auto'].includes(message.mode)) {
                     state.workbenchPrefs = state.workbenchPrefs || {};
@@ -1988,9 +2200,30 @@ export function createDeepStackExtension(options = {}) {
       problemCodes: [],
       next: [],
     };
-    return {
+    const tabMap = { verification: 'quality', recovery: 'insights', performance: 'insights', advisor: 'collaboration', remote: 'overview' };
+    const requestedTab = prefs.initialTab || 'overview';
+    const initialTab = ['overview', 'tasks', 'collaboration', 'quality', 'insights', 'settings'].includes(requestedTab)
+      ? requestedTab
+      : (tabMap[requestedTab] || 'overview');
+    const viewMode = prefs.viewMode === 'remote' || prefs.initialTab === 'remote' ? 'remote' : 'local';
+    const controllerState = state?.controllerState || noControllerState();
+    const taskList = Array.isArray(snap.taskList) ? snap.taskList : [];
+    const boundTaskId = snap.bridgeSession?.taskId || null;
+    const sessionTasks = taskList.filter((t) => t && (t.bound === true || (boundTaskId && t.taskId === boundTaskId)));
+    if (!sessionTasks.length && snap.taskId) {
+      sessionTasks.push({
+        taskId: snap.taskId,
+        status: snap.envelopeStatus || 'dispatched',
+        attempt: snap.attempt ?? null,
+        bound: snap.taskSessionBound === true,
+      });
+    }
+    const localTaskRows = taskList.filter((t) => t && !sessionTasks.some((s) => s.taskId === t.taskId));
+    const advisorV2 = summarizeAdvisorV2ForSnapshot(state?.advisorV2);
+    const pendingRaw = state?.advisorV2?.pending || null;
+    const baseProps = {
       version: opts.version || cachedExtVersion || '0.3.14',
-      initialTab: prefs.initialTab || 'overview',
+      initialTab,
       locale: prefs.locale === 'en' ? 'en' : 'zh',
       mode,
       host: 'pi',
@@ -2046,7 +2279,7 @@ export function createDeepStackExtension(options = {}) {
       },
       advisor: {
         mode: prefs.advisorMode || state?.advisorV2?.mode || 'off',
-        v2: summarizeAdvisorV2ForSnapshot(state?.advisorV2),
+        v2: advisorV2,
         // Unreadable/corrupt registry is unknown usage, never a fabricated 0/3.
         callsUsed: advisorRegistryError ? null : Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
         callsKnown: !advisorRegistryError,
@@ -2063,6 +2296,61 @@ export function createDeepStackExtension(options = {}) {
         pendingRequests: bridgeReqs.filter((r) => r && (r.status === 'PENDING_ADVISOR' || r.status === 'PENDING_REVIEW')).length,
       },
     };
+    const viewInput = {
+      ...baseProps,
+      viewMode,
+      modelReference: state?.modelLabel || null,
+      hostRole: 'Pi-Web',
+      tasks: { session: sessionTasks, local: localTaskRows, issues: [], ops: [] },
+      controller: controllerState,
+      remoteData: controllerState?.remoteData || null,
+      settings: {
+        model: {
+          reference: state?.modelLabel || null,
+          advisorModel: state?.advisorV2?.advisorModel || null,
+          known: Boolean(state?.modelLabel),
+        },
+        connectors: prefs.connectors && typeof prefs.connectors === 'object'
+          ? { github: prefs.connectors.github === true, ops: prefs.connectors.ops === true }
+          : { github: false, ops: false },
+        configSources: Array.isArray(snap.configSources) ? snap.configSources : [],
+        configState: snap.configStatus || null,
+        profile: state?.repoRoot || null,
+        build: state?.buildIdentity
+          ? { version: state.buildIdentity.extVersion || baseProps.version, manifestSha256: state.buildIdentity.manifestSha256 || null }
+          : null,
+      },
+      insights: {
+        toolCalls: baseProps.performance.toolCalls,
+        checkpoint: rec.storageSettled ? 'SETTLED' : 'UNKNOWN',
+        usageSource: null,
+      },
+      advisor: {
+        ...baseProps.advisor,
+        owner: state?.advisorV2?.owner ?? advisorV2?.owner ?? null,
+        steps: advisorV2?.stepsThisTurn ?? null,
+        callsUsed: baseProps.advisor.callsUsed,
+        callsKnown: baseProps.advisor.callsKnown,
+        maxCalls: 3,
+        pending: pendingRaw
+          ? {
+              active: true,
+              trigger: pendingRaw.kind === 'final' ? 'final' : 'every-n-steps',
+              mode: pendingRaw.kind,
+              requestId: pendingRaw.requestId,
+              since: pendingRaw.createdAt || null,
+            }
+          : { active: false },
+        lastOutcome: advisorV2
+          ? { status: advisorV2.lastOutcomeStatus || 'UNKNOWN', recommendation: null, concerns: [] }
+          : null,
+        contextShare: null,
+      },
+    };
+    baseProps.view = state?.workbenchViewModule
+      ? state.workbenchViewModule.normalizeWorkbenchView(viewInput)
+      : null;
+    return baseProps;
   }
 
   return {
