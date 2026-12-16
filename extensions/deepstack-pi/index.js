@@ -1607,7 +1607,6 @@ export function createDeepStackExtension(options = {}) {
             }
           },
         });
-        syncAdvisorToolExposure(pi, null);
       }
     }
 
