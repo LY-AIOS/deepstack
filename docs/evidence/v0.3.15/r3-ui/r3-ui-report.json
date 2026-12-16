@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "stage": "R3",
-  "generatedAt": "2026-12-16T11:13:39.127Z",
+  "generatedAt": "2026-12-16T11:48:08.403Z",
   "candidate": {
-    "sha": "8b6884c72d8a5c34b027940ec572fe0e9a7b1167",
-    "tree": "fcd8dd00605ae578ebc8a3206f1921606005eed6",
+    "sha": "6382d9828e8fda421bf759ab8bc67c7e491ad3e6",
+    "tree": "e0180f06032e74608fdb4b9fe7f2d1abdef0334d",
     "workingTreeClean": true
   },
   "runtime": {
@@ -14,8 +14,8 @@
     "module": "lib/workbench-view.mjs + extensions/deepstack-pi/web/workbench.js"
   },
   "summary": {
-    "assertions": 74,
-    "passed": 74,
+    "assertions": 76,
+    "passed": 76,
     "failed": 0,
     "screenshots": 23,
     "consoleErrors": 0,
@@ -357,7 +357,24 @@
     {
       "name": "remote settings shows connection/role/capabilities/security boundary",
       "pass": true,
-      "detail": "设置\n\n作用范围 · 当前用户 / 项目 / 宿主\n\n远程连接\n仅连接已授权控制服务\nControl Provider\n未配置（none）\n本机控制（local）\n连接引用\ndevelopment-labs\n角色\nController\n授权能力\npropose:可 · message:可 · pause:可 · resume:可 · stop:可 · retry:可 · takeover:可\n写入"
+      "detail": "设置\n\n作用范围 · 当前用户 / 项目 / 宿主\n\n远程连接\n仅连接已授权控制服务\nControl Provider\nOPS · ops-lab\n未配置（none）\n本机控制（local）\n连接引用\ndevelopment-labs\n角色\nController\n授权能力\npropose:可 · message:可 · pause:可 · resume:可 · stop:可 · retry:可 ·"
+    },
+    {
+      "name": "remote external provider shown as selected and locked (not none)",
+      "pass": true,
+      "detail": {
+        "value": "external",
+        "disabled": true,
+        "label": "OPS · ops-lab"
+      }
+    },
+    {
+      "name": "remote external provider save does not send controller-set-provider",
+      "pass": true,
+      "detail": [
+        "set-view-mode",
+        "refresh"
+      ]
     },
     {
       "name": "task card selects task and opens collaboration",
@@ -382,7 +399,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "msg-mxq18bx1-a08862",
+        "commandId": "msg-mxq2gol1-d1c60a",
         "kind": "message",
         "target": {
           "taskId": "T-02",
@@ -403,10 +420,10 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "proposal-mxq18c17-b6ce01",
+        "commandId": "proposal-mxq2gop8-47c06e",
         "kind": "propose",
         "target": {
-          "taskId": "T-618",
+          "taskId": "T-435",
           "projectId": "p1",
           "attempt": null
         },
@@ -432,7 +449,7 @@
       "pass": true,
       "detail": {
         "type": "controller-command",
-        "commandId": "cmd-mxq18c7o-14c42a",
+        "commandId": "cmd-mxq2govo-686c8c",
         "kind": "stop",
         "target": {
           "taskId": "T-02",
@@ -589,8 +606,8 @@
       "name": "candidate.bound-to-head-tree",
       "pass": true,
       "observed": {
-        "sha": "8b6884c72d8a5c34b027940ec572fe0e9a7b1167",
-        "tree": "fcd8dd00605ae578ebc8a3206f1921606005eed6",
+        "sha": "6382d9828e8fda421bf759ab8bc67c7e491ad3e6",
+        "tree": "e0180f06032e74608fdb4b9fe7f2d1abdef0334d",
         "workingTreeClean": true
       }
     }
@@ -687,8 +704,8 @@
     {
       "name": "remote-settings-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-settings-480.png",
-      "bytes": 60313,
-      "sha256": "ca2208f06ced41c1a0b8a0752c5b7fdf367e8e08ced4ced4952dfe131112e265"
+      "bytes": 60216,
+      "sha256": "96ca947e8f7a0ae0bd4fd50d54567159bc99cd8b853f699b28d1701955bb33a1"
     },
     {
       "name": "s01-proposal-480.png",
@@ -699,8 +716,8 @@
     {
       "name": "s02-stop-confirm-480.png",
       "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s02-stop-confirm-480.png",
-      "bytes": 68572,
-      "sha256": "484fa5823dad41f680225ce17633e0193055ee7e1261bfb8c01c47dc4ade936e"
+      "bytes": 68883,
+      "sha256": "b9a1f070795d2e18dcdb93c7b826367903daf15799e63c63f55a5bfaefbfbc52"
     },
     {
       "name": "s03-unknown-receipt-480.png",
