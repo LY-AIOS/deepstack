@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "0.3.15",
-  "status": "R2_REVIEWED_AC02_BLOCKED",
+  "status": "R2_PASS_REVIEWED",
   "baseline": {
     "commit": "9322223b0b0ca0da4fc26002e008428156be72ae",
     "tree": "548087cb21988d0b96071bbfdbee80a2476e2611"
@@ -64,32 +64,39 @@
       "title": "One artifact / three host installs",
       "requiredEvidence": "native load, skills closure, profile dedup, actual CLI/headless, upgrade/uninstall",
       "required": true,
-      "status": "BLOCKED",
+      "status": "PASS",
       "evidence": [
         {
           "id": "R2-AC-02",
-          "candidateSha": "8182aad6270091f60b96becf021062dc06b7ee5b",
-          "candidateTree": "175283e5f9220d6cc5d72c724c2dbc072eb4c5a2",
-          "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; macOS darwin arm64, Node v26.13.0; MCode CLI (minimax/minimax-code/mcode) absent",
-          "modelIdentityIfApplicable": "magpie/group/gm via Pi configured local gateway profile (real model turns); scripted registry advisor answer",
-          "commandOrRunRef": "node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (548/548); node scripts/release-artifact.mjs (9/9); node docs/evidence/v0.3.15/run-r2-host-smoke.mjs --out docs/evidence/v0.3.15/r2-host-smoke.json (piFamilyOk true, r2Gate BLOCKED, mcodeCli BLOCKED, ok false); evidence docs/evidence/v0.3.15/r2-stage-evidence.md; independent review verifier task bg_df20e695-4765-4b39-874b-6a8726c93ba3",
-          "observedAt": "2026-12-16T06:59:46.500Z",
-          "result": "BLOCKED",
-          "residual": "Pi CLI 1.10.0 and Pi-Web 0.22.2 verified with unified CLI install/status/upgrade/rollback/uninstall in isolated agent dirs (14 skills from agentDir, shared profile dedup, owned cleanup, real model turns with bounded-auto finalGate CLEARED using scripted registry answers). MCode CLI native artifact/install/Headless/Skills/MCP/Goal/session recovery NOT RUN: no minimax/minimax-code/mcode binary on this host (Desktop-only); mutation/simulation/Desktop substitution deliberately not used. Real MCode CLI artifact in an isolated environment required; R2 stage gate remains BLOCKED and R3 was not started.",
+          "candidateSha": "de8c9fe0b5c1cc15b10435059d2b4532285e2bb9",
+          "candidateTree": "014a866f7c9d133d204b5dc87fafb450d0d6dc73",
+          "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; MCode CLI 0.8.8 (@minimax-ai/code, official public installer, isolated prefix); macOS darwin arm64, Node v26.13.0",
+          "modelIdentityIfApplicable": "magpie/group/gm via Pi configured local gateway profile; MCode custom_provider:magpie/group/gm via local gateway http://127.0.0.1:3425/v1 (placeholder MiniMax key only unlocks CLI login gate, no MiniMax account call); scripted registry advisor answer",
+          "commandOrRunRef": "node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (548/548); node scripts/release-artifact.mjs (9/9); node --test tests/advisor-v2.test.mjs tests/advisor-v2-extension.test.mjs tests/installer.test.mjs tests/effective-config.test.mjs (57/57); node --test tests/installer.test.mjs tests/d4-d5-kit.test.mjs (32/32); MCODE_BIN=/tmp/deepstack-r2-mcode/prefix/bin/mcode node docs/evidence/v0.3.15/run-r2-host-smoke.mjs --out docs/evidence/v0.3.15/r2-host-smoke.json (r2Gate PASS, ok true, piFamilyOk true, mcodeCli PASS: plugin list 0.3.14/14 skills/1 MCP, headless OK, /deepstack five-field routing probe, --session token recall, real-gateway MCP project_query ok/UNLOCKED/10 tools, ACP goal create+session/load recovery across process restart, upgrade 0.3.15/rollback 0.3.14/uninstall NOT_INSTALLED; Pi CLI upgrade/rollback added); evidence docs/evidence/v0.3.15/r2-host-smoke.json and docs/evidence/v0.3.15/r2-stage-evidence.md; independent review verifier task bg_9b9a5932-8c5b-48cc-8032-6039140e7bed",
+          "observedAt": "2026-12-16T08:15:09.915Z",
+          "result": "PASS",
+          "residual": "MCode CLI 0.8.8 exercised in isolated prefix/HOME via MCODE_BIN (not system-wide); model turns via local gateway with placeholder MiniMax key (real MiniMax account/managed model path not exercised); Goal verified via ACP create + session/load read-back across process restart (not goal execution/progression); Skills verified via plugin skill count + /deepstack routing probe (not all 14 full workflows); host smoke installs from repo source and a 0.3.15 clone, not a published npm tarball (release-artifact validates packaged artifact separately 9/9); host LLM probes can be non-deterministic and report FAIL truthfully (P2, see independentReview). Installer backups moved to agentDir root after real MCode CLI showed plugins/.deepstack.previous was discovered as an old installed plugin; regression tests assert old path absent.",
           "independentReview": {
             "verdict": "PASS_WITH_COMMENTS",
-            "reviewerRef": "verifier task bg_df20e695-4765-4b39-874b-6a8726c93ba3",
+            "reviewerRef": "verifier task bg_9b9a5932-8c5b-48cc-8032-6039140e7bed",
             "p0": 0,
             "p1": 0,
-            "p2": [],
+            "p2": [
+              "Host smoke LLM probes can be non-deterministic (independent rerun hit skill-probe limit_exceeded and session first-turn non-succeeded); the script truthfully returned r2Gate FAIL/exit 1 and directed retest passed; raise probe budgets/retries or separate infrastructure vs model variance in a later cleanup.",
+              "r2Gate label branch records BLOCKED with empty blockedReasons instead of FAIL when mcodeCli PASS but piFamilyOk is false; ok remains false so no false PASS."
+            ],
             "p3": [
-              "Latent rollback edge for a future version that adds a new current-only skill: rollbackAgentResourceConflicts only scans backupResources.skills while restoreAgentResources removes all current owned skills; unreachable for 0.3.14<->0.3.15 because both ship the same 14 skill names."
+              "Backup regression test path.dirname(backupDir) assertion is tautological; effective coverage comes from plan path and old-path absence assertions.",
+              "Pi-Web smoke does not isolate HOME (only PI_CODING_AGENT_DIR); no ~/.pi writes observed.",
+              "providerConfigured is not included in allOk (currently true).",
+              "sessionRecovery does not record first-turn status (diagnostics only)."
             ],
             "reviewHistory": [
               "bg_dfd7f34d-b5b5-454d-a3b7-084c21f02b03 on 4de5616: FAIL (4 P1: Pi step counting, Pi cross-version upgrade blocked by docs, rollback missing agentDir resources, MiniMax upgrade failure recovery)",
               "bg_069169c7-d665-44f1-98df-9820f1cbc7a0 on 59b2cdf: FAIL (prior 4 P1 fixed; 2 new P1: uninstall path traversal, rollback overwrote unmanaged/modified resources; 1 P2 native tool removed)",
               "bg_92794151-45b4-4634-a96f-54bbde3ea964 on 7753c99: PASS_WITH_COMMENTS (all prior fixes verified; 2 narrow P2: owned-skill local edit rollback, native tool in corrupt state)",
-              "bg_df20e695-4765-4b39-874b-6a8726c93ba3 on c846fd8: PASS_WITH_COMMENTS (both residual P2 fixed; no new P0/P1/P2; one latent P3)"
+              "bg_df20e695-4765-4b39-874b-6a8726c93ba3 on c846fd8: PASS_WITH_COMMENTS (both residual P2 fixed; no new P0/P1/P2; one latent P3)",
+              "bg_9b9a5932-8c5b-48cc-8032-6039140e7bed on aca1d7f (code/script candidate de8c9fe): PASS_WITH_COMMENTS (backup relocation root cause fixed and independently reproduced with real MCode CLI 0.8.8; MCode native install/Skills/MCP/headless/session/ACP goal recovery/lifecycle verified; verify 31/31, full 548/548, targeted 32/32, release-artifact 9/9; 1 record-only P1 stale matrix/stage evidence resolved in this update; 2 P2 script probe flakiness and r2Gate label; 4 P3 notes; reviewer accepted de8c9fe as R2 final candidate; AC-02 PASS, AC-05 PASS)"
             ]
           }
         }
@@ -169,28 +176,35 @@
       "evidence": [
         {
           "id": "R2-AC-05",
-          "candidateSha": "8182aad6270091f60b96becf021062dc06b7ee5b",
-          "candidateTree": "175283e5f9220d6cc5d72c724c2dbc072eb4c5a2",
-          "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; macOS darwin arm64, Node v26.13.0; MCode CLI absent",
-          "modelIdentityIfApplicable": "magpie/group/gm via Pi configured local gateway profile (real model turns); advisor answers scripted in smoke, no separate advisor model call",
-          "commandOrRunRef": "node --test tests/advisor-v2.test.mjs tests/advisor-v2-extension.test.mjs tests/installer.test.mjs tests/effective-config.test.mjs (57 targeted pass); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (548/548); node docs/evidence/v0.3.15/run-r2-host-smoke.mjs (Pi 1.10.0 bounded-auto two turns: 4 extension commands, 14 skills, newTurnReset true, finalGate CLEARED twice, stepsThisTurn reset 1/1, totalSteps 2); independent review verifier task bg_df20e695-4765-4b39-874b-6a8726c93ba3",
-          "observedAt": "2026-12-16T06:59:46.500Z",
+          "candidateSha": "de8c9fe0b5c1cc15b10435059d2b4532285e2bb9",
+          "candidateTree": "014a866f7c9d133d204b5dc87fafb450d0d6dc73",
+          "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; MCode CLI 0.8.8 (isolated prefix); macOS darwin arm64, Node v26.13.0",
+          "modelIdentityIfApplicable": "magpie/group/gm via Pi configured local gateway profile (real model turns); advisor answers scripted in smoke, no separate advisor model call; MCode local model custom_provider:magpie/group/gm",
+          "commandOrRunRef": "node --test tests/advisor-v2.test.mjs tests/advisor-v2-extension.test.mjs tests/installer.test.mjs tests/effective-config.test.mjs (57/57); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (548/548); node docs/evidence/v0.3.15/run-r2-host-smoke.mjs (Pi 1.10.0 bounded-auto two turns: 4 extension commands, 14 skills, newTurnReset true, finalGate CLEARED twice, stepsThisTurn reset 1/1, totalSteps 2); independent review verifier task bg_9b9a5932-8c5b-48cc-8032-6039140e7bed",
+          "observedAt": "2026-12-16T08:15:09.915Z",
           "result": "PASS",
-          "residual": "Advisor V2 is off by default; extension owner real-host smoke used one assistant message per turn with --no-tools; multi-message/tool-loop step counting and dedupe are covered by extension tests and independent probes against real Pi 1.10.0 AssistantMessage shape; native owner preference and native advisor_consult preservation are unit/mock verified only (no real host native advisor tool observed); live host smoke advisor answer was a scripted registry answer, not a separate advisor model call; Pi host settlement is not hard-blocked by a formal delivery-gate API (finalGate BLOCKED is surfaced in state/UI); MCode runtime advisor path untested (AC-02 BLOCKED).",
+          "residual": "Advisor V2 is off by default; extension owner real-host smoke used one assistant message per turn with --no-tools; multi-message/tool-loop step counting and dedupe are covered by extension tests and independent probes against real Pi 1.10.0 AssistantMessage shape; native owner preference and native advisor_consult preservation are unit/mock verified only (no real host native advisor tool observed); live host smoke advisor answer was a scripted registry answer, not a separate advisor model call; Pi host settlement is not hard-blocked by a formal delivery-gate API (finalGate BLOCKED is surfaced in state/UI); MCode runtime advisor path / native --advisor was not exercised (DeepStack MCode plugin adds skills/MCP/MiniApp only and no second advisor loop).",
           "independentReview": {
             "verdict": "PASS_WITH_COMMENTS",
-            "reviewerRef": "verifier task bg_df20e695-4765-4b39-874b-6a8726c93ba3",
+            "reviewerRef": "verifier task bg_9b9a5932-8c5b-48cc-8032-6039140e7bed",
             "p0": 0,
             "p1": 0,
-            "p2": [],
+            "p2": [
+              "Host smoke LLM probes can be non-deterministic (independent rerun hit skill-probe limit_exceeded and session first-turn non-succeeded); the script truthfully returned r2Gate FAIL/exit 1 and directed retest passed; raise probe budgets/retries or separate infrastructure vs model variance in a later cleanup.",
+              "r2Gate label branch records BLOCKED with empty blockedReasons instead of FAIL when mcodeCli PASS but piFamilyOk is false; ok remains false so no false PASS."
+            ],
             "p3": [
-              "Latent rollback edge for a future version that adds a new current-only skill: rollbackAgentResourceConflicts only scans backupResources.skills while restoreAgentResources removes all current owned skills; unreachable for 0.3.14<->0.3.15 because both ship the same 14 skill names."
+              "Backup regression test path.dirname(backupDir) assertion is tautological; effective coverage comes from plan path and old-path absence assertions.",
+              "Pi-Web smoke does not isolate HOME (only PI_CODING_AGENT_DIR); no ~/.pi writes observed.",
+              "providerConfigured is not included in allOk (currently true).",
+              "sessionRecovery does not record first-turn status (diagnostics only)."
             ],
             "reviewHistory": [
               "bg_dfd7f34d-b5b5-454d-a3b7-084c21f02b03 on 4de5616: FAIL (4 P1: Pi step counting, Pi cross-version upgrade blocked by docs, rollback missing agentDir resources, MiniMax upgrade failure recovery)",
               "bg_069169c7-d665-44f1-98df-9820f1cbc7a0 on 59b2cdf: FAIL (prior 4 P1 fixed; 2 new P1: uninstall path traversal, rollback overwrote unmanaged/modified resources; 1 P2 native tool removed)",
               "bg_92794151-45b4-4634-a96f-54bbde3ea964 on 7753c99: PASS_WITH_COMMENTS (all prior fixes verified; 2 narrow P2: owned-skill local edit rollback, native tool in corrupt state)",
-              "bg_df20e695-4765-4b39-874b-6a8726c93ba3 on c846fd8: PASS_WITH_COMMENTS (both residual P2 fixed; no new P0/P1/P2; one latent P3)"
+              "bg_df20e695-4765-4b39-874b-6a8726c93ba3 on c846fd8: PASS_WITH_COMMENTS (both residual P2 fixed; no new P0/P1/P2; one latent P3)",
+              "bg_9b9a5932-8c5b-48cc-8032-6039140e7bed on aca1d7f (code/script candidate de8c9fe): PASS_WITH_COMMENTS (backup relocation root cause fixed and independently reproduced with real MCode CLI 0.8.8; MCode native install/Skills/MCP/headless/session/ACP goal recovery/lifecycle verified; verify 31/31, full 548/548, targeted 32/32, release-artifact 9/9; 1 record-only P1 stale matrix/stage evidence resolved in this update; 2 P2 script probe flakiness and r2Gate label; 4 P3 notes; reviewer accepted de8c9fe as R2 final candidate; AC-02 PASS, AC-05 PASS)"
             ]
           }
         }
@@ -331,5 +345,5 @@
     "research": "c8dee7ce86d2b9050d91b54b67934c43becd7e23",
     "hostVerification": "f6dd992b7fcd4bbdc0a9506c84ac27855bd255a7"
   },
-  "updatedAt": "2026-12-16T06:59:46.500Z"
+  "updatedAt": "2026-12-16T08:15:09.915Z"
 }
