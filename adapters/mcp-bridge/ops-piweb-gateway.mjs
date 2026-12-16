@@ -50,6 +50,12 @@ function writeJsonAtomic(filePath, data) {
 
 const MAX_SSE_RETRIES = 3;
 
+// IPv6 literal hosts need brackets in URLs: http://[::1]:8791, never http://::1:8791.
+export function loopbackBaseUrl(host, port) {
+  const authority = String(host).includes(":") ? `[${host}]` : host;
+  return `http://${authority}:${port}`;
+}
+
 export function createOpsPiWebGateway({
   repoRoot,
   piWebBaseUrl,
@@ -1251,7 +1257,7 @@ export function createOpsPiWebGateway({
       server.once('error', reject);
       server.listen(listenPort, listenHost, () => {
         const addr = server.address();
-        resolve({ host: listenHost, port: addr.port, baseUrl: `http://${listenHost}:${addr.port}` });
+        resolve({ host: listenHost, port: addr.port, baseUrl: loopbackBaseUrl(listenHost, addr.port) });
       });
     }),
     stop: async () => {

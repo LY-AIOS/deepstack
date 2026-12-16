@@ -6,7 +6,7 @@
 - **版本**：`0.3.14`
 - **Tarball**：`ly-aios-deepstack-0.3.14.tgz`（由 `npm pack` 构建，共 127 文件；以实际门禁记录为准）
 - **完整性记录**：`docs/evidence/v0.3.14/release-artifact.json`（tarball SHA-256、逐文件字节数与 SHA-256、全部检查项）
-- **发布状态**：候选版本已通过本地门禁与 CI 后达到 READY_FOR_RELEASE；正式 Tag、GitHub Release 与 `npm publish` 需显式授权后执行，本候选不覆盖 v0.3.13 的历史 Tag 与 Release 附件。
+- **发布状态**：候选版本达到 READY_FOR_RELEASE 需以该候选提交上的本地门禁（`verify`、`offline-bench`、`release-artifact`）与四环境 exact-SHA CI 全部通过为准（验收记录见 DeepStack Issue #36 评论）；正式 Tag、GitHub Release 与 `npm publish` 需显式授权后执行，本候选不覆盖 v0.3.13 的历史 Tag 与 Release 附件。
 
 ## 2. 校验制品完整性
 

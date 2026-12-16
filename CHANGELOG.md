@@ -14,8 +14,8 @@
 ### Fixed
 
 - **Issue #36 正式 tarball 不完整**：`package.json` 的 `files` 纳入 `.claude-plugin/`、`.zcode-plugin/` 及 Skill 引用闭包的 7 份文档（`HOST-CAPABILITIES`、`HOST-ACCEPTANCE`、`HOST-VALIDATION`、`MODEL-POLICY`、`ENGINEERING-GOVERNANCE`、`TASK-ENVELOPE`、`VERIFICATION`）与 `CHANGELOG.md`；不打包 `docs/evidence/`、`tests/`、`fixtures/`、`templates/` 等非运行时材料，保持单一权威 `skills/`。修复前 v0.3.13 正式 tarball（SHA256 `bee8c05c32c081cb4142c51ffecf8ec950b443ae7b08e12be9cb4f8cf057d762`，115 文件）在解包根 `check-plugin` 报 12 ERROR；修复后解包根为 `OK plugin manifests=3 skills=14 route_cases=10`。
-- **不可运行的公开 CLI 入口**：从 `bin` 移除依赖 `tests/`、`fixtures/` 与 CI 工作流的 `deepstack-verify`；`scripts/verify.mjs` 在非源码树中显式返回 `status:"SOURCE_REPOSITORY_ONLY"`（退出码 2）并指向制品门禁，不再留下模糊崩溃的入口。
-- **Issue #35 网关库层纵深约束**：`createOpsPiWebGateway` 库层直接拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（仅允许 `127.0.0.1` / `::1` / `localhost`），并新增反例测试；正式入口 `serve-gateway` 配置层约束保持不变。
+- **不可运行的公开入口**：从 `bin` 移除依赖 `tests/`、`fixtures/` 与 CI 工作流的 `deepstack-verify`；`scripts/verify.mjs` 在非源码树中显式返回 `status:"SOURCE_REPOSITORY_ONLY"`（退出码 2）并指向制品门禁；`package.json` 的 `scripts` 仅保留在源码树与安装包内都可运行的 `check-plugin` / `release-artifact` / `bench`（开发期全量 `verify` 与测试直接运行 `node scripts/verify.mjs` / `node --test tests/*.test.mjs`）。
+- **Issue #35 网关库层纵深约束**：`createOpsPiWebGateway` 库层直接拒绝非 `isolated-experimental-lab` 环境与非回环监听 host（仅允许 `127.0.0.1` / `::1` / `localhost`），IPv6 回环的 `baseUrl` 正确格式化为 `http://[::1]:port`，并新增反例测试；正式入口 `serve-gateway` 配置层约束保持不变。
 
 ### Changed
 

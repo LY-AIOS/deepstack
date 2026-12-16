@@ -83,3 +83,35 @@ test('import closure rejects unresolved relative and external bare imports', () 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('release artifact gate fails closed on an incomplete tarball', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-broken-tgz-'));
+  try {
+    const src = path.join(dir, 'src', 'package');
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({
+      name: '@ly-aios/deepstack',
+      version: '0.3.14',
+      type: 'module',
+      bin: { 'deepstack-verify': './scripts/verify.mjs' },
+    }), 'utf8');
+    const tgz = path.join(dir, 'broken.tgz');
+    const tarRes = spawnSync('tar', ['-czf', tgz, '-C', path.join(dir, 'src'), 'package'], { encoding: 'utf8', shell: false });
+    assert.equal(tarRes.status, 0, tarRes.stderr);
+    const res = spawnSync(process.execPath, [path.join(root, 'scripts/release-artifact.mjs'), '--tgz', tgz], {
+      cwd: root,
+      encoding: 'utf8',
+      timeout: 120_000,
+      shell: false,
+    });
+    assert.equal(res.status, 1, (res.stderr || '') + (res.stdout || ''));
+    const payload = JSON.parse(res.stdout);
+    assert.equal(payload.ok, false);
+    const failed = payload.checks.filter((check) => !check.ok).map((check) => check.name);
+    for (const name of ['check-plugin', 'cli-entries', 'artifact-contents', 'piweb-extension-and-skills']) {
+      assert.ok(failed.includes(name), `expected failed check ${name}, got ${failed.join(',')}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

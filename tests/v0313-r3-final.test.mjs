@@ -7,7 +7,7 @@ import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { cleanGitEnv, spawnGit } from '../lib/git-env.mjs';
-import { createOpsPiWebGateway } from '../adapters/mcp-bridge/ops-piweb-gateway.mjs';
+import { createOpsPiWebGateway, loopbackBaseUrl } from '../adapters/mcp-bridge/ops-piweb-gateway.mjs';
 import { runLiveAdvisorConsult } from '../adapters/mcp-bridge/advisor-runner.mjs';
 import {
   ADVISOR_RESPONSE_LIMITS,
@@ -480,6 +480,9 @@ test('R35 gateway library rejects non-loopback listen host and non-isolated envi
     await assert.rejects(() => gateway.start({ host: '192.168.1.10' }), /loopback-host-required/);
     const started = await gateway.start();
     assert.equal(started.host, '127.0.0.1');
+    assert.equal(started.baseUrl, `http://127.0.0.1:${started.port}`);
+    assert.equal(loopbackBaseUrl('::1', 8791), 'http://[::1]:8791');
+    assert.equal(loopbackBaseUrl('127.0.0.1', 8791), 'http://127.0.0.1:8791');
     await gateway.stop();
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });

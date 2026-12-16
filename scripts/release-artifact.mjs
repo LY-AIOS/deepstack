@@ -454,7 +454,23 @@ export async function runArtifactGate({ tgzPath = null, outPath = null } = {}) {
         return { ok: true, detail: path.basename(tgz) };
       });
     }
-    if (!tgz) throw new Error("no tarball to verify");
+    if (!tgz) {
+      const failureBody = {
+        schema: 1,
+        gate: "release-artifact",
+        ok: false,
+        version: null,
+        tarball: null,
+        checks,
+        files: [],
+      };
+      if (outPath) {
+        const absOut = path.resolve(outPath);
+        fs.mkdirSync(path.dirname(absOut), { recursive: true });
+        fs.writeFileSync(absOut, `${JSON.stringify(failureBody, null, 2)}\n`, "utf8");
+      }
+      return { ...failureBody, files: "0 files" };
+    }
     const tgzBuffer = fs.readFileSync(tgz);
     const unpackDir = path.join(tmpRoot, "unpack");
     fs.mkdirSync(unpackDir, { recursive: true });
