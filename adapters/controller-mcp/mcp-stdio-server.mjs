@@ -47,10 +47,10 @@ export function createControllerMcpRouter({
     if (!sdkPromise) {
       sdkPromise = (async () => {
         const dsDir = await resolveDeepstackStateDirAsync(root);
-        const storeDir = dsDir ? path.join(dsDir, 'controller') : path.join(root, '.deepstack-controller-missing');
+        if (!dsDir) return { dsDir: null, sdk: null };
         return {
           dsDir,
-          sdk: createControllerSdk({ provider, identity, storeDir, ...(now ? { now } : {}) }),
+          sdk: createControllerSdk({ provider, identity, storeDir: path.join(dsDir, 'controller'), ...(now ? { now } : {}) }),
         };
       })();
     }
@@ -82,6 +82,16 @@ export function createControllerMcpRouter({
 
   async function callTool(name, args = {}) {
     const { sdk, dsDir } = await getSdk();
+    if (!sdk) {
+      if (name === 'controller_status') {
+        return {
+          ok: true, stateAvailable: false, repoRoot: root,
+          provider: { id: 'local', kind: 'local', status: 'DISCONNECTED', reason: 'repository-state-dir-unavailable', lastSyncAt: null },
+          identity, capabilities: null, receipts: [], approvals: [],
+        };
+      }
+      return { ok: false, reason: 'repository-state-dir-unavailable' };
+    }
     if (name === 'controller_status') {
       const snap = await sdk.snapshot({ receiptLimit: args.limit ?? 20 });
       return { ok: true, ...snap, repoRoot: root, stateAvailable: Boolean(dsDir) };

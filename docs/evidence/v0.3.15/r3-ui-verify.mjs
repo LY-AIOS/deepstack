@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalizeWorkbenchView } from '../../../lib/workbench-view.mjs';
 
@@ -24,6 +25,15 @@ const PLAYWRIGHT_CANDIDATES = [
   process.env.PLAYWRIGHT_MODULE,
   '/Users/pwl/.npm/_npx/9833c18b2d85bc59/node_modules/playwright/index.mjs',
 ].filter(Boolean);
+
+function gitOutput(args) {
+  const res = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', shell: false, timeout: 30_000 });
+  return res.status === 0 ? String(res.stdout || '').trim() : null;
+}
+const CANDIDATE_SHA = process.env.CANDIDATE_SHA || gitOutput(['rev-parse', 'HEAD']) || null;
+const CANDIDATE_TREE = process.env.CANDIDATE_TREE || gitOutput(['rev-parse', 'HEAD^{tree}']) || null;
+const WORKTREE_CLEAN = (process.env.CANDIDATE_CLEAN ? process.env.CANDIDATE_CLEAN === 'true' : null)
+  ?? (gitOutput(['status', '--porcelain']) === '');
 
 const SHA = 'a1b2c3d4e5f6'.padEnd(40, '0');
 const TREE_A = 'e4f5a6b7c8d9'.padEnd(40, '1');
@@ -767,12 +777,17 @@ async function main() {
     server.close();
   }
 
+  assertions.push({
+    name: 'candidate.bound-to-head-tree',
+    pass: /^[0-9a-f]{40}$/.test(CANDIDATE_SHA || '') && /^[0-9a-f]{40}$/.test(CANDIDATE_TREE || '') && WORKTREE_CLEAN === true,
+    observed: { sha: CANDIDATE_SHA, tree: CANDIDATE_TREE, workingTreeClean: WORKTREE_CLEAN },
+  });
   const failed = assertions.filter((a) => !a.pass);
   const report = {
     schema: 1,
     stage: 'R3',
     generatedAt: new Date().toISOString(),
-    candidate: { sha: process.env.CANDIDATE_SHA || null, tree: process.env.CANDIDATE_TREE || null },
+    candidate: { sha: CANDIDATE_SHA, tree: CANDIDATE_TREE, workingTreeClean: WORKTREE_CLEAN },
     runtime: { node: process.version, chrome: CHROME, playwright: PLAYWRIGHT_CANDIDATES[0] || null, module: 'lib/workbench-view.mjs + extensions/deepstack-pi/web/workbench.js' },
     summary: { assertions: assertions.length, passed: assertions.length - failed.length, failed: failed.length, screenshots: screenshots.length, consoleErrors: consoleErrors.length, pageErrors: pageErrors.length },
     ok: failed.length === 0 && consoleErrors.length === 0 && pageErrors.length === 0,

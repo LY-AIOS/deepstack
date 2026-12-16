@@ -264,6 +264,31 @@ test('R3 Controller SDK external provider: timeout=>unknown, idempotent replay, 
     assert.equal(stale.receipt.reason, 'stale-attempt');
     assert.equal(transport.state.executed.length, 0);
 
+    // expected.revision is validated and a stale revision is rejected before execute.
+    transport.state.inspect = { exists: true, attempt: 3, revision: 'rev-3' };
+    const badRevisionShape = await sdk.submit({
+      commandId: 'ext-bad-rev-shape', kind: 'message', target: { taskId: 'T-1', attempt: 3 },
+      payload: { instruction: 'bad shape' }, expected: { attempt: 3, revision: { bad: true } },
+    });
+    assert.equal(badRevisionShape.ok, false);
+    assert.equal(badRevisionShape.receipt.reason, 'invalid-expected-revision');
+    const staleRevision = await sdk.submit({
+      commandId: 'ext-stale-rev', kind: 'message', target: { taskId: 'T-1', attempt: 3 },
+      payload: { instruction: 'old rev' }, expected: { attempt: 3, revision: 'rev-2' },
+    });
+    assert.equal(staleRevision.ok, false);
+    assert.equal(staleRevision.receipt.reason, 'stale-revision');
+    assert.equal(staleRevision.receipt.detail.currentRevision, 'rev-3');
+    transport.state.inspect = { exists: true, attempt: 3 };
+    const missingRevision = await sdk.submit({
+      commandId: 'ext-missing-rev', kind: 'message', target: { taskId: 'T-1', attempt: 3 },
+      payload: { instruction: 'no rev' }, expected: { attempt: 3, revision: 'rev-3' },
+    });
+    assert.equal(missingRevision.ok, false);
+    assert.equal(missingRevision.receipt.reason, 'stale-revision');
+    assert.equal(missingRevision.receipt.detail.currentRevision, null);
+    assert.equal(transport.state.executed.length, 0);
+
     // Timeout during execute => UNKNOWN, not failure; replay never re-executes.
     transport.state.executeOutcome = { throwCode: 'ETIMEDOUT' };
     const timeout = await sdk.submit({
@@ -482,6 +507,25 @@ test('R3 Controller MCP stdio: tool list, real JSON-RPC propose/receipts, role d
     assert.equal(denied[0].result.isError, true);
     const deniedBody = JSON.parse(denied[0].result.content[0].text);
     assert.equal(deniedBody.receipt.reason, 'role-not-controller');
+
+    // A non-git directory without state must be rejected without writing any stray directory.
+    const nonGit = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-mcp-nogit-'));
+    try {
+      const noState = await runMcpServer({ DEEPSTACK_CONTROLLER_REPO: nonGit, DEEPSTACK_CONTROLLER_ROLE: 'Controller' }, [
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'controller_propose', arguments: {
+          commandId: 'mcp-nogit-1', target: { taskId: 'T-nogit', attempt: null }, payload: { goal: 'g', scope: '', acceptance: '' },
+        } } },
+        { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'controller_status', arguments: {} } },
+      ], 2);
+      const proposeNoState = JSON.parse(noState[0].result.content[0].text);
+      assert.equal(proposeNoState.ok, false);
+      assert.equal(proposeNoState.reason, 'repository-state-dir-unavailable');
+      const statusNoState = JSON.parse(noState[1].result.content[0].text);
+      assert.equal(statusNoState.stateAvailable, false);
+      assert.deepEqual(fs.readdirSync(nonGit), [], 'rejected MCP call must not create stray files');
+    } finally {
+      fs.rmSync(nonGit, { recursive: true, force: true });
+    }
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }
@@ -636,6 +680,104 @@ test('R3 Workbench shared projection: deterministic local/terminal semantics, mi
   assert.match(remoteTerminal, /cmd-unknown-1/);
   assert.match(remoteTerminal, /state=unknown/);
   assert.match(remoteTerminal, /delivered=no/);
+});
+
+test('R3 Workbench projection: unbound, stale or conflicting PASS is never current PASS (local and remote)', () => {
+  const treeA = 'e4f5a6b'.padEnd(40, '1');
+  const treeB = '000ffff'.padEnd(40, '2');
+  const localBase = {
+    now: '2026-12-16T00:00:00.000Z', version: '0.3.15', host: 'pi-web', repoRoot: '/repo', sessionId: 'sess-1',
+    envelope: { taskId: 'task-1', title: 'Task', status: 'terminal', attempt: 1, candidateHead: 'a'.repeat(40), candidateTree: treeA, taskSessionBound: true },
+    lease: { status: 'LOCKED', held: true, owner: 'agent-1' },
+    settings: { connectors: { github: false, ops: false } },
+  };
+
+  // Local upstream already said PASS, but binding is unverified/unbound => downgrade both checks.
+  const localUnbound = normalizeWorkbenchView({
+    ...localBase,
+    quality: {
+      ci: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'unverified-tree' },
+      review: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'unbound-external' },
+    },
+  });
+  const localCi = localUnbound.local.quality.checks.find((c) => c.id === 'ci');
+  const localReview = localUnbound.local.quality.checks.find((c) => c.id === 'review');
+  assert.equal(localCi.status, 'UNKNOWN');
+  assert.equal(localCi.rawStatus, 'PASS');
+  assert.equal(localReview.status, 'UNKNOWN');
+  assert.equal(localReview.rawStatus, 'PASS');
+  assert.equal(localUnbound.local.quality.mismatch.detected, true);
+  assert.ok(localUnbound.local.quality.warnings.includes('evidence-mismatch'));
+  assert.ok(localUnbound.local.quality.warnings.includes('historical-ci-pass-not-current'));
+  assert.equal(localUnbound.semantic.evidenceMismatch, true);
+  assert.notEqual(localUnbound.local.overview.stage.verification, 'done');
+  assert.notEqual(localUnbound.local.overview.stage.review, 'done');
+
+  // Bound PASS stays PASS; a conflicting evidence tree downgrades only the conflicting check.
+  const localBound = normalizeWorkbenchView({
+    ...localBase,
+    quality: {
+      ci: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+      review: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+    },
+  });
+  assert.equal(localBound.local.quality.checks.find((c) => c.id === 'ci').status, 'PASS');
+  assert.equal(localBound.local.quality.mismatch.detected, false);
+  const localTreeConflict = normalizeWorkbenchView({
+    ...localBase,
+    quality: {
+      ci: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+      review: { rawStatus: 'PASS', effectiveStatus: 'PASS', binding: 'bound' },
+    },
+    verification: { reviewRecord: { rawStatus: 'PASS', status: 'PASS', binding: 'bound', candidateTree: treeB } },
+  });
+  assert.equal(localTreeConflict.local.quality.checks.find((c) => c.id === 'review').status, 'UNKNOWN');
+  assert.equal(localTreeConflict.local.quality.mismatch.detected, true);
+  assert.notEqual(localTreeConflict.local.overview.stage.review, 'done');
+
+  // Connected remote view with unbound and stale PASS must also fail closed.
+  const controller = {
+    configured: true,
+    provider: { id: 'ops', kind: 'external', status: 'CONNECTED', lastSyncAt: '2026-12-16T00:00:00.000Z' },
+    identity: { role: 'Controller', clientId: 'controller-1', hostId: 'pi-web' },
+    capabilities: Object.fromEntries(COMMAND_KINDS.map((k) => [k, { supported: true }])),
+  };
+  const remoteBound = normalizeWorkbenchView({
+    ...localBase, viewMode: 'remote', controller,
+    remoteData: {
+      updatedAt: '2026-12-16T00:00:00.000Z',
+      quality: { candidateTree: treeA, checks: [
+        { id: 'ci', status: 'PASS', rawStatus: 'PASS', binding: 'bound' },
+        { id: 'review', status: 'PASS', rawStatus: 'PASS', binding: 'bound' },
+      ] },
+    },
+  });
+  assert.equal(remoteBound.remote.quality.checks.find((c) => c.id === 'ci').status, 'PASS');
+  assert.equal(remoteBound.remote.quality.mismatch.detected, false);
+  assert.equal(remoteBound.states.evidenceMismatch, false);
+
+  for (const binding of ['unbound-external', 'unverified-tree', 'stale-tree']) {
+    const remoteBad = normalizeWorkbenchView({
+      ...localBase, viewMode: 'remote', controller,
+      remoteData: {
+        updatedAt: '2026-12-16T00:00:00.000Z',
+        quality: { candidateTree: treeA, evidenceTree: treeB, checks: [
+          { id: 'ci', status: 'PASS', rawStatus: 'PASS', binding },
+          { id: 'review', status: 'PASS', rawStatus: 'PASS', binding },
+        ] },
+      },
+    });
+    const rCi = remoteBad.remote.quality.checks.find((c) => c.id === 'ci');
+    const rReview = remoteBad.remote.quality.checks.find((c) => c.id === 'review');
+    assert.equal(rCi.status, 'UNKNOWN', binding);
+    assert.equal(rCi.rawStatus, 'PASS', binding);
+    assert.equal(rReview.status, 'UNKNOWN', binding);
+    assert.equal(remoteBad.remote.quality.mismatch.detected, true, binding);
+    assert.ok(remoteBad.remote.quality.evidenceWarnings.includes('evidence-mismatch'), binding);
+    assert.equal(remoteBad.states.evidenceMismatch, true, binding);
+    const terminal = renderWorkbenchTerminal(remoteBad, { locale: 'en' });
+    assert.match(terminal, /EVIDENCE_MISMATCH/);
+  }
 });
 
 async function openPiWebWorkbench(repo, options = {}) {

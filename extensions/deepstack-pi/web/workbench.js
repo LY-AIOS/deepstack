@@ -1082,7 +1082,17 @@ export default function workbenchCard(card) {
     return { text: d.pending, tone: 'warn' };
   }
 
-  function attentionText(code, d) {
+  function attentionText(code, d, detail) {
+    if (code === 'recovery-problems' && Array.isArray(detail)) {
+      if (detail.includes('review-identity-caller-declared')) {
+        return lang === 'en'
+          ? 'Reviewer identity is caller-declared (experimental), not independent proof.'
+          : '评审身份为调用方声明（caller-declared）；仅作实验性参考，不构成独立证明。';
+      }
+      if (detail.includes('ci-evidence-unbound')) {
+        return lang === 'en' ? 'CI evidence is unbound to the current task/candidate.' : 'CI 证据未绑定到当前任务或候选。';
+      }
+    }
     const map = {
       'evidence-mismatch': lang === 'en' ? 'Evidence does not match the current candidate; effective verdict is UNKNOWN.' : '证据与当前候选不匹配；当前有效结论为 UNKNOWN。',
       'ci-not-passed': lang === 'en' ? 'CI is not a current PASS; acceptance cannot be claimed.' : 'CI 尚未通过；不能宣称验收通过。',
@@ -1135,7 +1145,7 @@ export default function workbenchCard(card) {
     const attentionCard = el('div', { class: 'ds-card ds-card-surface' },
       el('div', { class: 'ds-card-title', text: d.attention }),
       ...(attention.length
-        ? attention.map((a) => el('div', { class: 'ds-v', style: 'margin-top:4px', text: attentionText(a.code, d) }))
+        ? attention.map((a) => el('div', { class: 'ds-v', style: 'margin-top:4px', text: attentionText(a.code, d, a.detail) }))
         : [el('div', { class: 'ds-muted', text: '—' })]),
     );
     const actions = el('div', { class: 'ds-actions-row' },
@@ -1453,7 +1463,7 @@ export default function workbenchCard(card) {
     const attentionCard = el('div', { class: 'ds-card ds-card-surface' },
       el('div', { class: 'ds-card-title', text: d.attentionRequired }),
       ...(attention.length
-        ? attention.map((a) => el('div', { class: 'ds-v', text: a.detail || attentionText(a.code, d) }))
+        ? attention.map((a) => el('div', { class: 'ds-v', text: (typeof a.detail === 'string' && a.detail) || attentionText(a.code, d, a.detail) }))
         : [el('div', { class: 'ds-muted', text: '—' })]),
     );
     return [el('div', null, ...header, subtitle), stats, projectList, attentionCard];

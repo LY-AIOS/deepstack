@@ -298,7 +298,11 @@ async function main() {
       const active = await f0.locator('#ds-open-settings.ds-settings-btn-active').count();
       if (!active) {
         await f0.locator('#ds-open-settings').click();
-        await page.waitForTimeout(250);
+        for (let i = 0; i < 50; i++) {
+          const f = await getFrame().catch(() => null);
+          if (f && await f.locator('#ds-open-settings.ds-settings-btn-active').count()) return f;
+          await page.waitForTimeout(100);
+        }
       }
       return getFrame();
     }
@@ -367,13 +371,30 @@ async function main() {
     check('ui.settings_entry', (await frame.locator('#ds-open-settings').count()) === 1, { count: await frame.locator('#ds-open-settings').count() });
     check('ui.subtitle_host_view_role', subtitle.includes('Pi-Web') && subtitle.includes('本地') && subtitle.includes('Local developer'), subtitle);
     check('ui.seed_task_and_model', overviewText.includes('DS-R1') && overviewText.includes('Attempt 1') && overviewText.includes('magpie/group/gm'), { taskId: overviewText.includes('DS-R1'), attempt: overviewText.includes('Attempt 1'), model: overviewText.includes('magpie/group/gm') });
+    check('ui.caller_declared_attention_explicit', overviewText.includes('caller-declared'), { mentionsCallerDeclared: overviewText.includes('caller-declared'), attention: overviewText.slice(Math.max(0, overviewText.indexOf('需要关注')), overviewText.indexOf('需要关注') + 120) });
 
+    const lightBg = await frame.evaluate(() => getComputedStyle(document.querySelector('.ds-wb')).backgroundColor);
     await screenshot('real-host-overview-default-full.png', { iframeOnly: false });
     await screenshot('real-host-overview-default.png');
     const defaultWidth = await panelWidth();
     const defaultFrameBox = await frameCenter();
     report.hostPanel = { defaultWidth, defaultFrameBox, resized: {} };
     await tabMetrics('default', { panel: defaultWidth, iframe: defaultFrameBox });
+    for (const tab of ['tasks', 'collaboration', 'quality', 'insights']) {
+      await frame.locator(`.ds-tab[data-tab="${tab}"]`).click();
+      await page.waitForTimeout(150);
+      await screenshot(`real-host-${tab}-default.png`);
+    }
+    await frame.locator('.ds-tab[data-tab="overview"]').click();
+    await page.waitForTimeout(150);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(250);
+    const darkBg = await frame.evaluate(() => getComputedStyle(document.querySelector('.ds-wb')).backgroundColor);
+    const darkLayout = await measureLayout();
+    check('theme.dark_emulated_palette_and_fit', darkBg !== lightBg && darkLayout.fitsViewport, { lightBg, darkBg, fitsViewport: darkLayout.fitsViewport });
+    await screenshot('real-host-overview-dark-default.png');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForTimeout(150);
 
     const w480 = await resizePanel(480);
     report.hostPanel.resized.near480 = { panelWidth: w480, iframe: await frameCenter() };
