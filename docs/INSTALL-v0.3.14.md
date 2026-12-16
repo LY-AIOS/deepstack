@@ -4,7 +4,8 @@
 
 - **包名**：`@ly-aios/deepstack`
 - **版本**：`0.3.14`
-- **Tarball**：`ly-aios-deepstack-0.3.14.tgz`（由 `npm pack` 构建，共 127 文件；以实际门禁记录为准）
+- **Tarball**：`ly-aios-deepstack-0.3.14.tgz`（由 `npm pack` 构建，共 127 文件，365948 字节）
+- **Tarball SHA-256**：`65744225f9eb2ef0a686c04f19d8dfe87a8d7e2f411168c1d51fcdb6e27ffe92`
 - **完整性记录**：`docs/evidence/v0.3.14/release-artifact.json`（tarball SHA-256、逐文件字节数与 SHA-256、全部检查项）
 - **宿主加载冒烟记录**：`docs/evidence/v0.3.14/host-artifact-smoke.json`（实际 tarball 的隔离 Pi-Web 0.22.2 安装/扩展加载/Skill 读取与 MiniMax 暂存冒烟；真实模型任务为 `NOT_RUN`，宿主能力保持 `HISTORICAL_ONLY`）
 - **发布状态**：v0.3.14 已正式发布（GitHub Tag/Release `v0.3.14`），本制品经本地门禁、四环境 exact-SHA CI 与独立复核验证后随 Release 附件发布；未覆盖 v0.3.13 的历史 Tag 与 Release 附件。

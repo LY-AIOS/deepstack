@@ -5,10 +5,10 @@
   "version": "0.3.14",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.14.tgz",
-    "bytes": 366004,
-    "sha256": "0b587bd04c1fcfba5f554de3a8dac56f4a578284a171b91d85a786ed2de1d340",
+    "bytes": 365948,
+    "sha256": "65744225f9eb2ef0a686c04f19d8dfe87a8d7e2f411168c1d51fcdb6e27ffe92",
     "unpackedFileCount": 127,
-    "unpackedBytes": 1278752
+    "unpackedBytes": 1278585
   },
   "checks": [
     {
@@ -78,8 +78,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 33506,
-      "sha256": "51a8bfc3aef1e34b3565d6b7b0b650389c2cb90b982ea09c304a17cfb38c3e08"
+      "bytes": 33461,
+      "sha256": "45a7db112004d7b7bf722b755cb257cbad89879403ff7f5aa6d5f9786cbe497f"
     },
     {
       "path": "LICENSE",
@@ -88,13 +88,13 @@
     },
     {
       "path": "README.en.md",
-      "bytes": 15293,
-      "sha256": "9ea1ab4adee8e857a5fa05d4b7f5483d2df068023204e9031cc47314a06cfeea"
+      "bytes": 15222,
+      "sha256": "a031d05d7e17e723fb1179408a7f8ef5845f43ba83676d2991a9eb88b70926de"
     },
     {
       "path": "README.md",
-      "bytes": 14548,
-      "sha256": "f6209cf52c8e199875039e0ca1aee34ef5cdbab0d57316e787910b4863bc3715"
+      "bytes": 14497,
+      "sha256": "3f027a4846e167bc105b855f2a073fbd4406c711d7e5976e5e1ba192e3000a42"
     },
     {
       "path": "adapters/mcp-bridge/advisor-runner.mjs",
