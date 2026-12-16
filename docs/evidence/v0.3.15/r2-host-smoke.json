@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "recordedAt": "2026-12-16T06:22:11.576Z",
+  "recordedAt": "2026-12-16T06:38:52.815Z",
   "candidate": {
-    "sha": "ce8b4009d902ed344a58afffd389a15d509017c4",
-    "tree": "bcda67578ffd0f5df919088e1a71f2bb29e2f20b"
+    "sha": "fd6e13c68bc4a53698d46a86ca321aa60e819276",
+    "tree": "88199b99b496ba45530c3c4d533f08ecf3adbcdf"
   },
   "hostPlatform": "darwin arm64, node v26.13.0",
   "piCli": {
