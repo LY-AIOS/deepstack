@@ -9,6 +9,7 @@ import {
   detectHosts,
   buildInstallPlan,
   installStatus,
+  isMinimaxUserProfilePath,
   MANAGED_MARKER,
 } from '../lib/installer.mjs';
 import { ENFORCED_PROTECTED_PATHS } from '../lib/effective-config.mjs';
@@ -143,7 +144,7 @@ test('detectHosts treats an existing default profile as shared Pi-family detecti
   assert.equal(pi.profile.source, 'default');
 });
 
-test('buildInstallPlan rejects invalid inputs and blocks unsupported native hosts', (t) => {
+test('buildInstallPlan rejects invalid inputs and reports minimax source blockers', (t) => {
   const source = tmpDir(t, 'ds-source-');
   writeFakeSource(source);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent');
@@ -164,8 +165,10 @@ test('buildInstallPlan rejects invalid inputs and blocks unsupported native host
   const mcode = buildInstallPlan({ host: 'minimax-code', agentDir, sourceRoot: source });
   assert.equal(mcode.ok, false);
   assert.equal(mcode.status, 'BLOCKED');
-  assert.deepEqual(mcode.blockers, ['host-install-not-supported-in-r1']);
-  assert.equal(mcode.targetDir, path.join(path.resolve(agentDir), 'extensions', 'deepstack-pi'));
+  assert.ok(mcode.blockers.includes('minimax-template-version-missing'));
+  assert.ok(mcode.blockers.includes('minimax-source-missing:skills'));
+  assert.equal(mcode.targetDir, path.join(path.resolve(agentDir), 'plugins', 'deepstack'));
+  assert.equal(mcode.backupDir, path.join(path.resolve(agentDir), 'plugins', '.deepstack.previous'));
   assert.equal(fs.existsSync(agentDir), false);
 });
 
@@ -287,7 +290,7 @@ test('buildInstallPlan pinned mode requires an immutable source and records git 
   assert.ok(dirty.blockers.includes('pinned-requires-immutable-source'));
 });
 
-test('installStatus distinguishes NOT_INSTALLED, UNMANAGED, INVALID and BLOCKED hosts', async (t) => {
+test('installStatus distinguishes NOT_INSTALLED, UNMANAGED and INVALID hosts for all targets', async (t) => {
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent');
   const notInstalled = await installStatus({ host: 'pi', agentDir });
   assert.equal(notInstalled.ok, true);
@@ -300,9 +303,10 @@ test('installStatus distinguishes NOT_INSTALLED, UNMANAGED, INVALID and BLOCKED 
   assert.equal((await installStatus({ host: 'nope', agentDir })).status, 'INVALID');
   assert.equal((await installStatus({ host: 'pi' })).reason, 'agent-dir-required');
   const mcode = await installStatus({ host: 'minimax-code', agentDir });
-  assert.equal(mcode.ok, false);
-  assert.equal(mcode.status, 'BLOCKED');
-  assert.equal(mcode.reason, 'host-status-not-supported-in-r1');
+  assert.equal(mcode.ok, true);
+  assert.equal(mcode.status, 'NOT_INSTALLED');
+  assert.equal(mcode.hostFamily, 'minimax');
+  assert.equal(mcode.targetDir, path.join(path.resolve(agentDir), 'plugins', 'deepstack'));
 
   const targetDir = path.join(agentDir, 'extensions', 'deepstack-pi');
   fs.mkdirSync(targetDir, { recursive: true });
@@ -445,7 +449,7 @@ test('CLI plan and dry-run install never write; --apply installs the native Pi e
   assert.ok(versionDrift.driftReasons.includes('core-version-drift'));
 });
 
-test('CLI install --apply refuses unmanaged targets without force and blocks unsupported hosts', (t) => {
+test('CLI install --apply refuses unmanaged targets without force and blocks incomplete minimax sources', (t) => {
   const source = tmpDir(t, 'ds-source-');
   writeFakeSource(source);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent');
@@ -480,7 +484,7 @@ test('CLI install --apply refuses unmanaged targets without force and blocks uns
   const mcodePayload = JSON.parse(mcode.stdout);
   assert.equal(mcodePayload.ok, false);
   assert.equal(mcodePayload.applied, false);
-  assert.ok(mcodePayload.plan.blockers.includes('host-install-not-supported-in-r1'));
+  assert.ok(mcodePayload.plan.blockers.includes('minimax-template-version-missing'));
   assert.equal(fs.existsSync(mcodeAgent), false);
 });
 
@@ -578,4 +582,215 @@ test('CLI pinned install verifies its build manifest in status and reports closu
   const missing = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
   assert.equal(missing.status, 'INSTALLED_DRIFT');
   assert.ok(missing.driftReasons.includes('build-manifest-missing'));
+
+  // A hand-edited pinned marker without deepstackRoot must not report healthy.
+  const markerPath = path.join(targetDir, MANAGED_MARKER);
+  const tampered = JSON.parse(fs.readFileSync(markerPath, 'utf8'));
+  delete tampered.deepstackRoot;
+  fs.writeFileSync(markerPath, JSON.stringify(tampered));
+  const noRoot = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(noRoot.status, 'INSTALLED_DRIFT');
+  assert.ok(noRoot.driftReasons.includes('source-root-missing'));
+});
+
+
+function cloneSource(t, { version = '0.3.14' } = {}) {
+  const dir = path.join(tmpDir(t, 'ds-clone-'), 'src');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const rel of ['skills', 'docs', 'evals', 'lib', 'adapters', 'scripts', 'extensions']) {
+    fs.cpSync(path.join(root, rel), path.join(dir, rel), { recursive: true });
+  }
+  for (const file of ['package.json', 'plugin.json']) {
+    fs.copyFileSync(path.join(root, file), path.join(dir, file));
+  }
+  const bump = (rel) => {
+    const p = path.join(dir, rel);
+    const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+    data.version = version;
+    fs.writeFileSync(p, JSON.stringify(data, null, 2));
+  };
+  for (const rel of [
+    'package.json',
+    'plugin.json',
+    'extensions/deepstack-pi/package.json',
+    'adapters/minimax-code/deepstack-console/.minimax-plugin/plugin.json',
+    'adapters/minimax-code/deepstack-console/package.json',
+  ]) bump(rel);
+  return dir;
+}
+
+test('minimax user-profile paths require explicit opt-in detection without touching host data', () => {
+  assert.equal(isMinimaxUserProfilePath('/Users/someone/.minimax', { home: '/Users/someone' }), true);
+  assert.equal(isMinimaxUserProfilePath('/Users/someone/.minimax/plugins/deepstack', { home: '/Users/someone' }), true);
+  assert.equal(isMinimaxUserProfilePath('/tmp/agent', { home: '/Users/someone' }), false);
+  assert.equal(isMinimaxUserProfilePath('', { home: '/Users/someone' }), false);
+});
+
+test('minimax-code install, status, upgrade, rollback and uninstall round-trip with owned backup', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-minimax');
+  const targetDir = path.join(path.resolve(agentDir), 'plugins', 'deepstack');
+  const backupDir = path.join(path.resolve(agentDir), 'plugins', '.deepstack.previous');
+
+  const plan = parseStdout(runCli(['plan', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceA, '--compact']));
+  assert.equal(plan.ok, true);
+  assert.equal(plan.status, 'PLAN_READY');
+  assert.equal(plan.hostFamily, 'minimax');
+  assert.equal(plan.targetDir, targetDir);
+  assert.equal(plan.backupDir, backupDir);
+  assert.equal(plan.sharedProfile.dedup, 'minimax-single-plugin-target');
+  assert.ok(plan.steps.some((step) => step.action === 'stage-minimax-package'));
+  assert.equal(fs.existsSync(agentDir), false);
+
+  const dryInstall = parseStdout(runCli(['install', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceA, '--compact']));
+  assert.equal(dryInstall.applied, false);
+  assert.equal(dryInstall.status, 'PLAN_READY');
+  assert.equal(fs.existsSync(agentDir), false);
+
+  const notInstalledUninstall = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']));
+  assert.equal(notInstalledUninstall.ok, true);
+  assert.equal(notInstalledUninstall.status, 'NOT_INSTALLED');
+
+  const installed = parseStdout(runCli(['install', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact']));
+  assert.equal(installed.ok, true);
+  assert.equal(installed.applied, true);
+  assert.equal(installed.hostFamily, 'minimax');
+  assert.equal(installed.targetDir, targetDir);
+  assert.equal(installed.version, '0.3.14');
+  assert.equal(installed.marker.managedBy, 'deepstack-mcode-installer');
+  const pluginManifest = JSON.parse(fs.readFileSync(path.join(targetDir, '.minimax-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(pluginManifest.version, '0.3.14');
+  assert.ok(pluginManifest.skills.length > 0);
+  assert.equal(fs.existsSync(path.join(targetDir, 'miniapp', 'node', 'mcp-entry.mjs')), true);
+  assert.equal(fs.existsSync(path.join(targetDir, MANAGED_MARKER)), true);
+
+  let status = parseStdout(runCli(['status', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.equal(status.hostFamily, 'minimax');
+  assert.equal(status.version, '0.3.14');
+  assert.equal(status.coreVersion, '0.3.14');
+  assert.equal(status.installMode, 'dev-link');
+  assert.equal(status.deepstackRoot, path.resolve(sourceA));
+  assert.deepEqual(status.driftReasons, []);
+
+  const upgradeDry = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--compact']));
+  assert.equal(upgradeDry.ok, true);
+  assert.equal(upgradeDry.status, 'PLAN_READY');
+  assert.equal(upgradeDry.fromVersion, '0.3.14');
+  assert.equal(upgradeDry.version, '0.3.15');
+  assert.equal(fs.existsSync(backupDir), false);
+
+  const upgraded = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']));
+  assert.equal(upgraded.ok, true);
+  assert.equal(upgraded.applied, true);
+  assert.equal(upgraded.fromVersion, '0.3.14');
+  assert.equal(upgraded.version, '0.3.15');
+  assert.equal(fs.existsSync(backupDir), true);
+  const backupMarker = JSON.parse(fs.readFileSync(path.join(backupDir, MANAGED_MARKER), 'utf8'));
+  assert.equal(backupMarker.version, '0.3.14');
+  status = parseStdout(runCli(['status', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.equal(status.version, '0.3.15');
+
+  const rollbackDry = parseStdout(runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(rollbackDry.ok, true);
+  assert.equal(rollbackDry.restoreVersion, '0.3.14');
+  assert.equal(rollbackDry.currentVersion, '0.3.15');
+  const rolledBack = parseStdout(runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']));
+  assert.equal(rolledBack.ok, true);
+  assert.equal(rolledBack.restoredVersion, '0.3.14');
+  assert.equal(fs.existsSync(backupDir), false);
+  const afterManifest = JSON.parse(fs.readFileSync(path.join(targetDir, '.minimax-plugin', 'plugin.json'), 'utf8'));
+  assert.equal(afterManifest.version, '0.3.14');
+  status = parseStdout(runCli(['status', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.equal(status.version, '0.3.14');
+
+  const secondRollback = runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']);
+  assert.equal(secondRollback.status, 1);
+  assert.ok(JSON.parse(secondRollback.stdout).plan.blockers.includes('no-rollback-backup'));
+
+  const uninstallDry = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(uninstallDry.ok, true);
+  assert.equal(uninstallDry.status, 'PLAN_READY');
+  assert.equal(fs.existsSync(targetDir), true);
+  const uninstalled = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']));
+  assert.equal(uninstalled.ok, true);
+  assert.equal(uninstalled.removed, true);
+  assert.equal(uninstalled.locksUntouched, true);
+  assert.equal(fs.existsSync(targetDir), false);
+  status = parseStdout(runCli(['status', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'NOT_INSTALLED');
+});
+
+test('Pi-family upgrade and rollback restore the previous managed install and uninstall keeps safe-rollback guard', (t) => {
+  const sourceA = tmpDir(t, 'ds-pi-upgrade-a-');
+  writeFakeSource(sourceA, { version: '0.3.14' });
+  const sourceB = tmpDir(t, 'ds-pi-upgrade-b-');
+  writeFakeSource(sourceB, { version: '0.3.15' });
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-upgrade');
+  const targetDir = path.join(path.resolve(agentDir), 'extensions', 'deepstack-pi');
+  const backupDir = path.join(path.resolve(agentDir), 'extensions', '.deepstack-pi.previous');
+
+  const installed = parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact']));
+  assert.equal(installed.ok, true);
+  assert.equal(installed.applied, true);
+
+  const upgradeDry = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--compact']));
+  assert.equal(upgradeDry.ok, true);
+  assert.equal(upgradeDry.fromVersion, '0.3.14');
+  assert.equal(upgradeDry.version, '0.3.15');
+  assert.equal(fs.existsSync(backupDir), false);
+
+  const upgraded = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']));
+  assert.equal(upgraded.ok, true);
+  assert.equal(upgraded.applied, true);
+  assert.equal(upgraded.fromVersion, '0.3.14');
+  assert.equal(upgraded.version, '0.3.15');
+  assert.equal(fs.existsSync(backupDir), true);
+  let status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.equal(status.version, '0.3.15');
+  assert.equal(status.deepstackRoot, path.resolve(sourceB));
+
+  const rolledBack = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']));
+  assert.equal(rolledBack.ok, true);
+  assert.equal(rolledBack.restoredVersion, '0.3.14');
+  assert.equal(fs.existsSync(backupDir), false);
+  status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'INSTALLED_HEALTHY');
+  assert.equal(status.version, '0.3.14');
+  assert.equal(status.deepstackRoot, path.resolve(sourceA));
+
+  const safeUninstall = runCli(['uninstall', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']);
+  assert.equal(safeUninstall.status, 1);
+  const safePayload = JSON.parse(safeUninstall.stdout);
+  assert.equal(safePayload.ok, false);
+  assert.ok(safePayload.native.blockers.includes('repo-not-checked'));
+  assert.equal(fs.existsSync(targetDir), true);
+
+  const forced = parseStdout(runCli(['uninstall', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force-remove', '--compact']));
+  assert.equal(forced.ok, true);
+  assert.equal(forced.uninstallMode, 'force-remove');
+  assert.equal(forced.locksUntouched, true);
+  assert.equal(fs.existsSync(targetDir), false);
+  status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
+  assert.equal(status.status, 'NOT_INSTALLED');
+});
+
+test('upgrade refuses unmanaged targets without creating a backup', (t) => {
+  const source = tmpDir(t, 'ds-source-');
+  writeFakeSource(source);
+  const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-unmanaged-upgrade');
+  const targetDir = path.join(path.resolve(agentDir), 'extensions', 'deepstack-pi');
+  fs.mkdirSync(targetDir, { recursive: true });
+  fs.writeFileSync(path.join(targetDir, 'keep.txt'), 'user data');
+  const res = runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', source, '--compact']);
+  assert.equal(res.status, 1);
+  const payload = JSON.parse(res.stdout);
+  assert.equal(payload.ok, false);
+  assert.ok(payload.blockers.includes('unmanaged-target'));
+  assert.equal(fs.existsSync(path.join(path.resolve(agentDir), 'extensions', '.deepstack-pi.previous')), false);
+  assert.equal(fs.readFileSync(path.join(targetDir, 'keep.txt'), 'utf8'), 'user data');
 });

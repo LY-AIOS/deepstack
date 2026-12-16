@@ -132,3 +132,17 @@ test('workbench snapshot consumes effective config provenance and fails closed o
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+
+test('effective config: explicit writerPolicy null follows the workflow-derived default', () => {
+  const res = resolveEffectiveConfig({
+    layers: [{ name: 'user', data: { git: { workflow: 'main-only', writerPolicy: null } } }],
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.config.git.workflow, 'main-only');
+  assert.equal(res.config.git.writerPolicy, 'local');
+  assert.equal(res.provenance['git.writerPolicy'].sources[0].layer, 'derived');
+  const bad = resolveEffectiveConfig({ layers: [{ name: 'user', data: { git: { writerPolicy: 'remote' } } }] });
+  assert.equal(bad.ok, false);
+  assert.ok(bad.errors.some((e) => e.path === 'git.writerPolicy' && e.code === 'invalid-enum'));
+});
