@@ -113,7 +113,7 @@ test('R2-01C same task, different attempts: stale attempt is UNKNOWN, current at
   try {
     writeEnvelope(dsDir, 'task-x', [
       { attempt: 1, class: 'dispatched' },
-      { attempt: 2, class: 'claimed', candidateHeadSha: SHA_C2 },
+      { attempt: 2, class: 'claimed', candidateHeadSha: SHA_C2, candidateTreeSha: TREE_B },
     ], 1_000_000);
     writeJson(dsDir, 'bridge-session.json', { schema: 1, status: 'CONNECTED', taskId: 'task-x', attempt: 2 });
     writeJson(dsDir, 'review-evidence.json', { taskId: 'task-x', attempt: 1, candidateSha: SHA_C2, candidateTree: TREE_A, status: 'PASS' });
@@ -168,7 +168,8 @@ test('R2-01C external CI evidence keeps sha-level semantics; wrong candidate goe
 
     writeJson(dsDir, 'ci-evidence.json', { status: 'PASS' });
     let s = await snap(repo);
-    assert.equal(s.ciStatus, 'PASS', 'external CI evidence keeps its recorded status (R1 P1-08)');
+    assert.equal(s.ciStatus, 'UNKNOWN', 'unbound CI evidence is never the effective current verdict');
+    assert.equal(s.ciRawStatus, 'PASS', 'external CI evidence keeps its recorded raw status (R1 P1-08)');
     assert.ok(s.recovery.problemCodes.includes('ci-evidence-unbound'));
 
     writeJson(dsDir, 'ci-evidence.json', { status: 'PASS', candidateSha: SHA_C1 });
@@ -189,13 +190,13 @@ test('R2-01C dispatch-only envelope: the dispatched baseline anchors the candida
     writeJson(dsDir, 'review-evidence.json', { taskId: 'task-d', attempt: 1, candidateSha: SHA_C1, candidateTree: TREE_A, status: 'PASS' });
     const s1 = await snap(repo);
     assert.equal(s1.candidateHead, SHA_C1, 'before any receipt the dispatched baseline is the current candidate');
-    assert.equal(s1.reviewEvidenceBinding, 'bound');
-    assert.equal(s1.reviewStatus, 'PASS');
+    assert.equal(s1.reviewEvidenceBinding, 'unverified-tree', 'a dispatched baseline has no candidate tree to bind a review');
+    assert.equal(s1.reviewStatus, 'UNKNOWN');
 
-    // A later candidateHeadSha event (running/receipt) wins over the baseline.
+    // A later candidateHeadSha + candidateTreeSha receipt wins over the baseline.
     writeEnvelope(dsDir, 'task-e', [
       { attempt: 1, class: 'dispatched', baselineHeadSha: SHA_C1 },
-      { attempt: 1, class: 'terminal', candidateHeadSha: SHA_C2 },
+      { attempt: 1, class: 'terminal', candidateHeadSha: SHA_C2, candidateTreeSha: TREE_B },
     ], 2_000_000);
     writeJson(dsDir, 'bridge-session.json', { schema: 1, status: 'CONNECTED', taskId: 'task-e', attempt: 1 });
     writeJson(dsDir, 'review-evidence.json', { taskId: 'task-e', attempt: 1, candidateSha: SHA_C1, candidateTree: TREE_A, status: 'PASS' });

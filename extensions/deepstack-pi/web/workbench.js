@@ -481,10 +481,10 @@ export default function workbenchCard(card) {
       bodyHtml = `
         <div class="ds-card"><div class="ds-kv">
           <div class="ds-k">${esc(L.qualityGate)}</div><div class="ds-v">${badge(v.qualityGate || S.notConfigured)}</div>
-          <div class="ds-k">${esc(L.ci)}</div><div class="ds-v">${enumBadge(v.ci || S.unknown)} · binding=${esc(ciRecord.binding || v.ciBinding || S.unknown)}</div>
+          <div class="ds-k">${esc(L.ci)}</div><div class="ds-v">${enumBadge(v.ci || S.unknown)}${(ciRecord.rawStatus || v.ciRawStatus) && (ciRecord.rawStatus || v.ciRawStatus) !== v.ci ? ` · raw=${esc(ciRecord.rawStatus || v.ciRawStatus)}` : ''} · binding=${esc(ciRecord.binding || v.ciBinding || S.unknown)}</div>
           <div class="ds-k">${esc(L.ciCommit)}</div><div class="ds-v">${esc(ciRecord.commitSha || S.unknown)}</div>
           <div class="ds-k">${esc(L.ciRun)}</div><div class="ds-v">${esc(ciRecord.runId ?? S.unknown)}</div>
-          <div class="ds-k">${esc(L.review)}</div><div class="ds-v">${enumBadge(v.review || S.unknown)} · binding=${esc(v.reviewBinding || S.unknown)}</div>
+          <div class="ds-k">${esc(L.review)}</div><div class="ds-v">${enumBadge(v.review || S.unknown)}${v.reviewRawStatus && v.reviewRawStatus !== v.review ? ` · raw=${esc(v.reviewRawStatus)}` : ''} · binding=${esc(v.reviewBinding || S.unknown)}</div>
           <div class="ds-k">${esc(L.reviewIdentity)}</div><div class="ds-v">${esc(v.reviewIdentityTrust || S.unknown)}</div>
           <div class="ds-k">${esc(L.hostEvidence)}</div><div class="ds-v">${enumBadge(v.hostEvidence || p.hostEvidenceStatus, 'warn')}</div>
           <div class="ds-k">${esc(L.formalAcceptance)}</div><div class="ds-v">${badge(S.notQualified, 'neutral')}</div>

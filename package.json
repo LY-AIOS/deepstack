@@ -39,6 +39,7 @@
     "CHANGELOG.md"
   ],
   "bin": {
+    "deepstack": "./scripts/deepstack.mjs",
     "deepstack-hook": "./scripts/hook-runner.mjs",
     "deepstack-install-hooks": "./scripts/install-hooks.mjs",
     "deepstack-doctor": "./scripts/project-doctor.mjs"

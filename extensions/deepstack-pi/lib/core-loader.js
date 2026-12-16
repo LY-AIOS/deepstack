@@ -38,6 +38,8 @@ export async function loadCoreModulesAsync(deepstackRoot) {
     advisorRequestRegistry,
     searchRewrite,
     flagSchema,
+    stateProjection,
+    effectiveConfig,
   ] = await Promise.all([
     importOptionalMjsAsync(path.join(libDir, 'build-manifest.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'managed-auth.mjs')),
@@ -46,6 +48,8 @@ export async function loadCoreModulesAsync(deepstackRoot) {
     importOptionalMjsAsync(path.join(libDir, 'advisor-request-registry.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'search-rewrite.mjs')),
     importOptionalMjsAsync(path.join(libDir, 'flag-schema.mjs')),
+    importOptionalMjsAsync(path.join(libDir, 'state-projection.mjs')),
+    importOptionalMjsAsync(path.join(libDir, 'effective-config.mjs')),
   ]);
 
   const bundle = {
@@ -58,6 +62,8 @@ export async function loadCoreModulesAsync(deepstackRoot) {
     advisorRequestRegistry,
     searchRewrite,
     flagSchema,
+    stateProjection,
+    effectiveConfig,
   };
   if (bundle.available) {
     cacheByRoot.set(resolvedRoot, bundle);

@@ -1601,7 +1601,9 @@ export function createDeepStackExtension(options = {}) {
       verification: {
         qualityGate: snap.qualityGateStatus || 'NOT_CONFIGURED',
         ci: snap.ciStatus || 'UNKNOWN',
+        ciRawStatus: snap.ciRawStatus ?? null,
         review: snap.reviewStatus || 'UNKNOWN',
+        reviewRawStatus: snap.reviewRawStatus ?? null,
         hostEvidence: snap.hostEvidenceStatus || 'UNKNOWN',
         formalAcceptance: 'NOT_QUALIFIED',
         reviewBinding: snap.reviewEvidenceBinding || null,
@@ -1610,6 +1612,8 @@ export function createDeepStackExtension(options = {}) {
         reviewEvidenceGrade: snap.reviewEvidenceGrade || null,
         reviewRecord: snap.reviewRecord || null,
         ciRecord: snap.ciRecord || null,
+        projectionSchema: snap.projectionSchema || null,
+        normalizedVerdict: snap.normalizedVerdict || null,
       },
       recovery: rec,
       performance: {

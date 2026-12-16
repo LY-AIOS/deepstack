@@ -7,6 +7,53 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadCoreModulesAsync } from './core-loader.js';
+
+// Root candidate when no explicit deepstackRoot is supplied: the repo checkout in development,
+// or an absent directory inside a standalone unpacked extension tarball (core modules fail closed).
+const EXTENSION_PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+
+function unavailableProjection(reviewEvidence, ciEvidence) {
+  const hasReview = Boolean(reviewEvidence);
+  const hasCi = Boolean(ciEvidence);
+  const reviewBinding = hasReview ? 'unverified' : 'absent';
+  const ciBinding = hasCi ? 'unverified' : 'absent';
+  const reviewRawStatus = reviewEvidence?.status ?? null;
+  const ciRawStatus = ciEvidence?.status ?? null;
+  return {
+    schema: 0,
+    review: {
+      present: hasReview,
+      binding: reviewBinding,
+      rawStatus: reviewRawStatus,
+      status: hasReview ? 'UNKNOWN' : null,
+      record: null,
+      grade: hasReview ? 'unverified' : null,
+      identityTrust: reviewEvidence?.identityTrust ?? null,
+    },
+    ci: {
+      present: hasCi,
+      binding: ciBinding,
+      rawStatus: ciRawStatus,
+      status: hasCi ? 'UNKNOWN' : null,
+      record: null,
+    },
+    problemCodes: [
+      ...(hasReview ? ['review-evidence-unverified'] : []),
+      ...(hasCi ? ['ci-evidence-unverified'] : []),
+    ],
+    normalizedVerdict: {
+      ciStatus: 'UNKNOWN',
+      ciRawStatus,
+      ciEvidenceBinding: ciBinding,
+      reviewStatus: 'UNKNOWN',
+      reviewRawStatus,
+      reviewEvidenceBinding: reviewBinding,
+      reviewEvidenceGrade: hasReview ? 'unverified' : null,
+    },
+  };
+}
 
 // Canonical envelope event-file naming, identical to lib/task-envelope.mjs (EVENT_NAME) and
 // extensions/deepstack-pi/lib/async-bridge.js (EVENT_FILE_RE).
@@ -182,10 +229,22 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   gitStatus = 'UNKNOWN',
 } = {}) {
   const dsDir = await resolveDeepstackDirAsync(repoRoot);
-  const [repoCfg, hostsRegistry] = await Promise.all([
-    repoRoot ? readJsonOrNullAsync(path.join(repoRoot, 'deepstack.config.json')) : null,
+  const core = await loadCoreModulesAsync(deepstackRoot || EXTENSION_PACKAGE_ROOT);
+  const [effectiveConfig, hostsRegistry] = await Promise.all([
+    repoRoot && core.effectiveConfig ? core.effectiveConfig.loadEffectiveConfigAsync({ repoRoot }) : null,
     deepstackRoot ? readJsonOrNullAsync(path.join(deepstackRoot, 'evals', 'hosts.json')) : null,
   ]);
+  const configVerification = effectiveConfig?.ok ? effectiveConfig.config.verification : null;
+  const configHasProjectVerification = Boolean(effectiveConfig?.ok
+    && effectiveConfig.sources?.some((source) => source.layer === 'project')
+    && ((configVerification?.requiredWorkflows?.length ?? 0) > 0 || (configVerification?.requiredLocalChecks?.length ?? 0) > 0));
+  const qualityGateStatus = !effectiveConfig
+    ? 'NOT_CONFIGURED'
+    : (!effectiveConfig.ok
+      ? 'INVALID_CONFIG'
+      : (configHasProjectVerification
+        ? `configured (${(configVerification.requiredWorkflows || []).map((w) => (typeof w === 'string' ? w : (w.name || w.path || w.workflowId))).join(',') || 'local'})`
+        : 'NOT_CONFIGURED'));
 
   let latestEnvelope = null;
   let taskLocks = [];
@@ -309,83 +368,33 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     }
   }
 
-  // CI/Review evidence only counts as current when it is bound to the task (and candidate)
-  // shown on screen; stale or unbound evidence must not be displayed as the verdict (R1 §6 P1-08).
+  // Shared host-independent projection (v0.3.15 R1): one normalized verdict for the displayed
+  // task + evidence. Unbound/stale evidence is effective UNKNOWN with raw status preserved.
   const currentTaskId = latestEnvelope?.taskId || bridgeSession?.taskId || null;
-  const currentCandidate = latestEnvelope?.candidateHead || null;
+  const currentCandidateHead = latestEnvelope?.candidateHead || null;
+  const currentCandidateTree = latestEnvelope?.candidateTree || null;
   const currentAttempt = latestEnvelope
     ? (Number.isInteger(latestEnvelope.attempt) ? latestEnvelope.attempt : null)
     : (Number.isInteger(bridgeSession?.attempt) ? bridgeSession.attempt : null);
-  function evidenceBinding(evidence, kind) {
-    if (!evidence) return 'absent';
-    const hasTaskField = evidence.taskId !== undefined;
-    const candidate = evidence.candidateSha ?? evidence.commitSha ?? evidence.commit;
-    const hasCandidateField = candidate !== undefined;
-    if (!hasTaskField && !hasCandidateField) return kind === 'review' ? 'unbound' : 'unbound-external';
-    if (hasTaskField && currentTaskId && evidence.taskId !== currentTaskId) return 'stale-task';
-    if (hasCandidateField && currentCandidate && candidate !== currentCandidate) return 'stale-candidate';
-    if ((hasTaskField && !currentTaskId) || (hasCandidateField && !currentCandidate)) return 'unverified';
-    // CI evidence is bound at the sha level of its external contract (scripts/ci-evidence.mjs):
-    // the recorded status stays visible and unbound evidence keeps its flag (R1 P1-08).
-    // Review evidence must satisfy the full R2-01B gateway contract to display as the current
-    // verdict: a pinned candidate, the current attempt and the candidate tree. Identity stays
-    // caller-declared and is never upgraded to a formal review here.
-    if (kind !== 'review') return 'bound';
-    if (currentCandidate && !hasCandidateField) return 'unverified-candidate';
-    if (currentAttempt !== null) {
-      if (evidence.attempt === undefined) return 'unverified-attempt';
-      if (evidence.attempt !== currentAttempt) return 'stale-attempt';
-    }
-    const tree = typeof evidence.candidateTree === 'string' ? evidence.candidateTree : '';
-    if (!/^[0-9a-f]{40}$/.test(tree)) return 'unverified-tree';
-    return 'bound';
-  }
-  const reviewBinding = evidenceBinding(reviewEvidence, 'review');
-  const ciBinding = evidenceBinding(ciEvidence, 'ci');
-  const reviewStale = reviewBinding !== 'bound' && reviewBinding !== 'absent';
-  const ciStale = ciBinding === 'stale-task' || ciBinding === 'stale-candidate';
-  const effectiveReviewStatus = reviewEvidence ? (reviewStale ? 'UNKNOWN' : (reviewEvidence.status || null)) : null;
+  const taskSessionBound = Boolean(latestEnvelope && boundTaskId && latestEnvelope.taskId === boundTaskId);
+  const evidenceProjection = core.stateProjection
+    ? core.stateProjection.projectTaskEvidence({
+      taskId: currentTaskId,
+      attempt: currentAttempt,
+      candidateHead: currentCandidateHead,
+      candidateTree: currentCandidateTree,
+      taskSessionBound,
+      reviewEvidence,
+      ciEvidence,
+    })
+    : unavailableProjection(reviewEvidence, ciEvidence);
+  const reviewBinding = evidenceProjection.review.binding;
+  const ciBinding = evidenceProjection.ci.binding;
+  const effectiveReviewStatus = evidenceProjection.review.status;
   if (latestEnvelope) latestEnvelope.reviewStatus = effectiveReviewStatus;
-
-  // Evidence grade is a display-layer classification, never an upgrade of the recorded
-  // authority: anything unbound is "unverified" and lab-scoped evidence is never formal.
-  let reviewEvidenceGrade = null;
-  if (reviewEvidence) {
-    if (reviewBinding !== 'bound') reviewEvidenceGrade = 'unverified';
-    else if (reviewEvidence.formalAcceptanceGranted === true && reviewEvidence.evidenceAuthority !== 'experimental-isolated-lab') {
-      reviewEvidenceGrade = 'formal-production';
-    } else {
-      reviewEvidenceGrade = reviewEvidence.evidenceAuthority || 'experimental-isolated-lab';
-    }
-  }
-  const reviewRecord = reviewEvidence ? {
-    status: effectiveReviewStatus,
-    rawStatus: reviewEvidence.status || null,
-    binding: reviewBinding,
-    taskId: reviewEvidence.taskId ?? null,
-    attempt: reviewEvidence.attempt ?? null,
-    candidateSha: reviewEvidence.candidateSha ?? null,
-    candidateTree: reviewEvidence.candidateTree ?? null,
-    reviewerClientId: reviewEvidence.reviewerClientId ?? null,
-    reviewerHostId: reviewEvidence.reviewerHostId ?? null,
-    reviewerSessionId: reviewEvidence.reviewerSessionId ?? null,
-    independence: reviewEvidence.independence ?? null,
-    identityTrust: reviewEvidence.identityTrust ?? null,
-    evidenceAuthority: reviewEvidence.evidenceAuthority ?? null,
-    evidenceRefs: Array.isArray(reviewEvidence.evidenceRefs) ? reviewEvidence.evidenceRefs : [],
-    summary: reviewEvidence.summary ?? null,
-    adjudication: reviewEvidence.adjudication ?? null,
-    recordedAt: reviewEvidence.recordedAt ?? null,
-    formalAcceptanceGranted: reviewEvidence.formalAcceptanceGranted === true,
-    evidenceGrade: reviewEvidenceGrade,
-  } : null;
-  const ciRecord = ciEvidence ? {
-    status: ciStale ? 'UNKNOWN' : (ciEvidence.status || 'UNKNOWN'),
-    binding: ciBinding,
-    commitSha: ciEvidence.commitSha ?? ciEvidence.headSha ?? ciEvidence.sha ?? ciEvidence.commit ?? null,
-    runId: ciEvidence.runId ?? null,
-    recordedAt: ciEvidence.recordedAt ?? ciEvidence.at ?? null,
-  } : null;
+  const reviewEvidenceGrade = evidenceProjection.review.grade;
+  const reviewRecord = evidenceProjection.review.record;
+  const ciRecord = evidenceProjection.ci.record;
 
   const piWebHost = hostsRegistry?.hosts?.['pi-web'] || null;
   const hostEvidenceStatus = piWebHost?.evidenceStatus || 'UNKNOWN';
@@ -400,12 +409,7 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
   const next = [];
   if (bridgeTaskEnvelopeMissing) problemCodes.push('bridge-task-envelope-missing');
   else if (sessionTaskUnbound) problemCodes.push('task-selection-not-session-bound');
-  if (reviewStale) problemCodes.push(`review-evidence-${reviewBinding}`);
-  if (reviewBinding === 'bound' && reviewEvidence?.identityTrust === 'caller-declared') {
-    problemCodes.push('review-identity-caller-declared');
-  }
-  if (ciBinding === 'unbound-external') problemCodes.push('ci-evidence-unbound');
-  else if (ciStale) problemCodes.push(`ci-evidence-${ciBinding}`);
+  for (const code of evidenceProjection.problemCodes) problemCodes.push(code);
   let stateReadable = Boolean(repoRoot && !guardConfig?.configError && gitStatus !== 'UNKNOWN');
   let executionReconciled = leaseStatus === 'LOCKED' ? 'ACTIVE' : (leaseStatus === 'UNLOCKED' ? 'RECONCILED' : 'UNKNOWN');
   let storageSettled = stagedOut?.status !== 'DRIFT' && !guardConfig?.configError;
@@ -453,18 +457,30 @@ export async function collectWorkbenchRuntimeSnapshotAsync({
     candidateHead: latestEnvelope?.candidateHead || null,
     candidateTree: latestEnvelope?.candidateTree || null,
     executionPackageId: latestEnvelope?.executionPackageId || null,
-    qualityGateStatus: repoCfg?.verification
-      ? `configured (${(repoCfg.verification.requiredWorkflows || []).join(',') || 'local'})`
-      : 'NOT_CONFIGURED',
-    ciStatus: ciStale ? 'UNKNOWN' : (ciEvidence?.status || 'UNKNOWN'),
+    qualityGateStatus,
+    configStatus: effectiveConfig?.status || 'NOT_CONFIGURED',
+    effectiveConfig: effectiveConfig ? {
+      schema: effectiveConfig.schema,
+      ok: effectiveConfig.ok,
+      status: effectiveConfig.status,
+      config: effectiveConfig.config,
+      provenance: effectiveConfig.provenance,
+      conflicts: effectiveConfig.conflicts,
+      errors: effectiveConfig.errors,
+    } : null,
+    ciStatus: evidenceProjection.ci.status || 'UNKNOWN',
+    ciRawStatus: evidenceProjection.ci.rawStatus,
     reviewStatus: effectiveReviewStatus || 'UNKNOWN',
+    reviewRawStatus: evidenceProjection.review.rawStatus,
     reviewEvidenceBinding: reviewBinding,
     ciEvidenceBinding: ciBinding,
-    reviewIdentityTrust: reviewEvidence?.identityTrust || null,
+    reviewIdentityTrust: evidenceProjection.review.identityTrust,
     reviewRecord,
     ciRecord,
     reviewEvidenceGrade,
-    taskSessionBound: Boolean(latestEnvelope && boundTaskId && latestEnvelope.taskId === boundTaskId),
+    projectionSchema: evidenceProjection.schema,
+    normalizedVerdict: evidenceProjection.normalizedVerdict,
+    taskSessionBound,
     hostEvidenceStatus,
     parallelAdmission,
     recovery: {
