@@ -12,12 +12,15 @@
 结果：**PASS 35/35**，四场景均 COMPLETED（candidateSha `e5b5655...`、tree `6da8812...`、`workingTreeClean: true`、`productionChanged: false`）。
 
 - 拓扑：Mac Controller SDK → ssh -L 回环隧道 → vm80 隔离 OPS 权威（127.0.0.1）→ Pi-Web 0.22.2（Linux ubuntu2604 / 7.0.0-31-generic / Node v24.21.0）→ ssh -R 回环隧道 → Mac 模型网关 `http://127.0.0.1:3425/v1`。
-- 场景 A（`deepseek/deepseek-flash`，实际身份 `magpie/deepseek/deepseek-flash`）：propose 派发真实指令 → 活动会话 followUp 消息介入 → 控制器隧道断开期间任务继续完成（约 3.2s）→ 重连从旧游标读取 `worker_candidate_recorded` 事件、无重复事件、幂等 replay 不产生新事件；真实 commit/tests、证据绑定 candidate SHA/tree、租约释放；错误 token 401、Controller 不能自批。
-- 场景 B（`auto/minimax-m4`，响应模型 `group/auto-minimax-m4`）：两个控制器并发 stop 竞争，恰一 effected、另一 rejected（attempt-not-active）；权威原始回执 `terminated=true`、`writerFenced=true`；停后 message 拒绝；租约 UNLOCKED、旧 writer token verify/completeTask 均拒绝；Pi-Web 非运行。
+- 场景 A（配置的 Pi-Web provider/model 引用 `magpie/deepseek/deepseek-flash`，请求 ID `deepseek/deepseek-flash`）：propose 派发真实指令 → 活动会话 followUp 消息介入 → 控制器隧道断开期间任务继续完成（约 3.2s）→ 重连从旧游标读取 `worker_candidate_recorded` 事件、无重复事件、幂等 replay 不产生新事件；真实 commit/tests、证据绑定 candidate SHA/tree、租约释放；错误 token 401、Controller 不能自批。
+- 场景 B（配置的 Pi-Web provider/model 引用 `magpie/auto/minimax-m4`，请求 ID `auto/minimax-m4`）：两个控制器并发 stop 竞争，恰一 effected、另一 rejected（attempt-not-active）；权威原始回执 `terminated=true`、`writerFenced=true`；停后 message 拒绝；租约 UNLOCKED、旧 writer token verify/completeTask 均拒绝；无活动 run（Pi-Web wrapper `running:true`，`isStreaming:false`、`isPromptRunning:false`）。
+  - 注：`r4-lab.json` 中的 `modelIdentity` 是实验室脚本写入的配置 provider/model 引用，不是从模型响应读取的观测值；真实响应模型身份由 A/B 直接网关调用记录（`deepseek/deepseek-flash` → `deepseek/deepseek-flash`；`auto/minimax-m4` → `group/auto-minimax-m4`）。
 - 场景 C（`auto/minimax-m4`）：takeover 审批 → effected attempt 2 新 session；旧 writer token 前置 PASS、后置 FAIL；旧 attempt message 返回 stale-attempt；attempt 2 真实完成 commit、verifyTask PASS、租约释放。
 - 场景 D（`group/gm` 本地模型）：propose 真实修复提交、verify PASS；真实 `fetchOpsTaskView` 返回 AVAILABLE 1 项；真实 GitHub 只读视图（limit 5）返回 AVAILABLE 5 项。
 - 安全：证据 JSON 无控制器/审批/token 明文（仅哈希前缀）；loopback-only、仅 `isolated-experimental-lab`；无生产改动。
 - 剩余限制：隔离 OPS 是实验适配器，不是生产 AIOS-OPS；权威把 worker 租约 token 存放在 0600 的 `.git/deepstack/ops-lab-state.json` 以支持重启恢复/围栏（生产须由宿主自身持有租约）；每场景 n=1。
+- 实验室模型身份：`r4-lab.json` 的 `modelIdentity` 为配置引用（见上），非响应观测；响应模型身份以 `r4-ab-results.json` 的直接网关响应为准。
+- 工作台任务视图接线缺口（residual）：工作台读取 `.git/deepstack/task-views.json` 并按 GitHub/OPS 连接器开关投影；本仓提供只读有界的 `adapters/ops-lab/readonly-task-views.mjs`（`fetchGitHubIssueView`/`fetchOpsTaskView`/`collectReadonlyTaskViews`，实验室场景 D 已真实调用），但**没有**内置常驻生产者自动写入该缓存文件——应由受授权的宿主/控制面或运维脚本采集后原子写入（格式：`collectReadonlyTaskViews` 返回的 `{schema:1, generatedAt, limit, sources, items}`；条目仅 `source/id/title/status|state/attempt/labels|updatedAt`，上限 50）；扩展自身零网络、不抓取。该缺口不阻断只读视图适配器与工作台投影，但真实用户需外部生产者才能看到 Issues/OPS 条目。
 
 ## #35 残余测试覆盖（关闭建议）
 
@@ -53,4 +56,7 @@
 
 ## 复核状态
 
-独立 Reviewer 复核与最终验收矩阵更新见后续提交；正式发布/生产切换仍需单独授权。
+- 独立 Reviewer（verifier task `bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0`）结论：**PASS_WITH_COMMENTS**（P0/P1 = 0）。独立实测：`tests/v0315-r4-lab.test.mjs` 9/9、`tests/v0313-r3-final.test.mjs` 30/30、`tests/security-audit.test.mjs` 6/6、`node scripts/verify.mjs` 31/31 exit 0；重算 A/B 聚合与 host 矩阵哈希一致；r4-lab 无明文 token。
+- P2-1（实验室 modelIdentity 字面量/表述夸大）已按复核建议修正本节措辞；P2-2（task-views.json 无内置生产者）已登记为 residual 并记录格式/责任方。
+- P3 未整改项（记录为 residual）：A/B 仅存解析结果不存模型原始输出、预注册先于运行仅由文件时间戳自证；审批对象 `approval-revoked/approval-expired` 路径已实现但无直接单测（控制器 token 撤销/过期与审批消耗竞争已有覆盖）；`run-r4-lab.mjs` 通过远端 env 命令串传递临时随机 token（未入库/未入证据）；实验室检查 20 使用 OR 条件（实际数据同时满足安全值）。
+- 正式发布/生产切换仍需单独授权；生产 OPS 保持 NOT_QUALIFIED。
