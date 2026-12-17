@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { createControllerSdk, createExternalControllerProvider } from '../lib/controller-sdk.mjs';
 import { createControllerMcpRouter } from '../adapters/controller-mcp/mcp-stdio-server.mjs';
 import { spawnGit } from '../lib/git-env.mjs';
@@ -92,7 +93,7 @@ test('P1-01 cross-process same commandId executes provider once', async (t) => {
   fs.mkdirSync(store, { recursive: true });
   fs.writeFileSync(script, `
 import fs from 'node:fs';
-import { createControllerSdk, createExternalControllerProvider } from ${JSON.stringify(path.join(ROOT, 'lib', 'controller-sdk.mjs'))};
+import { createControllerSdk, createExternalControllerProvider } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'lib', 'controller-sdk.mjs')).href)};
 const store = process.argv[2];
 const counter = process.argv[3];
 const provider = createExternalControllerProvider({
@@ -149,7 +150,7 @@ test('P1-01 crash after provider side effect leaves unknown and reconcile does n
   const script = path.join(store, 'crash.mjs');
   fs.writeFileSync(script, `
 import fs from 'node:fs';
-import { createControllerSdk, createExternalControllerProvider } from ${JSON.stringify(path.join(ROOT, 'lib', 'controller-sdk.mjs'))};
+import { createControllerSdk, createExternalControllerProvider } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'lib', 'controller-sdk.mjs')).href)};
 const store = process.argv[2];
 const counter = process.argv[3];
 const provider = createExternalControllerProvider({
