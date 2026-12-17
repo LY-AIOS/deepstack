@@ -32,7 +32,7 @@ const TOOL_DESCRIPTIONS = {
   controller_reconcile: '按相同 commandId 对账未知回执；不重新执行写操作。',
   controller_receipts: '分页读取有界回执列表。',
   controller_events: '分页读取有界事件列表。',
-  controller_approval: '记录高风险操作审批（action/target/approvedBy），供 stop/takeover 引用。',
+  controller_approval: '记录高风险操作审批请求（action/target；不代表批准，approvedBy 仅作未验证声明；stop/takeover 最终由外部权威/OPS 批准）。',
 };
 
 export function createControllerMcpRouter({

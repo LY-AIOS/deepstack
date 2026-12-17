@@ -61,6 +61,13 @@ function parseStdout(res) {
   return JSON.parse(res.stdout);
 }
 
+function makeCleanRepo(t) {
+  const repo = tmpDir(t, 'ds-clean-repo-');
+  const res = spawnGit(['init', '-q'], { cwd: repo });
+  assert.equal(res.status, 0, String(res.stderr || ''));
+  return repo;
+}
+
 function hostById(payload, id) {
   return payload.hosts.find((host) => host.id === id);
 }
@@ -630,6 +637,7 @@ test('minimax user-profile paths require explicit opt-in detection without touch
 test('minimax-code install, status, upgrade, rollback and uninstall round-trip with owned backup', (t) => {
   const sourceA = cloneSource(t, { version: '0.3.14' });
   const sourceB = cloneSource(t, { version: '0.3.15' });
+  const repo = makeCleanRepo(t);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-minimax');
   const targetDir = path.join(path.resolve(agentDir), 'plugins', 'deepstack');
   const backupDir = path.join(path.resolve(agentDir), '.deepstack.previous');
@@ -675,14 +683,14 @@ test('minimax-code install, status, upgrade, rollback and uninstall round-trip w
   assert.equal(status.deepstackRoot, path.resolve(sourceA));
   assert.deepEqual(status.driftReasons, []);
 
-  const upgradeDry = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--compact']));
+  const upgradeDry = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--compact']));
   assert.equal(upgradeDry.ok, true);
   assert.equal(upgradeDry.status, 'PLAN_READY');
   assert.equal(upgradeDry.fromVersion, '0.3.14');
   assert.equal(upgradeDry.version, '0.3.15');
   assert.equal(fs.existsSync(backupDir), false);
 
-  const upgraded = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']));
+  const upgraded = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']));
   assert.equal(upgraded.ok, true);
   assert.equal(upgraded.applied, true);
   assert.equal(upgraded.fromVersion, '0.3.14');
@@ -697,11 +705,11 @@ test('minimax-code install, status, upgrade, rollback and uninstall round-trip w
   assert.equal(status.status, 'INSTALLED_HEALTHY');
   assert.equal(status.version, '0.3.15');
 
-  const rollbackDry = parseStdout(runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  const rollbackDry = parseStdout(runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--repo', repo, '--compact']));
   assert.equal(rollbackDry.ok, true);
   assert.equal(rollbackDry.restoreVersion, '0.3.14');
   assert.equal(rollbackDry.currentVersion, '0.3.15');
-  const rolledBack = parseStdout(runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']));
+  const rolledBack = parseStdout(runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']));
   assert.equal(rolledBack.ok, true);
   assert.equal(rolledBack.restoredVersion, '0.3.14');
   assert.equal(fs.existsSync(backupDir), false);
@@ -711,15 +719,15 @@ test('minimax-code install, status, upgrade, rollback and uninstall round-trip w
   assert.equal(status.status, 'INSTALLED_HEALTHY');
   assert.equal(status.version, '0.3.14');
 
-  const secondRollback = runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']);
+  const secondRollback = runCli(['rollback', '--host', 'minimax-code', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']);
   assert.equal(secondRollback.status, 1);
   assert.ok(JSON.parse(secondRollback.stdout).plan.blockers.includes('no-rollback-backup'));
 
-  const uninstallDry = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--compact']));
+  const uninstallDry = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--repo', repo, '--compact']));
   assert.equal(uninstallDry.ok, true);
   assert.equal(uninstallDry.status, 'PLAN_READY');
   assert.equal(fs.existsSync(targetDir), true);
-  const uninstalled = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--apply', '--compact']));
+  const uninstalled = parseStdout(runCli(['uninstall', '--host', 'minimax-code', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']));
   assert.equal(uninstalled.ok, true);
   assert.equal(uninstalled.removed, true);
   assert.equal(uninstalled.locksUntouched, true);
@@ -733,6 +741,7 @@ test('Pi-family upgrade and rollback restore the previous managed install and un
   writeFakeSource(sourceA, { version: '0.3.14' });
   const sourceB = tmpDir(t, 'ds-pi-upgrade-b-');
   writeFakeSource(sourceB, { version: '0.3.15' });
+  const repo = makeCleanRepo(t);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-upgrade');
   const targetDir = path.join(path.resolve(agentDir), 'extensions', 'deepstack-pi');
   const backupDir = path.join(path.resolve(agentDir), '.deepstack-pi.previous');
@@ -741,13 +750,13 @@ test('Pi-family upgrade and rollback restore the previous managed install and un
   assert.equal(installed.ok, true);
   assert.equal(installed.applied, true);
 
-  const upgradeDry = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--compact']));
+  const upgradeDry = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--compact']));
   assert.equal(upgradeDry.ok, true);
   assert.equal(upgradeDry.fromVersion, '0.3.14');
   assert.equal(upgradeDry.version, '0.3.15');
   assert.equal(fs.existsSync(backupDir), false);
 
-  const upgraded = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']));
+  const upgraded = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']));
   assert.equal(upgraded.ok, true);
   assert.equal(upgraded.applied, true);
   assert.equal(upgraded.fromVersion, '0.3.14');
@@ -761,7 +770,7 @@ test('Pi-family upgrade and rollback restore the previous managed install and un
   assert.equal(status.version, '0.3.15');
   assert.equal(status.deepstackRoot, path.resolve(sourceB));
 
-  const rolledBack = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']));
+  const rolledBack = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']));
   assert.equal(rolledBack.ok, true);
   assert.equal(rolledBack.restoredVersion, '0.3.14');
   assert.equal(fs.existsSync(backupDir), false);
@@ -774,7 +783,8 @@ test('Pi-family upgrade and rollback restore the previous managed install and un
   assert.equal(safeUninstall.status, 1);
   const safePayload = JSON.parse(safeUninstall.stdout);
   assert.equal(safePayload.ok, false);
-  assert.ok(safePayload.native.blockers.includes('repo-not-checked'));
+  assert.equal(safePayload.status, 'BLOCKED');
+  assert.ok(safePayload.plan.blockers.includes('repo-not-checked'));
   assert.equal(fs.existsSync(targetDir), true);
 
   const forced = parseStdout(runCli(['uninstall', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force-remove', '--compact']));
@@ -870,6 +880,7 @@ test('Pi-family cross-version upgrade replaces managed docs/skills and rollback 
   const skillRel = path.join('skills', 'deepstack', 'SKILL.md');
   fs.appendFileSync(path.join(sourceB, docRel), '\n<!-- v15 doc -->\n');
   fs.appendFileSync(path.join(sourceB, skillRel), '\n<!-- v15 skill -->\n');
+  const repo = makeCleanRepo(t);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-resource-upgrade');
   const agentDoc = path.join(agentDir, docRel);
   const agentSkill = path.join(agentDir, skillRel);
@@ -879,7 +890,7 @@ test('Pi-family cross-version upgrade replaces managed docs/skills and rollback 
   assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceA, docRel), 'utf8'));
   assert.equal(fs.readFileSync(agentSkill, 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));
 
-  const upgraded = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']));
+  const upgraded = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']));
   assert.equal(upgraded.ok, true, 'managed old docs/skills must be replaceable without --force');
   assert.equal(upgraded.version, '0.3.15');
   assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceB, docRel), 'utf8'));
@@ -888,7 +899,7 @@ test('Pi-family cross-version upgrade replaces managed docs/skills and rollback 
   assert.equal(status.status, 'INSTALLED_HEALTHY');
   assert.deepEqual(status.driftReasons, []);
 
-  const rolledBack = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']));
+  const rolledBack = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']));
   assert.equal(rolledBack.ok, true);
   assert.equal(rolledBack.agentResourcesRestored, true);
   assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceA, docRel), 'utf8'));
@@ -899,10 +910,10 @@ test('Pi-family cross-version upgrade replaces managed docs/skills and rollback 
 
   // A locally modified managed doc still requires explicit --force to overwrite.
   fs.appendFileSync(agentDoc, '\nlocal user edit\n');
-  const blocked = runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']);
+  const blocked = runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']);
   assert.equal(blocked.status, 1);
   assert.ok(JSON.parse(blocked.stdout).plan.blockers.includes('unmanaged-agent-resource:docs/HOST-CAPABILITIES.md'));
-  const forced = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--force', '--compact']));
+  const forced = parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--force', '--compact']));
   assert.equal(forced.ok, true);
   assert.equal(forced.version, '0.3.15');
   assert.equal(fs.readFileSync(agentDoc, 'utf8'), fs.readFileSync(path.join(sourceB, docRel), 'utf8'));
@@ -923,6 +934,7 @@ test('minimax-code plan blocks missing docs closure and mid-stage upgrade failur
   assert.equal(missingPlan.status, 1);
   assert.ok(JSON.parse(missingPlan.stdout).blockers.includes('minimax-source-missing:docs/HOST-CAPABILITIES.md'));
 
+  const repo = makeCleanRepo(t);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-minimax-failed-upgrade');
   const targetDir = path.join(path.resolve(agentDir), 'plugins', 'deepstack');
   assert.equal(parseStdout(runCli(['install', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact'])).ok, true);
@@ -931,7 +943,7 @@ test('minimax-code plan blocks missing docs closure and mid-stage upgrade failur
   const brokenMcp = path.join(sourceB, 'adapters', 'mcp-bridge', 'mcp-stdio-server.mjs');
   fs.rmSync(brokenMcp);
   fs.mkdirSync(brokenMcp);
-  const failed = runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact']);
+  const failed = runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']);
   assert.equal(failed.status, 1);
   const payload = JSON.parse(failed.stdout);
   assert.equal(payload.ok, false);
@@ -974,9 +986,10 @@ test('Pi-family rollback refuses to overwrite unmanaged or locally modified agen
   const skillRel = path.join('skills', 'deepstack', 'SKILL.md');
   fs.appendFileSync(path.join(sourceB, docRel), '\n<!-- v15 doc -->\n');
   fs.appendFileSync(path.join(sourceB, skillRel), '\n<!-- v15 skill -->\n');
+  const repo = makeCleanRepo(t);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-rollback-conflict');
   assert.equal(parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact'])).ok, true);
-  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact'])).ok, true);
+  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact'])).ok, true);
 
   const skillDir = path.join(agentDir, 'skills', 'deepstack');
   fs.rmSync(skillDir, { recursive: true, force: true });
@@ -985,10 +998,10 @@ test('Pi-family rollback refuses to overwrite unmanaged or locally modified agen
   const agentDoc = path.join(agentDir, docRel);
   fs.appendFileSync(agentDoc, '\nlocal user edit\n');
 
-  const dry = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--compact']);
+  const dry = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--compact']);
   assert.equal(dry.status, 1);
   assert.ok(JSON.parse(dry.stdout).blockers.includes('unmanaged-skill:deepstack'));
-  const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']);
+  const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']);
   assert.equal(blocked.status, 1);
   const payload = JSON.parse(blocked.stdout);
   assert.equal(payload.ok, false);
@@ -998,7 +1011,7 @@ test('Pi-family rollback refuses to overwrite unmanaged or locally modified agen
   assert.equal(fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8'), 'user unmanaged skill\n');
   assert.ok(fs.readFileSync(agentDoc, 'utf8').includes('local user edit'));
 
-  const forced = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force', '--compact']));
+  const forced = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--force', '--compact']));
   assert.equal(forced.ok, true);
   assert.equal(forced.restoredVersion, '0.3.14');
   assert.equal(forced.agentResourcesRestored, true);
@@ -1010,23 +1023,24 @@ test('Pi-family rollback blocks local edits inside owned skill dirs without forc
   const sourceB = cloneSource(t, { version: '0.3.15' });
   const skillRel = path.join('skills', 'deepstack', 'SKILL.md');
   fs.appendFileSync(path.join(sourceB, skillRel), '\n<!-- v15 skill -->\n');
+  const repo = makeCleanRepo(t);
   const agentDir = path.join(tmpDir(t, 'ds-agent-parent-'), 'agent-pi-skill-edit-rollback');
   const skillFile = path.join(agentDir, skillRel);
   assert.equal(parseStdout(runCli(['install', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceA, '--apply', '--compact'])).ok, true);
-  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact'])).ok, true);
+  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact'])).ok, true);
   fs.appendFileSync(skillFile, '\nlocal skill edit\n');
   const status = parseStdout(runCli(['status', '--host', 'pi', '--agent-dir', agentDir, '--compact']));
   assert.equal(status.status, 'INSTALLED_DRIFT');
   assert.ok(status.driftReasons.includes('agent-skills-drift'));
 
-  const dry = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--compact']);
+  const dry = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--compact']);
   assert.equal(dry.status, 1);
   assert.ok(JSON.parse(dry.stdout).blockers.includes('modified-agent-skill:deepstack'));
-  const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--compact']);
+  const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']);
   assert.equal(blocked.status, 1);
   assert.equal(JSON.parse(blocked.stdout).status, 'BLOCKED');
   assert.ok(fs.readFileSync(skillFile, 'utf8').includes('local skill edit'));
-  const forced = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--apply', '--force', '--compact']));
+  const forced = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--force', '--compact']));
   assert.equal(forced.ok, true);
   assert.equal(forced.restoredVersion, '0.3.14');
   assert.equal(fs.readFileSync(skillFile, 'utf8'), fs.readFileSync(path.join(sourceA, skillRel), 'utf8'));

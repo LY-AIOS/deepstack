@@ -67,6 +67,8 @@ function makeTransport(overrides = {}) {
     remoteData: null,
   };
   const transport = {
+    enforcesApprovalAuthority: true,
+    approvalAuthority: true,
     async capabilities() { return state.capabilities; },
     async status() { return state.status; },
     async inspectTarget(target) { state.inspected.push(target); return state.inspect; },

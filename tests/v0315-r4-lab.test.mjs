@@ -666,3 +666,84 @@ test('R4 readonly task views: bounded GitHub/OPS views, explicit failures and no
   assert.equal(collected.sources.github.ok, true);
   assert.equal(collected.sources.ops.ok, true);
 });
+
+test('R5 P1-02 approval authenticity: local request alone cannot stop; remote mismatch/expiry/revocation/reuse rejected', async (t) => {
+  const lab = await makeLab(t);
+  lab.mock.hooks.abortClears = false;
+  const prop = await lab.sdk.submit(proposeInput('cmd-appr-propose', 'T-appr'));
+  assert.equal(prop.receipt.state, 'delivered');
+  const session = [...lab.mock.sessions.values()][0];
+  const requestApproval = async (approvalId, action = 'stop') => lab.sdk.recordApproval({
+    approvalId, action, target: { taskId: 'T-appr', attempt: 1 }, approvedBy: 'human-admin',
+  });
+  const stopCmd = (commandId, approvalId) => ({
+    commandId, kind: 'stop', target: { taskId: 'T-appr', attempt: 1 },
+    payload: { reason: 'stop request' }, approvalId,
+  });
+
+  // Local request exists, remote approver never approved it.
+  const reqLocalOnly = await requestApproval('apr-local-only');
+  assert.equal(reqLocalOnly.approval.status, 'requested');
+  const localOnly = await lab.sdk.submit(stopCmd('cmd-local-only', 'apr-local-only'));
+  assert.equal(localOnly.receipt.state, 'rejected');
+  assert.equal(localOnly.receipt.reason, 'approval-invalid');
+  assert.equal(session.aborts, 0);
+
+  // Remote approval exists but for a different action.
+  await requestApproval('apr-wrong-action', 'stop');
+  const wrongActionApproval = await approve(lab.baseUrl, { approvalId: 'apr-wrong-action', action: 'takeover', taskId: 'T-appr', attempt: 1 });
+  assert.equal(wrongActionApproval.status, 200);
+  const wrongAction = await lab.sdk.submit(stopCmd('cmd-wrong-action', 'apr-wrong-action'));
+  assert.equal(wrongAction.receipt.reason, 'approval-invalid');
+
+  // Remote approval exists but for a different attempt.
+  await requestApproval('apr-wrong-attempt', 'stop');
+  const wrongAttemptApproval = await approve(lab.baseUrl, { approvalId: 'apr-wrong-attempt', action: 'stop', taskId: 'T-appr', attempt: 2 });
+  assert.equal(wrongAttemptApproval.status, 200);
+  const wrongAttempt = await lab.sdk.submit(stopCmd('cmd-wrong-attempt', 'apr-wrong-attempt'));
+  assert.equal(wrongAttempt.receipt.reason, 'approval-invalid');
+
+  // Remote approval expired.
+  await requestApproval('apr-expired', 'stop');
+  const expiredApproval = await approve(lab.baseUrl, {
+    approvalId: 'apr-expired', action: 'stop', taskId: 'T-appr', attempt: 1, expiresAt: '2020-01-01T00:00:00.000Z',
+  });
+  assert.equal(expiredApproval.status, 200);
+  const expired = await lab.sdk.submit(stopCmd('cmd-expired', 'apr-expired'));
+  assert.equal(expired.receipt.reason, 'approval-expired');
+
+  // Remote approval revoked after being recorded.
+  await requestApproval('apr-revoked', 'stop');
+  const revokedApproval = await approve(lab.baseUrl, { approvalId: 'apr-revoked', action: 'stop', taskId: 'T-appr', attempt: 1 });
+  assert.equal(revokedApproval.status, 200);
+  const revoke = await fetch(`${lab.baseUrl}/v1/approvals/revoke`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${APPR_TOKEN}`, 'x-deepstack-client-id': 'approver-1', 'content-type': 'application/json' },
+    body: JSON.stringify({ approvalId: 'apr-revoked' }),
+  });
+  assert.equal(revoke.status, 200);
+  assert.equal((await revoke.json()).approval.revoked, true);
+  const revoked = await lab.sdk.submit(stopCmd('cmd-revoked', 'apr-revoked'));
+  assert.equal(revoked.receipt.reason, 'approval-revoked');
+
+  // Remote approval is single-use even when the first attempt result is UNKNOWN.
+  await requestApproval('apr-reuse', 'stop');
+  const reuseApproval = await approve(lab.baseUrl, { approvalId: 'apr-reuse', action: 'stop', taskId: 'T-appr', attempt: 1 });
+  assert.equal(reuseApproval.status, 200);
+  const first = await lab.sdk.submit(stopCmd('cmd-reuse-1', 'apr-reuse'));
+  assert.equal(first.receipt.state, 'unknown');
+  assert.equal(session.aborts, 1, 'only the approved command reached termination');
+  const second = await lab.sdk.submit(stopCmd('cmd-reuse-2', 'apr-reuse'));
+  assert.equal(second.receipt.state, 'rejected');
+  assert.equal(second.receipt.reason, 'approval-consumed');
+  assert.equal(session.aborts, 1, 'reused approval must not terminate again');
+
+  // Approver credentials cannot invoke controller execution routes.
+  const approverExecute = await fetch(`${lab.baseUrl}/v1/execute`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${APPR_TOKEN}`, 'x-deepstack-client-id': 'approver-1', 'content-type': 'application/json' },
+    body: JSON.stringify({ command: stopCmd('cmd-approver-exec', 'apr-reuse') }),
+  });
+  assert.equal(approverExecute.status, 401);
+  assert.equal((await approverExecute.json()).reason, 'controller-unauthorized');
+});

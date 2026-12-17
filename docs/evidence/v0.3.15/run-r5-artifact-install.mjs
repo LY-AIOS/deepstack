@@ -288,7 +288,11 @@ try {
     const sentinel = path.join(agentDir, 'r5-user-sentinel.txt');
     fs.mkdirSync(agentDir, { recursive: true });
     fs.writeFileSync(sentinel, 'preserve-across-install-uninstall\n', 'utf8');
-    const common = ['--host', host, '--agent-dir', agentDir];
+    const repoDir = path.join(lab, 'repo-' + host);
+    fs.mkdirSync(repoDir, { recursive: true });
+    const gitInit = run('git', ['init', '-q'], { cwd: repoDir });
+    if (gitInit.status !== 0) throw new Error('git init failed for ' + host + ': ' + String(gitInit.stderr || ''));
+    const common = ['--host', host, '--agent-dir', agentDir, '--repo', repoDir];
     const allow = opts.allowUserProfile ? ['--allow-user-profile'] : [];
     const env = envFor(home);
     const plan = cliJson(candCli, ['plan', ...common, '--source-root', candRoot, ...allow], { env });

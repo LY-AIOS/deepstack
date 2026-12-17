@@ -19,9 +19,12 @@ import {
   buildRollbackPlan,
   buildUninstallPlan,
   installStatus,
-  createBackup,
+  beginUpgradeTransaction,
+  markUpgradeCommitted,
+  recoverPendingTransaction,
   restoreBackup,
   uninstallManagedTarget,
+  inspectRepoReadiness,
   writeMinimaxMarker,
 } from '../lib/installer.mjs';
 import { loadEffectiveConfigAsync } from '../lib/effective-config.mjs';
@@ -95,6 +98,21 @@ function cleanPartialTarget(plan) {
   if (plan && (plan.targetState === 'absent' || plan.targetState === 'managed')) {
     try { fs.rmSync(plan.targetDir, { recursive: true, force: true }); } catch { /* best effort */ }
   }
+}
+
+function recoverBeforeMutation(command, opts) {
+  if (!opts.host || !opts.agentDir) return null;
+  const recovery = recoverPendingTransaction({ host: opts.host, agentDir: opts.agentDir });
+  if (recovery.found && recovery.ok === false) {
+    emit({
+      ok: false, action: command, applied: false, status: 'BLOCKED',
+      reason: 'transaction-recovery-failed',
+      blockers: recovery.blockers || [recovery.reason || 'recovery-failed'],
+      recovery,
+    }, opts.compact);
+    process.exit(1);
+  }
+  return recovery.found ? recovery : null;
 }
 
 async function runController(opts) {
@@ -243,6 +261,7 @@ async function main() {
 
   if (command === 'install') {
     if (!opts.host || !opts.agentDir) usage();
+    const recovery = recoverBeforeMutation('install', opts);
     const sourceRoot = opts.sourceRoot ? path.resolve(opts.sourceRoot) : ROOT;
     const mode = opts.mode || 'dev-link';
     const plan = buildInstallPlan({
@@ -319,8 +338,10 @@ async function main() {
 
   if (command === 'upgrade') {
     if (!opts.host || !opts.agentDir) usage();
+    const recovery = recoverBeforeMutation('upgrade', opts);
     const sourceRoot = opts.sourceRoot ? path.resolve(opts.sourceRoot) : ROOT;
     const mode = opts.mode || 'dev-link';
+    const repo = opts.repo ? path.resolve(opts.repo) : null;
     const plan = buildUpgradePlan({
       host: opts.host,
       agentDir: opts.agentDir,
@@ -328,21 +349,32 @@ async function main() {
       mode,
       force: opts.force,
       allowUserProfile: opts.allowUserProfile,
+      repo,
     });
     if (!opts.apply) {
-      emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to execute the upgrade' }, opts.compact);
+      emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to execute the upgrade', ...(recovery ? { recovery } : {}) }, opts.compact);
       if (!plan.ok) process.exit(1);
       return;
     }
     if (!plan.ok) {
-      emit({ ok: false, action: 'upgrade', applied: false, status: 'BLOCKED', plan }, opts.compact);
+      emit({ ok: false, action: 'upgrade', applied: false, status: 'BLOCKED', plan, ...(recovery ? { recovery } : {}) }, opts.compact);
       process.exit(1);
     }
-    const backup = createBackup({ host: plan.host, agentDir: plan.agentDir });
-    if (!backup.ok) {
-      emit({ ok: false, action: 'upgrade', applied: false, reason: backup.reason, plan }, opts.compact);
+    const readiness = inspectRepoReadiness(repo);
+    if (!readiness.safeToMutate) {
+      emit({
+        ok: false, action: 'upgrade', applied: false, status: 'BLOCKED',
+        blockers: readiness.blockers, repoReadiness: readiness, plan,
+        ...(recovery ? { recovery } : {}),
+      }, opts.compact);
       process.exit(1);
     }
+    const started = beginUpgradeTransaction({ host: plan.host, agentDir: plan.agentDir });
+    if (!started.ok) {
+      emit({ ok: false, action: 'upgrade', applied: false, reason: started.reason, plan, ...(recovery ? { recovery } : {}) }, opts.compact);
+      process.exit(1);
+    }
+    const backup = started.backup;
     if (plan.hostFamily === 'pi') {
       const ran = runNativeInstaller([
         '--agent-dir', plan.agentDir,
@@ -355,18 +387,25 @@ async function main() {
       if (!ran.ok) {
         const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true, force: true });
         emit({
-          ok: false, action: 'upgrade', applied: false, host: plan.host, agentDir: plan.agentDir,
+          ok: false, action: 'upgrade', applied: false, status: 'ROLLED_BACK', host: plan.host, agentDir: plan.agentDir,
           targetDir: plan.targetDir, backupDir: backup.backupDir, native: ran.native,
           stderr: ran.stderr, exitCode: ran.exitCode, rolledBackOnFailure: restored.ok === true,
           restoreReason: restored.ok === true ? null : restored.reason || null,
+          restoreDetail: restored.detail || null,
           agentResourcesRestored: restored.agentResourcesRestored === true,
+          recovered: restored.recovered === true,
+          recoveryPending: restored.recoveryPending === true,
+          ...(restored.recoveryBlockers ? { recoveryBlockers: restored.recoveryBlockers } : {}),
+          ...(recovery ? { recovery } : {}),
         }, opts.compact);
         process.exit(1);
       }
+      markUpgradeCommitted({ host: plan.host, agentDir: plan.agentDir });
       emit({
         ok: true, action: 'upgrade', applied: true, host: plan.host, hostFamily: plan.hostFamily,
         agentDir: plan.agentDir, targetDir: plan.targetDir, backupDir: backup.backupDir,
         fromVersion: plan.fromVersion, version: plan.version, mode, native: ran.native,
+        ...(recovery ? { recovery } : {}),
       }, opts.compact);
       return;
     }
@@ -383,18 +422,24 @@ async function main() {
         coreVersion: plan.coreVersion,
         deepstackRoot: sourceRoot,
       });
+      markUpgradeCommitted({ host: plan.host, agentDir: plan.agentDir });
       emit({
         ok: true, action: 'upgrade', applied: true, host: plan.host, hostFamily: plan.hostFamily,
         agentDir: plan.agentDir, targetDir: plan.targetDir, backupDir: backup.backupDir,
         fromVersion: plan.fromVersion, version: plan.version, mode, staged, marker,
+        ...(recovery ? { recovery } : {}),
       }, opts.compact);
     } catch (error) {
-      const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true });
+      const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, allowUnmanagedTarget: true, force: true });
       emit({
         ok: false, action: 'upgrade', applied: false, reason: error?.message || String(error),
         rolledBackOnFailure: restored.ok === true,
         restoreReason: restored.ok === true ? null : restored.reason || null,
         agentResourcesRestored: restored.agentResourcesRestored === true,
+        recovered: restored.recovered === true,
+        recoveryPending: restored.recoveryPending === true,
+        ...(restored.recoveryBlockers ? { recoveryBlockers: restored.recoveryBlockers } : {}),
+        ...(recovery ? { recovery } : {}),
       }, opts.compact);
       process.exit(1);
     }
@@ -403,14 +448,25 @@ async function main() {
 
   if (command === 'rollback') {
     if (!opts.host || !opts.agentDir) usage();
-    const plan = buildRollbackPlan({ host: opts.host, agentDir: opts.agentDir, force: opts.force === true });
+    const recovery = recoverBeforeMutation('rollback', opts);
+    const repo = opts.repo ? path.resolve(opts.repo) : null;
+    const plan = buildRollbackPlan({ host: opts.host, agentDir: opts.agentDir, force: opts.force === true, repo });
     if (!opts.apply) {
-      emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to restore the previous install' }, opts.compact);
+      emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to restore the previous install', ...(recovery ? { recovery } : {}) }, opts.compact);
       if (!plan.ok) process.exit(1);
       return;
     }
     if (!plan.ok) {
-      emit({ ok: false, action: 'rollback', applied: false, status: 'BLOCKED', plan }, opts.compact);
+      emit({ ok: false, action: 'rollback', applied: false, status: 'BLOCKED', plan, ...(recovery ? { recovery } : {}) }, opts.compact);
+      process.exit(1);
+    }
+    const readiness = inspectRepoReadiness(repo);
+    if (!readiness.safeToMutate) {
+      emit({
+        ok: false, action: 'rollback', applied: false, status: 'BLOCKED',
+        blockers: readiness.blockers, repoReadiness: readiness, plan,
+        ...(recovery ? { recovery } : {}),
+      }, opts.compact);
       process.exit(1);
     }
     const restored = restoreBackup({ host: plan.host, agentDir: plan.agentDir, force: opts.force === true });
@@ -418,6 +474,10 @@ async function main() {
       emit({
         ok: false, action: 'rollback', applied: false, reason: restored.reason,
         blockers: restored.blockers || [], plan,
+        recovered: restored.recovered === true,
+        recoveryPending: restored.recoveryPending === true,
+        ...(restored.recoveryBlockers ? { recoveryBlockers: restored.recoveryBlockers } : {}),
+        ...(recovery ? { recovery } : {}),
       }, opts.compact);
       process.exit(1);
     }
@@ -426,20 +486,25 @@ async function main() {
       agentDir: plan.agentDir, targetDir: plan.targetDir,
       fromVersion: plan.currentVersion, restoredVersion: restored.restoredVersion,
       agentResourcesRestored: restored.agentResourcesRestored === true,
+      ...(restored.cleanupPending ? { cleanupPending: true, cleanupResiduals: restored.cleanupResiduals } : {}),
+      ...(recovery ? { recovery } : {}),
     }, opts.compact);
     return;
   }
 
   if (command === 'uninstall') {
     if (!opts.host || !opts.agentDir) usage();
+    const recovery = recoverBeforeMutation('uninstall', opts);
+    const repo = opts.repo ? path.resolve(opts.repo) : null;
     const plan = buildUninstallPlan({
       host: opts.host,
       agentDir: opts.agentDir,
       forceRemove: opts.forceRemove,
       force: opts.force,
+      repo,
     });
     if (!opts.apply) {
-      emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to execute uninstall' }, opts.compact);
+      emit({ ...plan, applied: false, note: 'dry-run plan; pass --apply to execute uninstall', ...(recovery ? { recovery } : {}) }, opts.compact);
       if (!plan.ok) process.exit(1);
       return;
     }
@@ -447,39 +512,24 @@ async function main() {
       emit({
         ok: true, action: 'uninstall', applied: false, removed: false, status: 'NOT_INSTALLED',
         host: plan.host, targetDir: plan.targetDir,
+        ...(recovery ? { recovery } : {}),
       }, opts.compact);
       return;
     }
     if (!plan.ok) {
-      emit({ ok: false, action: 'uninstall', applied: false, status: 'BLOCKED', plan }, opts.compact);
+      emit({ ok: false, action: 'uninstall', applied: false, status: 'BLOCKED', plan, ...(recovery ? { recovery } : {}) }, opts.compact);
       process.exit(1);
     }
-    if (plan.hostFamily === 'pi') {
-      const ran = runNativeInstaller([
-        '--agent-dir', plan.agentDir,
-        '--uninstall',
-        ...(opts.forceRemove ? ['--force-remove'] : []),
-        ...(opts.repo ? ['--repo', path.resolve(opts.repo)] : []),
-        ...(opts.force ? ['--force'] : []),
-        '--compact',
-      ], ROOT);
-      emit({
-        ok: ran.ok,
-        action: 'uninstall',
-        applied: ran.ok,
-        host: plan.host,
-        hostFamily: plan.hostFamily,
-        agentDir: plan.agentDir,
-        targetDir: plan.targetDir,
-        uninstallMode: opts.forceRemove ? 'force-remove' : 'safe-rollback',
-        backupRetained: fs.existsSync(plan.backupDir),
-        locksUntouched: true,
-        agentResourcesCleaned: ran.native?.agentResourcesCleaned ?? null,
-        native: ran.native,
-        stderr: ran.stderr,
-        exitCode: ran.exitCode,
-      }, opts.compact);
-      process.exit(ran.ok ? 0 : (ran.exitCode && ran.exitCode !== 0 ? ran.exitCode : 1));
+    if (!opts.forceRemove) {
+      const readiness = inspectRepoReadiness(repo);
+      if (!readiness.safeToMutate) {
+        emit({
+          ok: false, action: 'uninstall', applied: false, status: 'BLOCKED',
+          blockers: readiness.blockers, repoReadiness: readiness, plan,
+          ...(recovery ? { recovery } : {}),
+        }, opts.compact);
+        process.exit(1);
+      }
     }
     const res = uninstallManagedTarget({ host: plan.host, agentDir: plan.agentDir, force: opts.force });
     emit({
@@ -487,14 +537,19 @@ async function main() {
       action: 'uninstall',
       applied: res.ok === true,
       removed: res.removed === true,
-      uninstallMode: opts.forceRemove ? 'force-remove' : 'owned-removal',
+      uninstallMode: plan.uninstallMode,
       host: plan.host,
       hostFamily: plan.hostFamily,
       agentDir: plan.agentDir,
       targetDir: plan.targetDir,
       backupRetained: res.backupExists === true,
       locksUntouched: true,
+      agentResourcesCleaned: res.agentResourcesCleaned ?? { removedSkills: [], removedFiles: [] },
+      recovered: res.recovered === true,
+      ...(res.recoveryPending ? { recoveryPending: true, recoveryBlockers: res.recoveryBlockers } : {}),
+      ...(res.cleanupPending ? { cleanupPending: true, cleanupResiduals: res.cleanupResiduals } : {}),
       ...(res.ok ? {} : { reason: res.reason }),
+      ...(recovery ? { recovery } : {}),
     }, opts.compact);
     if (!res.ok) process.exit(1);
     return;

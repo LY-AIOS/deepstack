@@ -1900,9 +1900,6 @@ export function createDeepStackExtension(options = {}) {
                           approvalId: `apr-${commandId}`.slice(0, 128),
                           action: message.kind,
                           target: { taskId: message.target?.taskId, attempt: message.target?.attempt },
-                          approvedBy: typeof message.approvedBy === 'string' && message.approvedBy.trim()
-                            ? message.approvedBy.trim().slice(0, 128)
-                            : `ui:${state.sessionId || 'local'}`,
                           scope: `ui-confirmed-${message.kind}`,
                         });
                         if (approval.ok) approvalId = approval.approval.approvalId;

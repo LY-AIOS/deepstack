@@ -125,6 +125,9 @@ export function createOpsControllerTransport({
   }
 
   return {
+    // This transport targets the isolated OPS authority, which independently authenticates
+    // approver credentials and enforces approval expiry/revocation/single-use.
+    enforcesApprovalAuthority: true,
     async capabilities() {
       const r = await call('GET', '/v1/capabilities');
       if (r.rejected) throw authError(r.reason);
