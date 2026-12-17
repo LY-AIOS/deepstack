@@ -102,10 +102,26 @@ function cleanPartialTarget(plan) {
 
 function recoverBeforeMutation(command, opts) {
   if (!opts.host || !opts.agentDir) return null;
+  const journal = path.join(path.resolve(opts.agentDir), '.deepstack-installer.txn.json');
   if (!opts.apply) {
     // Dry-run plans must never mutate host state; only surface that recovery is pending.
-    const journal = path.join(path.resolve(opts.agentDir), '.deepstack-installer.txn.json');
     return fs.existsSync(journal) ? { found: true, ok: true, skipped: true, reason: 'dry-run-no-mutation' } : null;
+  }
+  if (!fs.existsSync(journal)) return null;
+  // Pending recovery mutates the host: never let it bypass the repo readiness gate.
+  // --force-remove is the explicit override that already waives repo readiness.
+  if (!(command === 'uninstall' && opts.forceRemove)) {
+    const readiness = inspectRepoReadiness(opts.repo ? path.resolve(opts.repo) : null);
+    if (!readiness.safeToMutate) {
+      emit({
+        ok: false, action: command, applied: false, status: 'BLOCKED',
+        reason: 'recovery-blocked-repo-not-ready',
+        blockers: readiness.blockers,
+        repoReadiness: readiness,
+        recovery: { found: true, ok: false, skipped: true, reason: 'repo-not-ready' },
+      }, opts.compact);
+      process.exit(1);
+    }
   }
   const recovery = recoverPendingTransaction({ host: opts.host, agentDir: opts.agentDir });
   if (recovery.found && recovery.ok === false) {

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { acquireWriter, releaseWriter } from '../lib/writer-lease.mjs';
+import { beginUpgradeTransaction } from '../lib/installer.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'deepstack.mjs');
@@ -635,4 +636,132 @@ test('P1-03 preparing-phase crash keeps the previous rollback backup and dry-run
   assert.equal(fs.existsSync(oldRes), false);
   assert.equal(journalExists(agentDir), false);
   assert.deepEqual(installLeftovers(agentDir), []);
+});
+
+test('P2-02 unified install refuses to overwrite an existing managed install for pi, pi-web and minimax-code', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const repo = makeRepo(t);
+  for (const host of ['pi', 'pi-web', 'minimax-code']) {
+    const agentDir = path.join(tmpDir(t, 'ds-p202-agent-'), 'agent-' + host);
+    const fresh = installHost(host, agentDir, sourceA);
+    assert.equal(fresh.ok, true, host + ' first install must remain compatible');
+    const backupDir = path.join(agentDir, host === 'minimax-code' ? '.deepstack.previous' : '.deepstack-pi.previous');
+    const before = snapshotTree(agentDir);
+    for (const extra of [[], ['--force']]) {
+      const res = runCli(['install', '--host', host, '--agent-dir', agentDir, '--source-root', sourceB, '--apply', '--compact', ...extra]);
+      assert.equal(res.status, 1, host + ' install over managed target must be blocked ' + JSON.stringify(extra));
+      const payload = parseJson(res);
+      assert.equal(payload.ok, false);
+      assert.equal(payload.status, 'BLOCKED');
+      assert.equal(payload.plan.targetState, 'managed');
+      assert.ok(payload.plan.blockers.includes('managed-target-use-upgrade'), 'blockers: ' + JSON.stringify(payload.plan.blockers));
+      assert.deepEqual(snapshotTree(agentDir), before, 'managed install must be untouched');
+      assert.equal(fs.existsSync(backupDir), false);
+      assert.equal(targetMarker(host, agentDir).version, '0.3.14');
+    }
+    const upgraded = parseStdout(runCli(['upgrade', '--host', host, '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']));
+    assert.equal(upgraded.ok, true);
+    assert.equal(statusOf(host, agentDir).version, '0.3.15');
+  }
+});
+
+test('recoverBeforeMutation does not bypass repo readiness on active writer, pending tasks or unknown state', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+
+  // Active writer lease blocks startup recovery for all three hosts; clearing it lets recovery proceed.
+  for (const host of ['pi', 'pi-web', 'minimax-code']) {
+    const repo = makeRepo(t);
+    const agentDir = path.join(tmpDir(t, 'ds-p202-order-'), 'agent-writer-' + host);
+    assert.equal(installHost(host, agentDir, sourceA).ok, true);
+    assert.equal(beginUpgradeTransaction({ host, agentDir }).ok, true);
+    assert.equal(journalExists(agentDir), true);
+    const before = snapshotTree(agentDir);
+    const lease = acquireWriter(repo, 'p202-order');
+    assert.equal(lease.status, 'PASS');
+    try {
+      const res = runCli(['upgrade', '--host', host, '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']);
+      assert.equal(res.status, 1, host + ' upgrade must be blocked while writer lease is held');
+      const payload = parseJson(res);
+      assert.equal(payload.ok, false);
+      assert.equal(payload.status, 'BLOCKED');
+      assert.equal(payload.reason, 'recovery-blocked-repo-not-ready');
+      assert.ok(payload.blockers.includes('writer-locked'), 'blockers: ' + JSON.stringify(payload.blockers));
+      assert.equal(payload.recovery?.skipped, true);
+      assert.deepEqual(snapshotTree(agentDir), before, 'startup recovery must not mutate host state while blocked');
+      assert.equal(journalExists(agentDir), true);
+      assert.equal(statusOf(host, agentDir).version, '0.3.14');
+    } finally {
+      releaseWriter(repo, lease.token);
+    }
+    const resumed = parseStdout(runCli(['upgrade', '--host', host, '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']));
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.recovery?.found, true);
+    assert.equal(resumed.recovery?.recovered, true);
+    assert.equal(statusOf(host, agentDir).version, '0.3.15');
+  }
+
+  // Unfinished task + task lock blocks recovery of an interrupted rollback; completing it lets rollback recover.
+  {
+    const repo = makeRepo(t);
+    const agentDir = path.join(tmpDir(t, 'ds-p202-order-'), 'agent-pending-rollback');
+    assert.equal(installHost('pi', agentDir, sourceA).ok, true);
+    assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact'])).ok, true);
+    const targetDir = path.join(agentDir, 'extensions', 'deepstack-pi');
+    const backupDir = path.join(agentDir, '.deepstack-pi.previous');
+    const asideDir = path.join(agentDir, '.deepstack-installer.aside-sim');
+    const asideResourcesDir = path.join(agentDir, '.deepstack-installer-res-aside-sim');
+    fs.renameSync(targetDir, asideDir);
+    fs.renameSync(backupDir, targetDir);
+    fs.writeFileSync(path.join(agentDir, '.deepstack-installer.txn.json'), JSON.stringify({
+      schema: 1, op: 'rollback', host: 'pi', agentDir, targetDir, backupDir,
+      backupAgentDir: null, allowUnmanagedTarget: false, force: false,
+      asideDir, asideResourcesDir, movedResources: [], placedResources: [], stagedPaths: [],
+      phase: 'target-restored', startedAt: new Date().toISOString(),
+    }, null, 2) + '\n');
+    const taskDir = addPendingTask(repo, 'T-p202-pending', { lock: true, unfinished: true });
+    const before = snapshotTree(agentDir);
+    const blocked = runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']);
+    assert.equal(blocked.status, 1);
+    const payload = parseJson(blocked);
+    assert.equal(payload.status, 'BLOCKED');
+    assert.equal(payload.reason, 'recovery-blocked-repo-not-ready');
+    assert.ok(payload.blockers.includes('pending-task-locks'), 'blockers: ' + JSON.stringify(payload.blockers));
+    assert.ok(payload.blockers.includes('pending-tasks'), 'blockers: ' + JSON.stringify(payload.blockers));
+    assert.deepEqual(snapshotTree(agentDir), before, 'interrupted rollback must stay untouched while blocked');
+    assert.equal(journalExists(agentDir), true);
+    fs.writeFileSync(path.join(taskDir, '1.terminal.json'), JSON.stringify({ taskId: 'T-p202-pending', attempt: 1 }) + '\n');
+    fs.rmSync(path.join(taskDir, '.tx.lock'), { force: true });
+    const recovered = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']));
+    assert.equal(recovered.ok, true);
+    assert.equal(statusOf('pi', agentDir).version, '0.3.14');
+    assert.equal(journalExists(agentDir), false);
+  }
+
+  // Unknown writer state (EMPTY lease) blocks recovery for minimax-code; removing it lets recovery proceed.
+  {
+    const repo = makeRepo(t);
+    const agentDir = path.join(tmpDir(t, 'ds-p202-order-'), 'agent-unknown-mcode');
+    assert.equal(installHost('minimax-code', agentDir, sourceA).ok, true);
+    assert.equal(beginUpgradeTransaction({ host: 'minimax-code', agentDir }).ok, true);
+    const before = snapshotTree(agentDir);
+    fs.mkdirSync(path.join(repo, '.git', 'deepstack', 'writer.lock'), { recursive: true });
+    try {
+      const blocked = runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']);
+      assert.equal(blocked.status, 1);
+      const payload = parseJson(blocked);
+      assert.equal(payload.status, 'BLOCKED');
+      assert.equal(payload.reason, 'recovery-blocked-repo-not-ready');
+      assert.ok(payload.blockers.includes('writer-lease-empty'), 'blockers: ' + JSON.stringify(payload.blockers));
+      assert.deepEqual(snapshotTree(agentDir), before);
+      assert.equal(journalExists(agentDir), true);
+    } finally {
+      fs.rmdirSync(path.join(repo, '.git', 'deepstack', 'writer.lock'));
+    }
+    const resumed = parseStdout(runCli(['upgrade', '--host', 'minimax-code', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact']));
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.recovery?.recovered, true);
+    assert.equal(statusOf('minimax-code', agentDir).version, '0.3.15');
+  }
 });
