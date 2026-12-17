@@ -261,15 +261,31 @@
       "evidence": [
         {
           "id": "R4-AC-07",
-          "candidateSha": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-          "candidateTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
-          "codeCandidateSha": "6ec43e0c6936c20921d0ca73af1b6466031b4c90",
+          "candidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+          "candidateTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
+          "codeCandidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
           "hostVersionIfApplicable": "Mac darwin 27.0.1 arm64, Node v26.13.0; vm80 ubuntu2604 Linux 7.0.0-31-generic, Node v24.21.0, Pi-Web 0.22.2",
           "modelIdentityIfApplicable": "DeepSeek V4.1 Flash 1214 request deepseek/deepseek-flash (response deepseek/deepseek-flash)",
-          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> scenario A: controller tunnel disconnected 3245ms while task completed, reconnect from cursor 4 read seq 5 worker_candidate_recorded with gaps=[], idempotent replay produced no new events (stage R4 real lab evidence bound to e5b5655/tree 6da8812); R5-FINAL P1-01 rectification at candidate 7c2eccb (code 6ec43e0): per-commandId cross-process file lock, conflict rejection and crash-unknown reconcile covered by node --test tests/v0315-r5-final.test.mjs (9/9, 5 P1-01 cases) and node --test tests/v0315-r4-lab.test.mjs (10/10, includes reconnect cursor/idempotent reconciliation/restart persistence and bounded retention cursor gaps); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (600/600); docs/evidence/v0.3.15/r4-lab.json",
-          "observedAt": "2026-12-17T01:14:56.399Z",
+          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> scenario A: controller tunnel disconnected 3245ms while task completed, reconnect from cursor 4 read seq 5 worker_candidate_recorded with gaps=[], idempotent replay produced no new events (stage R4 real lab evidence bound to e5b5655/tree 6da8812); R5-FINAL P1-01 rectification at candidate d423f4b (code 6ec43e0): per-commandId cross-process file lock, conflict rejection and crash-unknown reconcile covered by node --test tests/v0315-r5-final.test.mjs (9/9, 5 P1-01 cases) and node --test tests/v0315-r4-lab.test.mjs (10/10, includes reconnect cursor/idempotent reconciliation/restart persistence and bounded retention cursor gaps); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (601/601); verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b); docs/evidence/v0.3.15/r4-lab.json",
+          "observedAt": "2026-12-17T02:02:04.532Z",
           "result": "PASS",
-          "residual": "Reconnect real scenario is one run at stage candidate e5b5655 (n=1) plus deterministic tests; R5-FINAL candidate 7c2eccb reverified reconnect/idempotent reconciliation and cross-process command lock via tests but did not rerun the vm80 real-model lab. Authority state is lab-only 0600 file persistence, not production durable scheduling. Real controller tunnel loss only tested on vm80 topology.",
+          "residual": "Reconnect real scenario is one run at stage candidate e5b5655 (n=1) plus deterministic tests; R5-FINAL candidate d423f4b reverified reconnect/idempotent reconciliation and cross-process command lock via tests but did not rerun the vm80 real-model lab. Authority state is lab-only 0600 file persistence, not production durable scheduling. Real controller tunnel loss only tested on vm80 topology.",
+          "rectificationReview": {
+              "verdict": "PASS_WITH_COMMENTS",
+              "reviewerRef": "verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+              "reviewedCandidate": "a0f9fce146eeb5ec6064b83ca678c65e7c32bd7d",
+              "finalCandidate": "d423f4b24898526810b2d06239a664c94f9c7d66",
+              "p0": 0,
+              "p1": 0,
+              "p2": [
+                "P2-01 preparing-phase crash could discard the previous rollback backup and dry-run triggered recovery; fixed at d423f4b and re-verified closed in incremental review.",
+                "P2-02 (pre-existing, not a regression from P1-03): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded as residual/known limitation."
+              ],
+              "p3": [
+                "Empty command lock directory after SIGKILL between mkdir and owner write stays fail-closed (command-busy) until manual cleanup.",
+                "Busy-branch replay of an existing proposed command returns ok:true/replayed:true with state proposed and never duplicates provider.execute."
+              ]
+          },
           "independentReview": {
             "verdict": "PASS_WITH_COMMENTS",
             "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
@@ -302,15 +318,31 @@
       "evidence": [
         {
           "id": "R4-AC-08",
-          "candidateSha": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-          "candidateTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
-          "codeCandidateSha": "6ec43e0c6936c20921d0ca73af1b6466031b4c90",
+          "candidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+          "candidateTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
+          "codeCandidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
           "hostVersionIfApplicable": "Mac darwin 27.0.1 arm64, Node v26.13.0; vm80 ubuntu2604 Linux 7.0.0-31-generic, Node v24.21.0, Pi-Web 0.22.2",
           "modelIdentityIfApplicable": "MiniMax M4 request auto/minimax-m4 (response group/auto-minimax-m4)",
-          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> scenario B dual controllers concurrent stop: exactly one effected with raw terminated=true/writerFenced=true, other rejected attempt-not-active; lease UNLOCKED; old writer verifyStatus=FAIL and stale write FAIL; scenario C takeover attempt 2 new session, stale attempt message rejected stale-attempt, old token pre-PASS/post-FAIL (stage R4 real lab evidence bound to e5b5655/tree 6da8812); R5-FINAL P1-02 approval-authenticity rectification at candidate 7c2eccb (code 6ec43e0): node --test tests/v0315-r4-lab.test.mjs (10/10 incl. local request only rejected, remote wrong action/attempt ignored, expired/revoked/reused approval rejected, approver token cannot execute); node --test tests/v0315-r5-final.test.mjs (9/9, 4 P1-02 cases: model-declared approvedBy only records non-authoritative request, local tamper not authorization, mismatch/expiry/revocation/reuse rejected, Worker/Advisor impersonation and MCP request-only); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (600/600)",
-          "observedAt": "2026-12-17T01:14:56.399Z",
+          "commandOrRunRef": "node docs/evidence/v0.3.15/run-r4-lab.mjs --out docs/evidence/v0.3.15/r4-lab.json -> scenario B dual controllers concurrent stop: exactly one effected with raw terminated=true/writerFenced=true, other rejected attempt-not-active; lease UNLOCKED; old writer verifyStatus=FAIL and stale write FAIL; scenario C takeover attempt 2 new session, stale attempt message rejected stale-attempt, old token pre-PASS/post-FAIL (stage R4 real lab evidence bound to e5b5655/tree 6da8812); R5-FINAL P1-02 approval-authenticity rectification at candidate d423f4b (code 6ec43e0): node --test tests/v0315-r4-lab.test.mjs (10/10 incl. local request only rejected, remote wrong action/attempt ignored, expired/revoked/reused approval rejected, approver token cannot execute); node --test tests/v0315-r5-final.test.mjs (9/9, 4 P1-02 cases: model-declared approvedBy only records non-authoritative request, local tamper not authorization, mismatch/expiry/revocation/reuse rejected, Worker/Advisor impersonation and MCP request-only); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (601/601); verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+          "observedAt": "2026-12-17T02:02:04.532Z",
           "result": "PASS",
-          "residual": "Lab authority is an isolated experimental adapter (adapters/ops-lab), not production OPS; n=1 per scenario for the real lab run at e5b5655. Approval revoked/expired and single-use consumption are now directly unit-tested at candidate 7c2eccb; production OPS approval-semantics qualification remains separate.",
+          "residual": "Lab authority is an isolated experimental adapter (adapters/ops-lab), not production OPS; n=1 per scenario for the real lab run at e5b5655. Approval revoked/expired and single-use consumption are now directly unit-tested at candidate d423f4b; production OPS approval-semantics qualification remains separate.",
+          "rectificationReview": {
+              "verdict": "PASS_WITH_COMMENTS",
+              "reviewerRef": "verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+              "reviewedCandidate": "a0f9fce146eeb5ec6064b83ca678c65e7c32bd7d",
+              "finalCandidate": "d423f4b24898526810b2d06239a664c94f9c7d66",
+              "p0": 0,
+              "p1": 0,
+              "p2": [
+                "P2-01 preparing-phase crash could discard the previous rollback backup and dry-run triggered recovery; fixed at d423f4b and re-verified closed in incremental review.",
+                "P2-02 (pre-existing, not a regression from P1-03): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded as residual/known limitation."
+              ],
+              "p3": [
+                "Empty command lock directory after SIGKILL between mkdir and owner write stays fail-closed (command-busy) until manual cleanup.",
+                "Busy-branch replay of an existing proposed command returns ok:true/replayed:true with state proposed and never duplicates provider.execute."
+              ]
+          },
           "independentReview": {
             "verdict": "PASS_WITH_COMMENTS",
             "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
@@ -457,15 +489,31 @@
       "evidence": [
         {
           "id": "R4-AC-12",
-          "candidateSha": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-          "candidateTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
-          "codeCandidateSha": "6ec43e0c6936c20921d0ca73af1b6466031b4c90",
+          "candidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+          "candidateTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
+          "codeCandidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
           "hostVersionIfApplicable": "darwin 27.0.1 arm64, Node v26.13.0; Linux vm80 Node v24.21.0 (lab); offline static/test gates",
           "modelIdentityIfApplicable": "N/A for security negatives (no model dependency); real-model lab also exercised",
-          "commandOrRunRef": "node --test tests/v0315-r4-lab.test.mjs (10/10: auth/identity/expired/revoked controller token, self-approval rejected, wrong task/scope, invalid kind/payload/goal length/expected revision, idempotency conflict, loopback/isolated environment guard, view excludes tokens, R5 P1-02 approval authenticity: local request rejected, remote wrong action/attempt rejected, expired/revoked/reused approval rejected, approver token cannot execute); node --test tests/v0315-r5-final.test.mjs (9/9, P1-01 idempotency conflicts and P1-02 authorization/impersonation negatives at candidate 7c2eccb/code 6ec43e0); node --test tests/v0313-r3-final.test.mjs (30/30 incl. R4 env-config fail-closed, MiniApp runtime, workbench task-views); node --test tests/security-audit.test.mjs (6/6: zero external deps/hidden network/dynamic execution/shell=true); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (600/600); docs/evidence/v0.3.15/r4-lab.json (35/35, no plaintext tokens)",
-          "observedAt": "2026-12-17T01:14:56.399Z",
+          "commandOrRunRef": "node --test tests/v0315-r4-lab.test.mjs (10/10: auth/identity/expired/revoked controller token, self-approval rejected, wrong task/scope, invalid kind/payload/goal length/expected revision, idempotency conflict, loopback/isolated environment guard, view excludes tokens, R5 P1-02 approval authenticity: local request rejected, remote wrong action/attempt rejected, expired/revoked/reused approval rejected, approver token cannot execute); node --test tests/v0315-r5-final.test.mjs (9/9, P1-01 idempotency conflicts and P1-02 authorization/impersonation negatives at candidate d423f4b/code 6ec43e0); node --test tests/v0313-r3-final.test.mjs (30/30 incl. R4 env-config fail-closed, MiniApp runtime, workbench task-views); node --test tests/security-audit.test.mjs (6/6: zero external deps/hidden network/dynamic execution/shell=true); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (601/601); verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b); docs/evidence/v0.3.15/r4-lab.json (35/35, no plaintext tokens)",
+          "observedAt": "2026-12-17T02:02:04.532Z",
           "result": "PASS",
-          "residual": "Lab approval-object revoked/expired/consumed paths now have direct unit tests at candidate 7c2eccb; stage R4 real lab evidence remains bound to e5b5655. Static audit scans scripts/lib (new files manually reviewed clean); lab evidence script token passes via remote env command string (ephemeral random tokens, not persisted). Native host parallel capability unsupported remains declined, not simulated.",
+          "residual": "Lab approval-object revoked/expired/consumed paths now have direct unit tests at candidate d423f4b; stage R4 real lab evidence remains bound to e5b5655. Static audit scans scripts/lib (new files manually reviewed clean); lab evidence script token passes via remote env command string (ephemeral random tokens, not persisted). Native host parallel capability unsupported remains declined, not simulated.",
+          "rectificationReview": {
+              "verdict": "PASS_WITH_COMMENTS",
+              "reviewerRef": "verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+              "reviewedCandidate": "a0f9fce146eeb5ec6064b83ca678c65e7c32bd7d",
+              "finalCandidate": "d423f4b24898526810b2d06239a664c94f9c7d66",
+              "p0": 0,
+              "p1": 0,
+              "p2": [
+                "P2-01 preparing-phase crash could discard the previous rollback backup and dry-run triggered recovery; fixed at d423f4b and re-verified closed in incremental review.",
+                "P2-02 (pre-existing, not a regression from P1-03): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded as residual/known limitation."
+              ],
+              "p3": [
+                "Empty command lock directory after SIGKILL between mkdir and owner write stays fail-closed (command-busy) until manual cleanup.",
+                "Busy-branch replay of an existing proposed command returns ok:true/replayed:true with state proposed and never duplicates provider.execute."
+              ]
+          },
           "independentReview": {
             "verdict": "PASS_WITH_COMMENTS",
             "reviewerRef": "verifier task bg_5afd98d3-a995-47ee-bbbd-e857fbdf71c0",
@@ -498,17 +546,33 @@
         "evidence": [
           {
             "id": "R5-AC-13",
-            "candidateSha": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-            "candidateTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
-            "codeCandidateSha": "6ec43e0c6936c20921d0ca73af1b6466031b4c90",
-            "artifactBuildCommit": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-            "artifactBuildTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
+            "candidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "candidateTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
+            "codeCandidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "artifactBuildCommit": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "artifactBuildTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
             "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; MiniMax Code CLI 0.8.8; darwin 27.0.1 arm64, Node v26.13.0",
             "modelIdentityIfApplicable": "N/A (compatibility and artifact lifecycle checks are deterministic; real model turns covered in R2/R4)",
-            "commandOrRunRef": "node --test tests/v0313-r3-final.test.mjs (R5 compatibility: v0.3.14 workbench/bridge/envelope state reads unchanged under 0.3.15; 31/31); node --test tests/installer.test.mjs (28/28: 0.3.14<->0.3.15 upgrade/rollback, cross-version resources, owned-only uninstall); node --test tests/effective-config.test.mjs tests/host-acceptance.test.mjs tests/state-projection.test.mjs tests/host-capability-evidence.test.mjs; node docs/evidence/v0.3.15/run-r5-artifact-install.mjs (three-host real 0.3.14 artifact -> 0.3.15 upgrade/rollback/re-upgrade, PASS, docs/evidence/v0.3.15/r5-host-artifact-install.json bound to 7c2eccb/7738764); node --test tests/v0315-r5-final-installer.test.mjs (17/17); node --test tests/v0315-r5-final.test.mjs (9/9); node --test tests/*.test.mjs (600/600); node scripts/verify.mjs (31/31); node --test tests/d4-d5-kit.test.mjs (4/4); exact-SHA GitHub Actions CI for this rectification candidate recorded in docs/evidence/v0.3.15/r5-stage-evidence.md and Issue #45 after push",
-            "observedAt": "2026-12-17T01:14:56.399Z",
+            "commandOrRunRef": "node --test tests/v0313-r3-final.test.mjs (R5 compatibility: v0.3.14 workbench/bridge/envelope state reads unchanged under 0.3.15; 31/31); node --test tests/installer.test.mjs (28/28: 0.3.14<->0.3.15 upgrade/rollback, cross-version resources, owned-only uninstall); node --test tests/effective-config.test.mjs tests/host-acceptance.test.mjs tests/state-projection.test.mjs tests/host-capability-evidence.test.mjs; node docs/evidence/v0.3.15/run-r5-artifact-install.mjs (three-host real 0.3.14 artifact -> 0.3.15 upgrade/rollback/re-upgrade, PASS, docs/evidence/v0.3.15/r5-host-artifact-install.json bound to d423f4b/8edd9ff); node --test tests/v0315-r5-final-installer.test.mjs (18/18); node --test tests/v0315-r5-final.test.mjs (9/9); node --test tests/*.test.mjs (601/601); node scripts/verify.mjs (31/31); node --test tests/d4-d5-kit.test.mjs (4/4); GitHub Actions run 49951407331 headSha a0f9fce 4/4 success (superseded by d423f4b rectification); exact-SHA CI for d423f4b and final evidence HEAD recorded in docs/evidence/v0.3.15/r5-stage-evidence.md and Issue #45 after push; verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+            "observedAt": "2026-12-17T02:02:04.532Z",
             "result": "PASS",
-            "residual": "0.3.14 global npm install -g Pi-Web (non-agentDir profile) upgrade path is not automated; R1-R4 vm80 lab/model evidence remains bound to its stage candidates and was not rerun after R5-FINAL P1 rectification; compatibility covers state-read semantics and installer upgrade/rollback in isolated profiles, not live production profiles. Package tarball unchanged by docs/evals evidence commits.",
+            "residual": "0.3.14 global npm install -g Pi-Web (non-agentDir profile) upgrade path is not automated; R1-R4 vm80 lab/model evidence remains bound to its stage candidates and was not rerun after R5-FINAL rectification; compatibility covers state-read semantics and installer upgrade/rollback in isolated profiles, not live production profiles. Package tarball unchanged by docs/evals evidence commits. Known P2-02 residual (pre-existing, outside P1-03 scope): install --apply over an existing managed target lacks backup/readiness; documented in r5-stage-evidence.md and Issue #45.",
+            "rectificationReview": {
+                "verdict": "PASS_WITH_COMMENTS",
+                "reviewerRef": "verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+                "reviewedCandidate": "a0f9fce146eeb5ec6064b83ca678c65e7c32bd7d",
+                "finalCandidate": "d423f4b24898526810b2d06239a664c94f9c7d66",
+                "p0": 0,
+                "p1": 0,
+                "p2": [
+                  "P2-01 preparing-phase crash could discard the previous rollback backup and dry-run triggered recovery; fixed at d423f4b and re-verified closed in incremental review.",
+                  "P2-02 (pre-existing, not a regression from P1-03): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded as residual/known limitation."
+                ],
+                "p3": [
+                  "Empty command lock directory after SIGKILL between mkdir and owner write stays fail-closed (command-busy) until manual cleanup.",
+                  "Busy-branch replay of an existing proposed command returns ok:true/replayed:true with state proposed and never duplicates provider.execute."
+                ]
+            },
             "independentReview": {
               "verdict": "PASS_WITH_COMMENTS",
               "reviewerRef": "verifier task bg_2f195c88-bd74-4c00-b0e8-ccb4e9a07075",
@@ -538,17 +602,33 @@
         "evidence": [
           {
             "id": "R5-AC-14",
-            "candidateSha": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-            "candidateTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
-            "codeCandidateSha": "6ec43e0c6936c20921d0ca73af1b6466031b4c90",
-            "artifactBuildCommit": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-            "artifactBuildTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
+            "candidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "candidateTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
+            "codeCandidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "artifactBuildCommit": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "artifactBuildTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
             "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; MiniMax Code CLI 0.8.8; darwin 27.0.1 arm64, Node v26.13.0",
             "modelIdentityIfApplicable": "N/A (rollback and safety negative tests are deterministic; real model turns covered in R2/R4)",
-            "commandOrRunRef": "node docs/evidence/v0.3.15/run-r5-artifact-install.mjs (three hosts: 0.3.14 base install -> upgrade 0.3.15 -> rollback 0.3.14 -> re-upgrade 0.3.15 -> real host load -> uninstall NOT_INSTALLED, target removed, sentinel preserved, backup outside discovery paths; PASS; docs/evidence/v0.3.15/r5-host-artifact-install.json bound to 7c2eccb/7738764); node --test tests/v0315-r5-final-installer.test.mjs (17/17: writer-lease lock blocks upgrade; active writer ops/pending tasks/locks block mutations; safe uninstall requires verified repo; force-remove preserves lock/active op/pending task/envelopes/evidence; owned-only uninstall preserves unowned resources/backup/repo evidence; POSIX failure injection for pi/pi-web upgrade/rollback/uninstall fully recovers; backup payload missing fails closed; interrupted upgrade/rollback/uninstall journal recovered on next CLI start; recovery failure blocks mutation); node --test tests/installer.test.mjs (28/28); node --test tests/pi-extension.test.mjs (R12-05/R12-07); node --test tests/security-audit.test.mjs (6/6); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (600/600); exact-SHA CI for this rectification candidate recorded in docs/evidence/v0.3.15/r5-stage-evidence.md and Issue #45 after push",
-            "observedAt": "2026-12-17T01:14:56.399Z",
+            "commandOrRunRef": "node docs/evidence/v0.3.15/run-r5-artifact-install.mjs (three hosts: 0.3.14 base install -> upgrade 0.3.15 -> rollback 0.3.14 -> re-upgrade 0.3.15 -> real host load -> uninstall NOT_INSTALLED, target removed, sentinel preserved, backup outside discovery paths; PASS; docs/evidence/v0.3.15/r5-host-artifact-install.json bound to d423f4b/8edd9ff); node --test tests/v0315-r5-final-installer.test.mjs (18/18: writer-lease lock blocks upgrade; active writer ops/pending tasks/locks block mutations; safe uninstall requires verified repo; force-remove preserves lock/active op/pending task/envelopes/evidence; owned-only uninstall preserves unowned resources/backup/repo evidence; POSIX failure injection for pi/pi-web upgrade/rollback/uninstall fully recovers; backup payload missing fails closed; interrupted upgrade/rollback/uninstall journal recovered on next CLI start; recovery failure blocks mutation; preparing-phase crash keeps previous rollback backup and dry-run does not mutate); node --test tests/installer.test.mjs (28/28); node --test tests/pi-extension.test.mjs (R12-05/R12-07); node --test tests/security-audit.test.mjs (6/6); node scripts/verify.mjs (31/31); node --test tests/*.test.mjs (601/601); GitHub Actions run 49951407331 headSha a0f9fce 4/4 success (superseded by d423f4b rectification); exact-SHA CI for d423f4b and final evidence HEAD recorded in docs/evidence/v0.3.15/r5-stage-evidence.md and Issue #45 after push; verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+            "observedAt": "2026-12-17T02:02:04.532Z",
             "result": "PASS",
-            "residual": "Three-host rollback/re-upgrade/uninstall verified with real isolated profiles and backup outside discovery paths; P1-03 transactional journal (.deepstack-installer.txn.json) recovery and failure injection verified in tests (POSIX chmod failure injection skips on Windows via t.skip). Force-remove uninstall explicitly bypasses repo-readiness per existing override semantics while still preserving locks/evidence. No live production profile touched.",
+            "residual": "Three-host rollback/re-upgrade/uninstall verified with real isolated profiles and backup outside discovery paths; P1-03 transactional journal (.deepstack-installer.txn.json) recovery and failure injection verified in tests (POSIX chmod failure injection skips on Windows via t.skip). P2-01 preparing-phase recovery fix verified with regression test (previous 0.3.14 rollback backup preserved, dry-run non-mutating). Known P2-02 residual (pre-existing, not a regression, outside P1-03 scope): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded in r5-stage-evidence.md and Issue #45. Force-remove uninstall explicitly bypasses repo-readiness per existing override semantics while still preserving locks/evidence. No live production profile touched.",
+            "rectificationReview": {
+                "verdict": "PASS_WITH_COMMENTS",
+                "reviewerRef": "verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+                "reviewedCandidate": "a0f9fce146eeb5ec6064b83ca678c65e7c32bd7d",
+                "finalCandidate": "d423f4b24898526810b2d06239a664c94f9c7d66",
+                "p0": 0,
+                "p1": 0,
+                "p2": [
+                  "P2-01 preparing-phase crash could discard the previous rollback backup and dry-run triggered recovery; fixed at d423f4b and re-verified closed in incremental review.",
+                  "P2-02 (pre-existing, not a regression from P1-03): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded as residual/known limitation."
+                ],
+                "p3": [
+                  "Empty command lock directory after SIGKILL between mkdir and owner write stays fail-closed (command-busy) until manual cleanup.",
+                  "Busy-branch replay of an existing proposed command returns ok:true/replayed:true with state proposed and never duplicates provider.execute."
+                ]
+            },
             "independentReview": {
               "verdict": "PASS_WITH_COMMENTS",
               "reviewerRef": "verifier task bg_2f195c88-bd74-4c00-b0e8-ccb4e9a07075",
@@ -578,17 +658,33 @@
         "evidence": [
           {
             "id": "R5-AC-15",
-            "candidateSha": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-            "candidateTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
-            "codeCandidateSha": "6ec43e0c6936c20921d0ca73af1b6466031b4c90",
-            "artifactBuildCommit": "7c2eccb8725f56b17d3c71438ad3ed7fb129c604",
-            "artifactBuildTree": "7738764f89bfc32f9ae8ed091b3e23c579c81ddd",
+            "candidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "candidateTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
+            "codeCandidateSha": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "artifactBuildCommit": "d423f4b24898526810b2d06239a664c94f9c7d66",
+            "artifactBuildTree": "8edd9ff3a6c7c142542e3536ab3066a8421d3839",
             "hostVersionIfApplicable": "Pi CLI 1.10.0; Pi-Web 0.22.2; MiniMax Code CLI 0.8.8; darwin 27.0.1 arm64, Node v26.13.0",
             "modelIdentityIfApplicable": "N/A (artifact build, hashes, manifest checks, deterministic host command/skill/plugin discovery; real model turns in R2/R4)",
-            "commandOrRunRef": "node docs/evidence/v0.3.15/run-r5-artifact-install.mjs (PASS, hosts pi/piWeb/mcode install/status 0.3.14 -> upgrade 0.3.15 -> rollback 0.3.14 -> re-upgrade 0.3.15 -> real host load -> uninstall; docs/evidence/v0.3.15/r5-host-artifact-install.json bound to 7c2eccb/7738764); npm pack artifact ly-aios-deepstack-0.3.15.tgz 465097 bytes sha256 97c2946243f9d350ad87d858397119a4caba592aba32e977eb3ed5606f0312aa unpacked 140 files/1724539 bytes, kept at /Users/pwl/code/deepstack-release/v0.3.15/ly-aios-deepstack-0.3.15.tgz with SHA256SUMS; node scripts/release-artifact.mjs default npm-pack mode 9/9 checks and --tgz mode 8/8 (docs/evidence/v0.3.15/r5-release-artifact.json); node scripts/verify.mjs 31/31; node --test tests/*.test.mjs 600/600; node --test tests/d4-d5-kit.test.mjs 4/4; exact-SHA GitHub Actions CI for this rectification candidate recorded in docs/evidence/v0.3.15/r5-stage-evidence.md and Issue #45 after push",
-            "observedAt": "2026-12-17T01:14:56.399Z",
+            "commandOrRunRef": "node docs/evidence/v0.3.15/run-r5-artifact-install.mjs (PASS, hosts pi/piWeb/mcode install/status 0.3.14 -> upgrade 0.3.15 -> rollback 0.3.14 -> re-upgrade 0.3.15 -> real host load -> uninstall; docs/evidence/v0.3.15/r5-host-artifact-install.json bound to d423f4b/8edd9ff); npm pack artifact ly-aios-deepstack-0.3.15.tgz 465511 bytes sha256 a96ba02041578c55ad9d997ba289d44a25c8a5ac606bc7f886a959d231c6fcf9 unpacked 140 files/1726628 bytes, kept at /Users/pwl/code/deepstack-release/v0.3.15/ly-aios-deepstack-0.3.15.tgz with SHA256SUMS; node scripts/release-artifact.mjs default npm-pack mode 9/9 checks and --tgz mode 8/8 (docs/evidence/v0.3.15/r5-release-artifact.json); node scripts/verify.mjs 31/31; node --test tests/*.test.mjs 601/601; node --test tests/d4-d5-kit.test.mjs 4/4; GitHub Actions run 49951407331 headSha a0f9fce 4/4 success (superseded by d423f4b rectification); exact-SHA CI for d423f4b and final evidence HEAD recorded in docs/evidence/v0.3.15/r5-stage-evidence.md and Issue #45 after push; verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+            "observedAt": "2026-12-17T02:02:04.532Z",
             "result": "PASS",
-            "residual": "Local candidate tarball kept in durable release directory /Users/pwl/code/deepstack-release/v0.3.15, not a published registry artifact: npm publish, GitHub Release and OPS production switch remain unauthorized and unexecuted. r5-release-artifact.json output schema has no candidateSha/candidateTree field; binding is recorded in this matrix and r5-stage-evidence.md. Host load probes are deterministic command/skill/plugin discovery, not model turns. MCode legacy unmanaged manual installs require explicit reinstall/--force migration; Pi-Web global npm install-g path not automated. Final docs/evidence/acceptance commit after 7c2eccb changes no packaged file (tarball hash unchanged).",
+            "residual": "Local candidate tarball kept in durable release directory /Users/pwl/code/deepstack-release/v0.3.15, not a published registry artifact: npm publish, GitHub Release and OPS production switch remain unauthorized and unexecuted. r5-release-artifact.json output schema has no candidateSha/candidateTree field; binding is recorded in this matrix and r5-stage-evidence.md. Host load probes are deterministic command/skill/plugin discovery, not model turns. MCode legacy unmanaged manual installs require explicit reinstall/--force migration; Pi-Web global npm install-g path not automated. Final docs/evidence/acceptance commit after d423f4b changes no packaged file (tarball hash unchanged). Known P2-02 residual (pre-existing install over managed target) recorded as non-blocking.",
+            "rectificationReview": {
+                "verdict": "PASS_WITH_COMMENTS",
+                "reviewerRef": "verifier task bg_fa47f649-5bd9-4870-a869-9be3301bb677 (rectification review on a0f9fce) + bg_2ef74469-186d-4976-a45b-f934740f8640 (incremental P2-01 verification on d423f4b)",
+                "reviewedCandidate": "a0f9fce146eeb5ec6064b83ca678c65e7c32bd7d",
+                "finalCandidate": "d423f4b24898526810b2d06239a664c94f9c7d66",
+                "p0": 0,
+                "p1": 0,
+                "p2": [
+                  "P2-01 preparing-phase crash could discard the previous rollback backup and dry-run triggered recovery; fixed at d423f4b and re-verified closed in incremental review.",
+                  "P2-02 (pre-existing, not a regression from P1-03): install --apply over an existing managed target lacks backup/readiness and can remove the old target on failure; recorded as residual/known limitation."
+                ],
+                "p3": [
+                  "Empty command lock directory after SIGKILL between mkdir and owner write stays fail-closed (command-busy) until manual cleanup.",
+                  "Busy-branch replay of an existing proposed command returns ok:true/replayed:true with state proposed and never duplicates provider.execute."
+                ]
+            },
             "independentReview": {
               "verdict": "PASS_WITH_COMMENTS",
               "reviewerRef": "verifier task bg_2f195c88-bd74-4c00-b0e8-ccb4e9a07075",
@@ -635,5 +731,5 @@
     "research": "c8dee7ce86d2b9050d91b54b67934c43becd7e23",
     "hostVerification": "f6dd992b7fcd4bbdc0a9506c84ac27855bd255a7"
   },
-  "updatedAt": "2026-12-17T01:14:56.399Z"
+  "updatedAt": "2026-12-17T02:02:04.532Z"
 }

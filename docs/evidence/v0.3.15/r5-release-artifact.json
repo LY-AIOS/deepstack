@@ -5,10 +5,10 @@
   "version": "0.3.15",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.15.tgz",
-    "bytes": 465097,
-    "sha256": "97c2946243f9d350ad87d858397119a4caba592aba32e977eb3ed5606f0312aa",
+    "bytes": 465511,
+    "sha256": "a96ba02041578c55ad9d997ba289d44a25c8a5ac606bc7f886a959d231c6fcf9",
     "unpackedFileCount": 140,
-    "unpackedBytes": 1724539
+    "unpackedBytes": 1726628
   },
   "checks": [
     {
@@ -409,8 +409,8 @@
     },
     {
       "path": "lib/installer.mjs",
-      "bytes": 72964,
-      "sha256": "f05d7bbc0e9db5653d2804919dd68ea9059f86a3d6af97f3e49e7740134b6849"
+      "bytes": 74538,
+      "sha256": "2c850eeb5f1643dde415f53b7b97629372c6e63f987b8534f47fc92564351ed0"
     },
     {
       "path": "lib/issue-governance.mjs",
@@ -529,8 +529,8 @@
     },
     {
       "path": "scripts/deepstack.mjs",
-      "bytes": 21808,
-      "sha256": "9d8a5ffb305558d9ad6de17a0836ba8c533bff747f5f98b49ced64c1acb01ebe"
+      "bytes": 22323,
+      "sha256": "af63f3f7469e7cfac185d5a14031eb105ccf9a87b5643607b3770be7b85c0764"
     },
     {
       "path": "scripts/goal-state.mjs",
