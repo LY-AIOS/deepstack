@@ -102,6 +102,11 @@ function cleanPartialTarget(plan) {
 
 function recoverBeforeMutation(command, opts) {
   if (!opts.host || !opts.agentDir) return null;
+  if (!opts.apply) {
+    // Dry-run plans must never mutate host state; only surface that recovery is pending.
+    const journal = path.join(path.resolve(opts.agentDir), '.deepstack-installer.txn.json');
+    return fs.existsSync(journal) ? { found: true, ok: true, skipped: true, reason: 'dry-run-no-mutation' } : null;
+  }
   const recovery = recoverPendingTransaction({ host: opts.host, agentDir: opts.agentDir });
   if (recovery.found && recovery.ok === false) {
     emit({
@@ -273,12 +278,12 @@ async function main() {
       allowUserProfile: opts.allowUserProfile,
     });
     if (!opts.apply) {
-      emit({ ...plan, action: 'install', applied: false, note: 'dry-run plan; pass --apply to execute the install' }, opts.compact);
+      emit({ ...plan, action: 'install', applied: false, note: 'dry-run plan; pass --apply to execute the install', ...(recovery ? { recovery } : {}) }, opts.compact);
       if (!plan.ok) process.exit(1);
       return;
     }
     if (!plan.ok) {
-      emit({ ok: false, action: 'install', applied: false, status: 'BLOCKED', plan }, opts.compact);
+      emit({ ok: false, action: 'install', applied: false, status: 'BLOCKED', plan, ...(recovery ? { recovery } : {}) }, opts.compact);
       process.exit(1);
     }
     if (plan.hostFamily === 'minimax') {
@@ -299,10 +304,11 @@ async function main() {
           ok: true, action: 'install', applied: true, host: plan.host, hostFamily: plan.hostFamily,
           agentDir: plan.agentDir, targetDir: plan.targetDir, mode, version: plan.version,
           coreVersion: plan.coreVersion, staged, marker,
+          ...(recovery ? { recovery } : {}),
         }, opts.compact);
       } catch (error) {
         cleanPartialTarget(plan);
-        emit({ ok: false, action: 'install', applied: false, reason: error?.message || String(error) }, opts.compact);
+        emit({ ok: false, action: 'install', applied: false, reason: error?.message || String(error), ...(recovery ? { recovery } : {}) }, opts.compact);
         process.exit(1);
       }
       return;
@@ -332,6 +338,7 @@ async function main() {
       native: ran.native,
       stderr: ran.stderr,
       exitCode: ran.exitCode,
+      ...(recovery ? { recovery } : {}),
     }, opts.compact);
     process.exit(ran.ok ? 0 : (ran.exitCode && ran.exitCode !== 0 ? ran.exitCode : 1));
   }

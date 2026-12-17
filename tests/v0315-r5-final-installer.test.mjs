@@ -595,3 +595,44 @@ test('P1-03 interrupted uninstall journal is reverted on the next CLI start', (t
   assert.equal(journalExists(agentDir), false);
   assert.deepEqual(installLeftovers(agentDir), []);
 });
+
+test('P1-03 preparing-phase crash keeps the previous rollback backup and dry-run does not mutate', (t) => {
+  const sourceA = cloneSource(t, { version: '0.3.14' });
+  const sourceB = cloneSource(t, { version: '0.3.15' });
+  const repo = makeRepo(t);
+  const agentDir = path.join(tmpDir(t, 'ds-p103-agent-'), 'agent-preparing-crash');
+  assert.equal(installHost('pi', agentDir, sourceA).ok, true);
+  assert.equal(parseStdout(runCli(['upgrade', '--host', 'pi', '--agent-dir', agentDir, '--source-root', sourceB, '--repo', repo, '--apply', '--compact'])).ok, true);
+  const targetDir = path.join(agentDir, 'extensions', 'deepstack-pi');
+  const backupDir = path.join(agentDir, '.deepstack-pi.previous');
+  const backupResDir = path.join(agentDir, '.deepstack-pi.previous.agent-resources');
+  assert.equal(backupMarker('pi', agentDir).version, '0.3.14');
+  const oldBackup = backupDir + '.old-sim';
+  const oldRes = backupResDir + '.old-sim';
+  // Simulate a crash inside createBackup after the uncommitted new backup was swapped into place but before backup-ready.
+  fs.renameSync(backupDir, oldBackup);
+  fs.cpSync(targetDir, backupDir, { recursive: true });
+  fs.renameSync(backupResDir, oldRes);
+  fs.mkdirSync(backupResDir, { recursive: true });
+  fs.writeFileSync(path.join(backupResDir, 'resources.json'), JSON.stringify({ schema: 1, skills: [], files: [] }) + '\n');
+  fs.writeFileSync(path.join(agentDir, '.deepstack-installer.txn.json'), JSON.stringify({
+    schema: 1, op: 'upgrade', phase: 'preparing', host: 'pi', agentDir, targetDir, backupDir,
+    backupAgentDir: backupResDir, startedAt: new Date().toISOString(),
+  }, null, 2) + '\n');
+  const before = snapshotTree(agentDir);
+  // Dry-run must not recover or touch host state.
+  const dry = parseJson(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--compact']));
+  assert.equal(dry.recovery?.skipped, true);
+  assert.deepEqual(snapshotTree(agentDir), before);
+  assert.equal(journalExists(agentDir), true);
+  // Applying recovery restores the previous 0.3.14 rollback slot instead of discarding it, then rolls back to 0.3.14.
+  const res = parseStdout(runCli(['rollback', '--host', 'pi', '--agent-dir', agentDir, '--repo', repo, '--apply', '--compact']));
+  assert.equal(res.ok, true);
+  assert.equal(res.recovery?.result, 'discarded-incomplete-preparation');
+  assert.equal(res.restoredVersion, '0.3.14');
+  assert.equal(statusOf('pi', agentDir).version, '0.3.14');
+  assert.equal(fs.existsSync(oldBackup), false);
+  assert.equal(fs.existsSync(oldRes), false);
+  assert.equal(journalExists(agentDir), false);
+  assert.deepEqual(installLeftovers(agentDir), []);
+});
