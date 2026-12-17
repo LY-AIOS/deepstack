@@ -16,6 +16,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCoreModulesAsync } from './lib/core-loader.js';
 import {
+  summarizeAssistantMessage,
+  summarizeAssistantStepsFromEvent,
+  resolveAdvisorV2Mode,
+  summarizeAdvisorV2ForSnapshot,
+} from './lib/advisor-hooks.js';
+import {
   collectWorkbenchRuntimeSnapshotAsync,
   loadWorkbenchPrefsAsync,
   saveWorkbenchPrefsAsync,
@@ -366,7 +372,7 @@ export function createDeepStackExtension(options = {}) {
     if (!cachedExtVersion) {
       cachedExtVersion = typeof extPkg?.version === 'string' && extPkg.version.trim()
         ? extPkg.version.trim()
-        : '0.3.14';
+        : '0.3.15';
     }
     // The package may be published under a scope ("@ly-aios/deepstack") while the extension
     // still belongs to the same root package; only the scope is a registry detail.
@@ -374,7 +380,12 @@ export function createDeepStackExtension(options = {}) {
     const isRootPackage = rootPkgName === 'deepstack'
       && Array.isArray(parentPkg?.pi?.extensions)
       && parentPkg.pi.extensions.includes('./extensions/deepstack-pi/index.js');
-    cachedWebBase = isRootPackage ? './extensions/deepstack-pi/web' : './web';
+    const overrideWebBase = typeof options.webBase === 'string'
+      && /^\.\/[A-Za-z0-9._/-]+$/.test(options.webBase)
+      && !options.webBase.split('/').includes('..')
+      ? options.webBase.replace(/\/+$/, '')
+      : null;
+    cachedWebBase = overrideWebBase || (isRootPackage ? './extensions/deepstack-pi/web' : './web');
     return { version: cachedExtVersion, webBase: cachedWebBase };
   }
 
@@ -456,6 +467,7 @@ export function createDeepStackExtension(options = {}) {
 
     const wantsManaged = Boolean(options.managedExperimental || envOpts.managedExperimental);
     const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+    state.workbenchViewModule = core?.workbenchView || state.workbenchViewModule || null;
     if (wantsManaged) {
       const trustConfigPath = options.trustConfigPath || envOpts.trustConfigPath;
       const grantPath = options.grantPath || envOpts.grantPath;
@@ -549,6 +561,9 @@ export function createDeepStackExtension(options = {}) {
           advisorMode: state.workbenchPrefs?.advisorMode || savedPrefs.advisorMode,
           searchRewriteEnabled: state.workbenchPrefs?.searchRewriteEnabled ?? savedPrefs.searchRewriteEnabled,
           ...(savedPrefs.locale ? { locale: savedPrefs.locale } : {}),
+          ...(savedPrefs.viewMode ? { viewMode: savedPrefs.viewMode } : {}),
+          ...(savedPrefs.controlProvider ? { controlProvider: savedPrefs.controlProvider } : {}),
+          ...(savedPrefs.connectors ? { connectors: savedPrefs.connectors } : {}),
         };
       }
     }
@@ -666,6 +681,306 @@ export function createDeepStackExtension(options = {}) {
     };
   }
 
+  function advisorBindingFromSnapshot(state) {
+    const snap = state.readonlySnapshot || {};
+    const sessionAttempt = Number.isInteger(snap.bridgeSession?.attempt) ? snap.bridgeSession.attempt : null;
+    const envelopeAttempt = Number.isInteger(snap.attempt) ? snap.attempt : null;
+    const mismatch = sessionAttempt !== null && envelopeAttempt !== null && sessionAttempt !== envelopeAttempt;
+    return {
+      taskId: snap.bridgeSession?.taskId || snap.taskId || null,
+      attempt: sessionAttempt ?? envelopeAttempt,
+      sessionId: snap.bridgeSession?.sessionRef || null,
+      mismatch,
+      dsDir: snap.dsDir || null,
+    };
+  }
+
+  async function syncAdvisorV2StateAsync(state, bridge) {
+    const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+    const v2 = core?.advisorV2;
+    if (!v2) return null;
+    const effectiveConfig = core.effectiveConfig && state.repoRoot
+      ? await core.effectiveConfig.loadEffectiveConfigAsync({ repoRoot: state.repoRoot })
+      : null;
+    const mode = resolveAdvisorV2Mode({ prefsMode: state.workbenchPrefs?.advisorMode, effectiveConfig });
+    const nativeAdvisorAvailable = options.nativeAdvisorAvailable === true || envFallback.DEEPSTACK_NATIVE_ADVISOR === '1';
+    const owner = v2.selectAdvisorOwner({ mode, nativeAdvisorAvailable }).owner;
+    const binding = advisorBindingFromSnapshot(state);
+    if (!state.advisorV2) {
+      let loaded = null;
+      let loadError = null;
+      if (binding.dsDir) {
+        const res = await v2.loadAdvisorV2StateAsync(binding.dsDir);
+        if (!res.ok) loadError = res.reason || 'advisor-v2-state-unreadable';
+        else if (res.state && res.state.sessionId === state.sessionId) loaded = res.state;
+      }
+      if (loadError) {
+        // Fail closed: never overwrite a corrupt/unknown state file with a fresh budget ledger.
+        state.advisorV2LoadError = loadError;
+        state.advisorV2 = null;
+        return null;
+      }
+      state.advisorV2LoadError = null;
+      state.advisorV2 = loaded || v2.createAdvisorV2State({
+        mode, nativeAdvisorAvailable, sessionId: state.sessionId, taskId: binding.taskId, attemptId: binding.attempt,
+      });
+    }
+    state.advisorV2.mode = mode;
+    state.advisorV2.owner = owner;
+    return { v2, core, binding };
+  }
+
+  async function persistAdvisorV2Async(state, core) {
+    const binding = advisorBindingFromSnapshot(state);
+    if (!binding.dsDir || !state.advisorV2 || !core?.advisorV2) return;
+    await core.advisorV2.saveAdvisorV2StateAsync(binding.dsDir, state.advisorV2);
+  }
+
+  function advisorDigest(value) {
+    return crypto.createHash('sha256').update(String(value)).digest('hex').slice(0, 24);
+  }
+
+  function noControllerState(reason = 'no-control-provider-configured') {
+    return {
+      configured: false,
+      provider: { id: 'none', kind: 'none', status: 'DISCONNECTED', reason, lastSyncAt: null },
+      identity: null,
+      capabilities: null,
+      receipts: [],
+      approvals: [],
+    };
+  }
+
+  async function refreshControllerStateAsync(state, extra = {}) {
+    if (!state) return;
+    const bridge = await getBridge();
+    const core = await loadCoreModulesAsync(bridge.deepstackRoot);
+    state.workbenchViewModule = core.workbenchView || null;
+    const sdkModule = core.controllerSdk;
+    if (!sdkModule) {
+      state.controllerState = noControllerState('controller-sdk-unavailable');
+      state.controllerSdk = null;
+      return;
+    }
+    const prefs = state.workbenchPrefs || {};
+    const providerOption = extra.controllerProvider !== undefined ? extra.controllerProvider : options.controllerProvider;
+    let provider = null;
+    let providerId = 'none';
+    if (providerOption) {
+      providerId = options.controllerProviderId || 'external';
+      provider = typeof providerOption.execute === 'function'
+        ? providerOption
+        : sdkModule.createExternalControllerProvider({ providerId, transport: providerOption });
+    } else if (prefs.controlProvider === 'local') {
+      provider = sdkModule.createLocalControllerProvider({ repoRoot: state.repoRoot || state.cwd });
+    }
+    if (!provider) {
+      state.controllerState = noControllerState();
+      state.controllerSdk = null;
+      return;
+    }
+    const identity = {
+      role: 'Controller',
+      clientId: `pi-web:${state.sessionId || 'local'}`,
+      hostId: 'pi-web',
+    };
+    const dsDir = state.readonlySnapshot?.dsDir || null;
+    if (!dsDir) {
+      state.controllerSdk = null;
+      state.controllerState = {
+        configured: true,
+        provider: { id: provider.id, kind: provider.kind, status: 'DISCONNECTED', reason: 'repository-state-dir-unavailable', lastSyncAt: null },
+        identity,
+        capabilities: null,
+        receipts: [],
+        approvals: [],
+      };
+      return;
+    }
+    try {
+      const sdk = sdkModule.createControllerSdk({
+        provider,
+        identity,
+        storeDir: path.join(dsDir, 'controller'),
+        ...(typeof options.now === 'function' ? { now: options.now } : {}),
+      });
+      const snap = await sdk.snapshot({ receiptLimit: 20 });
+      if (!store.isCurrent(state)) return;
+      state.controllerSdk = sdk;
+      state.controllerState = {
+        configured: true,
+        ...snap,
+        ...(extra.remoteData ? { remoteData: extra.remoteData } : {}),
+      };
+    } catch {
+      state.controllerSdk = null;
+      state.controllerState = {
+        configured: true,
+        provider: { id: provider.id, kind: provider.kind, status: 'UNKNOWN', reason: 'controller-snapshot-error', lastSyncAt: null },
+        identity,
+        capabilities: null,
+        receipts: [],
+        approvals: [],
+      };
+    }
+  }
+
+  async function pollAdvisorRequestOutcomeAsync(core, dsDir, requestId, state, timeoutMs) {
+    const registry = core?.advisorRequestRegistry;
+    if (!registry || typeof registry.readAdvisorRegistryAsync !== 'function') {
+      return { found: false, reason: 'advisor-registry-unavailable' };
+    }
+    const limit = Number.isFinite(timeoutMs) && timeoutMs >= 0 ? Math.min(Math.floor(timeoutMs), 300000) : 30000;
+    const deadline = Date.now() + limit;
+    for (;;) {
+      if (state && !store.isCurrent(state)) return { found: false, reason: 'advisor-session-superseded' };
+      if (state && state.advisorV2?.pending?.requestId !== requestId) {
+        return { found: false, reason: 'advisor-session-superseded' };
+      }
+      const read = await registry.readAdvisorRegistryAsync(dsDir).catch(() => null);
+      if (read?.ok && read.registry) {
+        const item = (read.registry.requests || []).find((r) => r && (r.id === requestId || r.requestId === requestId));
+        if (item && item.status !== 'PENDING_ADVISOR') return { found: true, item };
+      }
+      if (Date.now() >= deadline) return { found: false, reason: 'timeout' };
+      await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(1, deadline - Date.now()))));
+    }
+  }
+
+  async function awaitAdvisorV2OutcomeAsync(adv, state, requestId, now) {
+    const v2 = adv.v2;
+    if (!state.advisorV2?.pending || state.advisorV2.pending.requestId !== requestId) return null;
+    const timeoutMs = state.advisorV2.policy?.timeoutMs ?? 30000;
+    const poll = await pollAdvisorRequestOutcomeAsync(adv.core, adv.binding.dsDir, requestId, state, timeoutMs);
+    if (!poll.found) {
+      if (poll.reason === 'advisor-session-superseded') return null;
+      const cancelled = v2.cancelAdvisorV2Pending(state.advisorV2, {
+        reason: poll.reason === 'timeout' ? 'timeout' : 'cancelled',
+        now,
+      });
+      state.advisorV2 = cancelled.state;
+      return { accepted: false, status: cancelled.state.lastOutcome?.status || 'TIMEOUT', reason: poll.reason };
+    }
+    const item = poll.item;
+    if (item.status === 'ANSWERED') {
+      const result = v2.recordAdvisorV2Result(state.advisorV2, {
+        requestId,
+        outcome: 'ANSWERED',
+        concerns: Array.isArray(item.risks) ? item.risks : [],
+        recommendation: typeof item.recommendation === 'string' ? item.recommendation : '',
+        usage: 'UNKNOWN',
+        now,
+      });
+      state.advisorV2 = result.state;
+      return result;
+    }
+    const result = v2.recordAdvisorV2Result(state.advisorV2, {
+      requestId,
+      outcome: 'ERROR',
+      recommendation: typeof item.failureReason === 'string'
+        ? item.failureReason
+        : `advisor-request-${String(item.status || 'not-answered').toLowerCase()}`,
+      usage: 'UNKNOWN',
+      now,
+    });
+    state.advisorV2 = result.state;
+    return result;
+  }
+
+  async function dispatchAdvisorV2ConsultAsync(adv, state, decision, question, now) {
+    const binding = adv.binding;
+    if (binding.mismatch) return { ok: false, reason: 'advisor-binding-mismatch' };
+    if (!binding.taskId || !Number.isInteger(binding.attempt) || !binding.sessionId) return { ok: false, reason: 'advisor-binding-unbound' };
+    if (!binding.dsDir) return { ok: false, reason: 'advisor-registry-unavailable' };
+    const registry = adv.core?.advisorRequestRegistry;
+    if (!registry || typeof registry.registerAdvisorRequestAsync !== 'function') {
+      return { ok: false, reason: 'advisor-registry-unavailable' };
+    }
+    const bounded = adv.v2.buildAdvisorV2RequestPayload({
+      taskId: binding.taskId,
+      attempt: binding.attempt,
+      trigger: decision.kind,
+      question,
+      evidence: {
+        sessionId: binding.sessionId,
+        step: decision.request.step,
+        fingerprint: decision.request.fingerprint,
+        lastAssistantExcerpt: state.lastAssistantExcerpt || null,
+        gitStatus: state.gitStatus || null,
+        preflightTier: state.preflight?.riskTier || null,
+      },
+      policy: state.advisorV2.policy,
+    });
+    const item = {
+      id: decision.requestId,
+      requestId: decision.requestId,
+      requestFingerprint: decision.request.fingerprint,
+      kind: 'advisor_consult',
+      executionKind: `advisor-v2-${decision.kind}`,
+      status: 'PENDING_ADVISOR',
+      readOnly: true,
+      taskId: binding.taskId,
+      attempt: binding.attempt,
+      sessionId: binding.sessionId,
+      requestedBy: { clientId: state.sessionId, hostId: 'pi', role: 'Worker' },
+      question: bounded.request.payload?.question || question,
+      evidence: bounded.request.payload?.evidence || null,
+      boundedBytes: bounded.request.boundedBytes,
+      truncated: bounded.request.truncated,
+      createdAt: now,
+    };
+    const registration = await registry.registerAdvisorRequestAsync(binding.dsDir, {
+      item,
+      verify: () => verifyAdvisorBindingAsync(state.repoRoot, {
+        taskId: binding.taskId, attempt: binding.attempt, sessionId: binding.sessionId,
+      }),
+    }).catch(() => null);
+    if (!registration || registration.ok !== true) {
+      return { ok: false, reason: (registration && registration.reason) || 'advisor-registration-failed' };
+    }
+    return { ok: true, requestId: decision.requestId };
+  }
+
+  async function recordAdvisorStepAsync(adv, state, step, now) {
+    const recorded = adv.v2.recordAdvisorV2AssistantMessage(state.advisorV2, { ...step, now });
+    state.advisorV2 = recorded.state;
+    if (!recorded.stepRecorded) return false;
+    state.lastAssistantExcerpt = step.textPreview || null;
+    if (state.advisorV2.mode === 'bounded-auto' && state.advisorV2.owner === 'extension') {
+      const decision = adv.v2.evaluateAdvisorV2AfterStep(state.advisorV2, { finalDeliveryRequested: false, now });
+      state.advisorV2 = decision.state;
+      if (decision.action === 'consult') {
+        const dispatched = await dispatchAdvisorV2ConsultAsync(
+          adv, state, decision,
+          `Automatic ${decision.kind} advisor review at step ${decision.request.step}.`, now,
+        );
+        if (!dispatched.ok) {
+          const cancelled = adv.v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
+          state.advisorV2 = cancelled.state;
+          state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: dispatched.reason };
+        }
+      }
+    }
+    return true;
+  }
+
+  function syncAdvisorToolExposure(pi, state) {
+    try {
+      if (!pi || typeof pi.getActiveTools !== 'function' || typeof pi.setActiveTools !== 'function') return;
+      const active = pi.getActiveTools();
+      if (!Array.isArray(active)) return;
+      const owner = state?.advisorV2?.owner || 'none';
+      // Native owner: the host's native advisor tool is authoritative; never remove or replace it.
+      if (owner === 'native') return;
+      const shouldExpose = owner === 'extension' && state.advisorV2.mode === 'manual';
+      const hasTool = active.includes('advisor_consult');
+      if (shouldExpose && !hasTool) pi.setActiveTools([...active, 'advisor_consult']);
+      else if (!shouldExpose && hasTool) pi.setActiveTools(active.filter((name) => name !== 'advisor_consult'));
+    } catch {
+      // Tool exposure is best-effort; consult policy still fails closed inside the tool handler.
+    }
+  }
+
   function register(pi) {
     pi.on('session_start', async (event, ctx) => {
       await initSessionState(ctx, `session_start:${event?.reason || 'startup'}`, { allowReopen: true });
@@ -699,6 +1014,32 @@ export function createDeepStackExtension(options = {}) {
         : { riskTier: 'UNKNOWN', route: 'unknown' };
       state.lastAborted = false;
       state.lifecycle = 'running';
+      try {
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        if (adv && store.isCurrent(state)) {
+          // New user message = new advisor turn: resets step accounting and invalidates pending advice.
+          if (event?.messageType === 'user') {
+            const binding = adv.binding;
+            const turn = adv.v2.beginAdvisorV2Turn(state.advisorV2, {
+              sessionId: state.sessionId,
+              taskId: binding.mismatch ? null : binding.taskId,
+              attemptId: binding.mismatch ? null : binding.attempt,
+              userMessageId: event?.messageId || event?.id || null,
+            });
+            state.advisorV2 = turn.state;
+            await persistAdvisorV2Async(state, adv.core);
+          }
+          // On-demand mode exposes the advisor tool; proactive/off/native/corrupt modes remove it.
+          syncAdvisorToolExposure(pi, state);
+        } else if (store.isCurrent(state)) {
+          // Corrupt/unavailable state fails closed for the extension tool, but a host-owned
+          // native advisor tool must still be preserved.
+          const nativeAdvisor = options.nativeAdvisorAvailable === true || envFallback.DEEPSTACK_NATIVE_ADVISOR === '1';
+          syncAdvisorToolExposure(pi, { advisorV2: { owner: nativeAdvisor ? 'native' : 'none', mode: 'off' } });
+        }
+      } catch {
+        // Advisor bookkeeping must never break agent start.
+      }
       syncUi(ctx, state, store);
       return undefined;
     });
@@ -970,19 +1311,115 @@ export function createDeepStackExtension(options = {}) {
       }
     });
 
+    pi.on('message_end', async (event, ctx) => {
+      // Real Pi runs with tool loops emit multiple completed assistant messages per agent_end;
+      // each completed assistant message is one step (never tool results or streaming fragments).
+      const step = summarizeAssistantMessage(event?.message);
+      if (!step) return;
+      const state = await getOrInitState(ctx, 'message_end');
+      if (!state) return;
+      try {
+        const bridge = await getBridge();
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        if (adv && store.isCurrent(state)) {
+          const now = new Date().toISOString();
+          if (await recordAdvisorStepAsync(adv, state, step, now)) {
+            await persistAdvisorV2Async(state, adv.core);
+            syncUi(ctx, state, store);
+          }
+        }
+      } catch {
+        // Advisor bookkeeping must never break message_end.
+      }
+    });
+
     pi.on('agent_end', async (_event, ctx) => {
       const state = await getOrInitState(ctx, 'agent_end_pending');
       if (!state) return;
       state.lifecycle = 'agent_end_pending';
+      try {
+        // Fallback for hosts/tests that deliver completed assistant messages only in agent_end.
+        // Duplicate messages already recorded by message_end are skipped by their stable id.
+        const bridge = await getBridge();
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        const steps = adv ? summarizeAssistantStepsFromEvent(_event) : [];
+        if (adv && steps.length > 0 && store.isCurrent(state)) {
+          const now = new Date().toISOString();
+          let changed = false;
+          for (const step of steps) {
+            if (await recordAdvisorStepAsync(adv, state, step, now)) changed = true;
+          }
+          if (changed) await persistAdvisorV2Async(state, adv.core);
+        }
+      } catch {
+        // Advisor bookkeeping must never break agent_end.
+      }
       syncUi(ctx, state, store);
     });
 
     pi.on('agent_before_settle', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settling');
-      if (!state) return;
+      if (!state) return undefined;
       state.lifecycle = event?.continue ? 'continuing' : 'settling';
+      let continuation = null;
+      try {
+        const bridge = await getBridge();
+        const adv = await syncAdvisorV2StateAsync(state, bridge);
+        if (adv && adv.core && state.advisorV2 && store.isCurrent(state)) {
+          const now = new Date().toISOString();
+          const v2 = adv.v2;
+          const st = state.advisorV2;
+          const binding = adv.binding;
+          // Pause settlement while an earlier periodic/manual consult is still pending.
+          if (st.pending && st.owner === 'extension' && st.mode !== 'off') {
+            await awaitAdvisorV2OutcomeAsync(adv, state, st.pending.requestId, now);
+          }
+          // Final review before delivery (bounded-auto only, after a new substantive step).
+          const completed = event?.outcome === undefined || event?.outcome === 'completed';
+          const cur = state.advisorV2;
+          const hasNewStep = cur.lastReviewedStep === null || cur.stepsThisTurn > cur.lastReviewedStep;
+          if (completed && cur.mode === 'bounded-auto' && cur.owner === 'extension'
+            && cur.stepsThisTurn > 0 && hasNewStep && cur.finalGate?.status !== 'CLEARED') {
+            const decision = v2.evaluateAdvisorV2AfterStep(cur, { finalDeliveryRequested: true, now });
+            state.advisorV2 = decision.state;
+            if (decision.action === 'consult') {
+              const dispatched = await dispatchAdvisorV2ConsultAsync(
+                adv, state, decision,
+                `Final delivery advisor review at step ${decision.request.step}.`, now,
+              );
+              if (!dispatched.ok) {
+                const cancelled = v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
+                state.advisorV2 = cancelled.state;
+                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: dispatched.reason };
+              } else {
+                const result = await awaitAdvisorV2OutcomeAsync(adv, state, decision.requestId, now);
+                const after = state.advisorV2;
+                if (result?.status === 'CONCERNS'
+                  && after.correctionRounds <= after.policy.maxCorrectionRounds
+                  && after.noProgressStreak < after.policy.maxNoProgressReviews) {
+                  const concerns = (after.lastOutcome?.concerns || []).slice(0, 4).map((c) => String(c).slice(0, 300));
+                  continuation = {
+                    continue: true,
+                    entries: [{
+                      type: 'custom_message',
+                      customType: 'deepstack-advisor',
+                      content: `[DeepStack Advisor] Material concerns before final delivery: ${concerns.join('; ') || 'see state'}. Address them with a bounded correction, then finish.`,
+                      display: true,
+                    }],
+                  };
+                }
+              }
+            }
+          }
+          await persistAdvisorV2Async(state, adv.core);
+        }
+      } catch {
+        // Advisor bookkeeping must never break settlement.
+      }
       syncUi(ctx, state, store);
+      return continuation || undefined;
     });
+
 
     pi.on('agent_settled', async (event, ctx) => {
       const state = await getOrInitState(ctx, 'settled');
@@ -1257,9 +1694,83 @@ export function createDeepStackExtension(options = {}) {
       });
     }
 
+    if (typeof pi.registerTool === 'function') {
+      // Registration happens during extension loading, where host action APIs (getActiveTools,
+      // getAllTools, setActiveTools) are not initialized yet. Tool exposure is toggled later in
+      // before_agent_start; a host already owning advisor_consult keeps it (native preferred).
+      try {
+        pi.registerTool({
+          name: 'advisor_consult',
+          description: '只读、有界地向技术顾问咨询当前工作与风险（仅在按需 manual 模式暴露）。',
+          parameters: {
+            type: 'object',
+            properties: { question: { type: 'string', description: '可选问题；省略则使用当前会话上下文。' } },
+            additionalProperties: false,
+          },
+          async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+            const sessionId = resolveSessionId(ctx);
+            const state = store.isClosed(sessionId) ? null : await getOrInitState(ctx, 'tool:advisor_consult');
+            const fail = (reason) => ({
+              content: [{ type: 'text', text: JSON.stringify({ ok: false, reason }) }],
+              details: { ok: false, reason },
+            });
+            if (!state) return fail('session-closed');
+            try {
+              const bridge = await getBridge();
+              const adv = await syncAdvisorV2StateAsync(state, bridge);
+              if (!adv || !adv.core || !state.advisorV2) return fail('advisor-unavailable');
+              // Proactive/off/native modes never expose or honor the on-demand tool.
+              if (state.advisorV2.owner !== 'extension' || state.advisorV2.mode !== 'manual') {
+                return fail('advisor-tool-unavailable');
+              }
+              const question = typeof params?.question === 'string' && params.question.trim()
+                ? params.question.trim().slice(0, 500)
+                : 'Review the current work, evidence, and risks before proceeding.';
+              const now = new Date().toISOString();
+              const decision = adv.v2.requestAdvisorV2ManualConsult(state.advisorV2, {
+                questionDigest: advisorDigest(question),
+                now,
+              });
+              state.advisorV2 = decision.state;
+              if (decision.action !== 'consult') {
+                await persistAdvisorV2Async(state, adv.core);
+                return fail(decision.reason || decision.action || 'advisor-unavailable');
+              }
+              const dispatched = await dispatchAdvisorV2ConsultAsync(adv, state, decision, question, now);
+              if (!dispatched.ok) {
+                const cancelled = adv.v2.cancelAdvisorV2Pending(state.advisorV2, { reason: 'cancelled', now });
+                state.advisorV2 = cancelled.state;
+                state.advisorV2.lastOutcome = { ...(state.advisorV2.lastOutcome || {}), status: 'ERROR', failureReason: dispatched.reason };
+              } else {
+                await awaitAdvisorV2OutcomeAsync(adv, state, decision.requestId, now);
+              }
+              await persistAdvisorV2Async(state, adv.core);
+              syncUi(ctx, state, store);
+              const outcome = state.advisorV2.lastOutcome || {};
+              const payload = {
+                ok: dispatched.ok,
+                status: outcome.status || 'UNKNOWN',
+                concerns: outcome.concerns || [],
+                recommendation: outcome.recommendation || '',
+                usage: outcome.usage || 'UNKNOWN',
+                authority: 'advisory-only',
+                gate: state.advisorV2.finalGate?.status || 'OPEN',
+                ...(dispatched.ok ? {} : { reason: dispatched.reason }),
+              };
+              return { content: [{ type: 'text', text: JSON.stringify(payload) }], details: payload };
+            } catch {
+              return fail('advisor-tool-error');
+            }
+          },
+        });
+      } catch {
+        // A host that already owns advisor_consult keeps its native tool (native preferred).
+      }
+    }
+
     const VALID_WORKBENCH_TABS = new Set([
-      'overview', 'tasks', 'verification', 'recovery',
-      'performance', 'advisor', 'remote', 'settings',
+      'overview', 'tasks', 'collaboration', 'quality', 'insights', 'settings',
+      'verification', 'recovery', 'performance', 'advisor', 'remote',
     ]);
 
     pi.registerCommand('deepstack', {
@@ -1275,6 +1786,7 @@ export function createDeepStackExtension(options = {}) {
         if (!bridge.isDraining()) {
           await refreshSessionContextAsync(ctx, state, bridge);
         }
+        await refreshControllerStateAsync(state);
         const { version: resolvedVersion, webBase } = await resolveExtMetaAsync();
         const argTab = typeof args === 'string' ? args.trim().toLowerCase() : '';
         if (VALID_WORKBENCH_TABS.has(argTab)) {
@@ -1310,9 +1822,15 @@ export function createDeepStackExtension(options = {}) {
                 }
                 const dsDir = state.readonlySnapshot?.dsDir || null;
                 const uiLocale = state.workbenchPrefs?.locale === 'en' ? 'en' : 'zh';
+                const rejectUiMessage = (note) => {
+                  state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                  if (note) safeNotify(ctx, note, 'warning');
+                  redraw();
+                };
                 if (message.type === 'refresh') {
                   getBridge().then(async (b) => {
                     await refreshSessionContextAsync(ctx, state, b);
+                    await refreshControllerStateAsync(state);
                     redraw();
                   }).catch(() => {});
                 } else if (message.type === 'set-locale') {
@@ -1325,6 +1843,114 @@ export function createDeepStackExtension(options = {}) {
                     state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
                     redraw();
                   }
+                } else if (message.type === 'set-view-mode') {
+                  if (message.viewMode === 'local' || message.viewMode === 'remote') {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.viewMode = message.viewMode;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    rejectUiMessage(`[DeepStack] Rejected invalid view mode.`);
+                  }
+                } else if (message.type === 'set-connectors') {
+                  const raw = message.connectors && typeof message.connectors === 'object' ? message.connectors : null;
+                  const keys = raw ? Object.keys(raw) : [];
+                  if (raw && keys.every((key) => key === 'github' || key === 'ops')
+                    && keys.every((key) => typeof raw[key] === 'boolean')) {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.connectors = {
+                      github: raw.github === true,
+                      ops: raw.ops === true,
+                    };
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    redraw();
+                  } else {
+                    rejectUiMessage('[DeepStack] Rejected invalid connector settings.');
+                  }
+                } else if (message.type === 'controller-set-provider') {
+                  if (message.provider === 'none' || message.provider === 'local') {
+                    state.workbenchPrefs = state.workbenchPrefs || {};
+                    state.workbenchPrefs.controlProvider = message.provider;
+                    void saveWorkbenchPrefsAsync(dsDir, state.workbenchPrefs);
+                    refreshControllerStateAsync(state).then(redraw).catch(redraw);
+                  } else {
+                    rejectUiMessage('[DeepStack] Rejected unsupported control provider.');
+                  }
+                } else if (message.type === 'controller-test-connection') {
+                  refreshControllerStateAsync(state).then(redraw).catch(redraw);
+                } else if (message.type === 'controller-command') {
+                  const validKinds = ['propose', 'message', 'pause', 'resume', 'stop', 'retry', 'takeover'];
+                  const commandId = typeof message.commandId === 'string' ? message.commandId : '';
+                  const valid = validKinds.includes(message.kind)
+                    && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(commandId)
+                    && message.target && typeof message.target === 'object' && !Array.isArray(message.target)
+                    && message.payload && typeof message.payload === 'object' && !Array.isArray(message.payload);
+                  if (!valid) {
+                    rejectUiMessage('[DeepStack] Rejected invalid controller command message.');
+                  } else if (!state.controllerSdk || state.controllerState?.provider?.status !== 'CONNECTED') {
+                    rejectUiMessage('[DeepStack] Controller provider is not configured or not connected.');
+                  } else if ((message.kind === 'stop' || message.kind === 'takeover') && message.confirmed !== true) {
+                    rejectUiMessage('[DeepStack] Stop/takeover requires explicit confirmation.');
+                  } else {
+                    (async () => {
+                      const sdk = state.controllerSdk;
+                      let approvalId = null;
+                      if (message.kind === 'stop' || message.kind === 'takeover') {
+                        const approval = await sdk.recordApproval({
+                          approvalId: `apr-${commandId}`.slice(0, 128),
+                          action: message.kind,
+                          target: { taskId: message.target?.taskId, attempt: message.target?.attempt },
+                          scope: `ui-confirmed-${message.kind}`,
+                        });
+                        if (approval.ok) approvalId = approval.approval.approvalId;
+                      }
+                      await sdk.submit({
+                        commandId,
+                        kind: message.kind,
+                        target: message.target,
+                        payload: message.payload,
+                        ...(message.expected !== undefined ? { expected: message.expected } : {}),
+                        ...(approvalId ? { approvalId } : {}),
+                      });
+                      await refreshControllerStateAsync(state);
+                      redraw();
+                    })().catch(async () => {
+                      state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                      await refreshControllerStateAsync(state).catch(() => {});
+                      redraw();
+                    });
+                  }
+                } else if (message.type === 'controller-reconcile') {
+                  const commandId = typeof message.commandId === 'string' ? message.commandId : '';
+                  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(commandId)) {
+                    rejectUiMessage('[DeepStack] Rejected invalid reconcile request.');
+                  } else if (!state.controllerSdk) {
+                    rejectUiMessage('[DeepStack] Controller provider is not configured.');
+                  } else {
+                    (async () => {
+                      await state.controllerSdk.reconcile(commandId);
+                      await refreshControllerStateAsync(state);
+                      redraw();
+                    })().catch(async () => {
+                      state.rejectedUiMessages = (state.rejectedUiMessages || 0) + 1;
+                      redraw();
+                    });
+                  }
+                } else if (message.type === 'advisor-cancel') {
+                  getBridge().then(async (b) => {
+                    const core = await loadCoreModulesAsync(b.deepstackRoot);
+                    if (core?.advisorV2 && state.advisorV2) {
+                      const cancelled = core.advisorV2.cancelAdvisorV2Pending(state.advisorV2, {
+                        reason: 'cancelled-by-ui',
+                        now: new Date().toISOString(),
+                      });
+                      state.advisorV2 = cancelled.state;
+                      if (cancelled.cancelled) await persistAdvisorV2Async(state, core);
+                      redraw();
+                    } else {
+                      rejectUiMessage('[DeepStack] No pending advisor review to cancel.');
+                    }
+                  }).catch(() => rejectUiMessage('[DeepStack] Advisor cancel failed.'));
                 } else if (message.type === 'set-advisor-mode') {
                   if (['off', 'manual', 'bounded-auto'].includes(message.mode)) {
                     state.workbenchPrefs = state.workbenchPrefs || {};
@@ -1342,7 +1968,7 @@ export function createDeepStackExtension(options = {}) {
                   redraw();
                 } else if (message.type === 'advisor-consult' && typeof message.question === 'string' && message.question.trim()) {
                   state.workbenchPrefs = state.workbenchPrefs || {};
-                  const mode = state.workbenchPrefs.advisorMode || 'manual';
+                  const mode = state.workbenchPrefs.advisorMode || state.advisorV2?.mode || 'off';
                   const q = message.question.trim().slice(0, 500);
                   const snapNow = state.readonlySnapshot || {};
                   const boundTaskId = snapNow.bridgeSession?.taskId || snapNow.taskId || null;
@@ -1571,9 +2197,30 @@ export function createDeepStackExtension(options = {}) {
       problemCodes: [],
       next: [],
     };
-    return {
-      version: opts.version || cachedExtVersion || '0.3.14',
-      initialTab: prefs.initialTab || 'overview',
+    const tabMap = { verification: 'quality', recovery: 'insights', performance: 'insights', advisor: 'collaboration', remote: 'overview' };
+    const requestedTab = prefs.initialTab || 'overview';
+    const initialTab = ['overview', 'tasks', 'collaboration', 'quality', 'insights', 'settings'].includes(requestedTab)
+      ? requestedTab
+      : (tabMap[requestedTab] || 'overview');
+    const viewMode = prefs.viewMode === 'remote' || prefs.initialTab === 'remote' ? 'remote' : 'local';
+    const controllerState = state?.controllerState || noControllerState();
+    const taskList = Array.isArray(snap.taskList) ? snap.taskList : [];
+    const boundTaskId = snap.bridgeSession?.taskId || null;
+    const sessionTasks = taskList.filter((t) => t && (t.bound === true || (boundTaskId && t.taskId === boundTaskId)));
+    if (!sessionTasks.length && snap.taskId) {
+      sessionTasks.push({
+        taskId: snap.taskId,
+        status: snap.envelopeStatus || 'dispatched',
+        attempt: snap.attempt ?? null,
+        bound: snap.taskSessionBound === true,
+      });
+    }
+    const localTaskRows = taskList.filter((t) => t && !sessionTasks.some((s) => s.taskId === t.taskId));
+    const advisorV2 = summarizeAdvisorV2ForSnapshot(state?.advisorV2);
+    const pendingRaw = state?.advisorV2?.pending || null;
+    const baseProps = {
+      version: opts.version || cachedExtVersion || '0.3.15',
+      initialTab,
       locale: prefs.locale === 'en' ? 'en' : 'zh',
       mode,
       host: 'pi',
@@ -1601,7 +2248,9 @@ export function createDeepStackExtension(options = {}) {
       verification: {
         qualityGate: snap.qualityGateStatus || 'NOT_CONFIGURED',
         ci: snap.ciStatus || 'UNKNOWN',
+        ciRawStatus: snap.ciRawStatus ?? null,
         review: snap.reviewStatus || 'UNKNOWN',
+        reviewRawStatus: snap.reviewRawStatus ?? null,
         hostEvidence: snap.hostEvidenceStatus || 'UNKNOWN',
         formalAcceptance: 'NOT_QUALIFIED',
         reviewBinding: snap.reviewEvidenceBinding || null,
@@ -1610,6 +2259,8 @@ export function createDeepStackExtension(options = {}) {
         reviewEvidenceGrade: snap.reviewEvidenceGrade || null,
         reviewRecord: snap.reviewRecord || null,
         ciRecord: snap.ciRecord || null,
+        projectionSchema: snap.projectionSchema || null,
+        normalizedVerdict: snap.normalizedVerdict || null,
       },
       recovery: rec,
       performance: {
@@ -1624,7 +2275,8 @@ export function createDeepStackExtension(options = {}) {
         rewrites: state?.searchStats?.rewrites ?? prefs.searchRewrites ?? 0,
       },
       advisor: {
-        mode: prefs.advisorMode || 'manual',
+        mode: prefs.advisorMode || state?.advisorV2?.mode || 'off',
+        v2: advisorV2,
         // Unreadable/corrupt registry is unknown usage, never a fabricated 0/3.
         callsUsed: advisorRegistryError ? null : Math.max(ledgerCallsUsed, projectedHistory.filter((r) => r && r.status !== 'REJECTED').length),
         callsKnown: !advisorRegistryError,
@@ -1641,6 +2293,66 @@ export function createDeepStackExtension(options = {}) {
         pendingRequests: bridgeReqs.filter((r) => r && (r.status === 'PENDING_ADVISOR' || r.status === 'PENDING_REVIEW')).length,
       },
     };
+    const viewInput = {
+      ...baseProps,
+      viewMode,
+      modelReference: state?.modelLabel || null,
+      hostRole: 'Pi-Web',
+      tasks: {
+        session: sessionTasks,
+        local: localTaskRows,
+        issues: Array.isArray(snap.taskViews?.issues) ? snap.taskViews.issues : [],
+        ops: Array.isArray(snap.taskViews?.ops) ? snap.taskViews.ops : [],
+      },
+      controller: controllerState,
+      remoteData: controllerState?.remoteData || null,
+      settings: {
+        model: {
+          reference: state?.modelLabel || null,
+          advisorModel: state?.advisorV2?.advisorModel || null,
+          known: Boolean(state?.modelLabel),
+        },
+        connectors: prefs.connectors && typeof prefs.connectors === 'object'
+          ? { github: prefs.connectors.github === true, ops: prefs.connectors.ops === true }
+          : { github: false, ops: false },
+        configSources: Array.isArray(snap.configSources) ? snap.configSources : [],
+        configState: snap.configStatus || null,
+        profile: state?.repoRoot || null,
+        build: state?.buildIdentity
+          ? { version: state.buildIdentity.extVersion || baseProps.version, manifestSha256: state.buildIdentity.manifestSha256 || null }
+          : null,
+      },
+      insights: {
+        toolCalls: baseProps.performance.toolCalls,
+        checkpoint: rec.storageSettled ? 'SETTLED' : 'UNKNOWN',
+        usageSource: null,
+      },
+      advisor: {
+        ...baseProps.advisor,
+        owner: state?.advisorV2?.owner ?? advisorV2?.owner ?? null,
+        steps: advisorV2?.stepsThisTurn ?? null,
+        callsUsed: baseProps.advisor.callsUsed,
+        callsKnown: baseProps.advisor.callsKnown,
+        maxCalls: 3,
+        pending: pendingRaw
+          ? {
+              active: true,
+              trigger: pendingRaw.kind === 'final' ? 'final' : 'every-n-steps',
+              mode: pendingRaw.kind,
+              requestId: pendingRaw.requestId,
+              since: pendingRaw.createdAt || null,
+            }
+          : { active: false },
+        lastOutcome: advisorV2
+          ? { status: advisorV2.lastOutcomeStatus || 'UNKNOWN', recommendation: null, concerns: [] }
+          : null,
+        contextShare: null,
+      },
+    };
+    baseProps.view = state?.workbenchViewModule
+      ? state.workbenchViewModule.normalizeWorkbenchView(viewInput)
+      : null;
+    return baseProps;
   }
 
   return {

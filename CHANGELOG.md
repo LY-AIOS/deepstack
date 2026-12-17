@@ -2,6 +2,24 @@
 
 所有重要变更记录在本文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本遵循 [SemVer](https://semver.org/lang/zh-CN/) 三段式。历史内容依据真实 Git 提交整理；未列入小版本（v0.2.5 之前）的迭代见 `git log`。
 
+## [0.3.15] — 2026-12-16（发布候选，未发布）
+
+### Added
+
+- **R1 共享投影与统一安装 CLI**：任务/证据共享投影、有效配置与来源、统一安装入口 `scripts/deepstack.mjs`（detect/plan/status/install/upgrade/rollback/uninstall/config/controller）。
+- **R2 宿主与 Advisor V2**：Pi CLI / Pi-Web / MiniMax Code CLI 隔离安装、升级、回滚与卸载；Advisor V2 默认关闭、按需/每 N 步审阅、预算与去重。
+- **R3 Controller SDK 与 Workbench V2**：本地/远程双视图、共享规范化投影、真实 Pi-Web 工作台与 MCode CLI 控制；明暗主题、中英文与窄屏。
+- **R4 隔离 OPS 互操作与真实模型验证**：Mac↔Linux 隔离实验室 35/35（任务提交、指令消费、断线重连、双控制端竞争、stop/takeover 围栏与重派发）；只读有界 GitHub/OPS 任务视图；真实 DeepSeek V4.1 Flash 1214、MiniMax M4 与本地模型任务；预注册 A/B 显示上下文精简节省 87.33% prompt token（scoped），按需 Advisor 无质量收益保持默认关闭。
+- **R5 发布候选验证**：真实 0.3.14→0.3.15 制品在 Pi CLI、Pi-Web、MCode CLI 隔离环境完成安装/升级/回滚/卸载并验证宿主加载；完整离线门禁与 release-artifact 制品门禁。
+
+### Changed
+
+- **版本与清单升至 `0.3.15`**：`package.json`、`plugin.json`、`.claude-plugin/*`、`.zcode-plugin/*`、Pi 扩展清单、MiniMax Code 适配器清单、源码兜底版本与 `evals/hosts.json` 边界版本同步。
+
+### 资格边界
+
+- 本版本处于 **发布候选（RELEASE_CANDIDATE_READY）** 状态；npm 发布、GitHub Release 与 OPS 生产切换需单独授权，尚未执行。生产 Managed/OPS 仍为 `NOT_QUALIFIED` 且默认关闭；全部宿主并行能力保持顺序降级 `DECLINE`。
+
 ## [0.3.14] — 2026-12-16
 
 ### Added

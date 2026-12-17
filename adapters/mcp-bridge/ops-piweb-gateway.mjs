@@ -32,6 +32,9 @@ import {
 import { resolveCommonDeepstackDir, spawnGit } from '../../lib/git-env.mjs';
 import { inspectWriter } from '../../lib/writer-lease.mjs';
 import { createTask, showEnvelope, verifyTask } from '../../lib/task-envelope.mjs';
+import { createPiWebHostClient, loopbackBaseUrl } from './piweb-host-client.mjs';
+
+export { loopbackBaseUrl };
 
 function readJsonSafe(filePath) {
   try {
@@ -49,12 +52,6 @@ function writeJsonAtomic(filePath, data) {
 }
 
 const MAX_SSE_RETRIES = 3;
-
-// IPv6 literal hosts need brackets in URLs: http://[::1]:8791, never http://::1:8791.
-export function loopbackBaseUrl(host, port) {
-  const authority = String(host).includes(":") ? `[${host}]` : host;
-  return `http://${authority}:${port}`;
-}
 
 export function createOpsPiWebGateway({
   repoRoot,
@@ -273,53 +270,11 @@ export function createOpsPiWebGateway({
     return { ok: true, grant };
   }
 
-  async function piWebJson(pathname, init = {}) {
-    // Every host call is bounded: a silent host must not be able to hang the bridge (R1 §6 P1-09).
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), piwebTimeoutMs);
-    timer.unref?.();
-    try {
-      const res = await fetch(`${piWebBaseUrl.replace(/\/$/, '')}${pathname}`, {
-        ...init,
-        headers: { 'content-type': 'application/json', ...(init.headers || {}) },
-        signal: ac.signal,
-      });
-      const text = await res.text();
-      let json = null;
-      try { json = JSON.parse(text); } catch { /* raw */ }
-      return { ok: res.ok, status: res.status, json, text };
-    } catch (err) {
-      return { ok: false, status: 0, json: null, text: `host-unreachable:${String(err?.message || err)}` };
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // Only the host's own confirmation counts: `success: true` from pi-web, never our intent.
-  async function piWebSendCommand(sessionId, command) {
-    const res = await piWebJson(`/api/agent/${encodeURIComponent(sessionId)}`, {
-      method: 'POST',
-      body: JSON.stringify(command),
-    }).catch((err) => ({ ok: false, status: 0, json: null, text: String(err && err.message) }));
-    const accepted = res.ok && res.json?.success === true;
-    const refused = res.json?.accepted === false || res.json?.code === 'prompt_rejected';
-    return { accepted, refused, status: res.status, json: res.json, text: res.text };
-  }
-
-  // The host's own view of whether a run is active. pi-web's `running` only says a session
-  // wrapper is alive, so the run state comes from get_state; a missing answer is UNKNOWN.
-  async function piWebRunActive(sessionId) {
-    const res = await piWebJson(`/api/agent/${encodeURIComponent(sessionId)}?systemPrompt=0`)
-      .catch(() => ({ ok: false, status: 0, json: null }));
-    if (!res.ok || !res.json) return null;
-    if (res.json.running === false) return false;
-    const state = res.json.state;
-    if (state && typeof state === 'object') {
-      if (state.isStreaming === true || state.isPromptRunning === true) return true;
-      if (typeof state.isStreaming === 'boolean' || typeof state.isPromptRunning === 'boolean') return false;
-    }
-    return null;
-  }
+  // Shared bounded Pi-Web host client (one implementation with the isolated OPS adapter).
+  const piWeb = createPiWebHostClient({ baseUrl: piWebBaseUrl, timeoutMs: piwebTimeoutMs });
+  const piWebJson = piWeb.json;
+  const piWebSendCommand = piWeb.sendCommand;
+  const piWebRunActive = piWeb.runActive;
 
   function reconciliationFor(tool, taskId) {
     return { tool, taskId, note: 'authoritative state lives in the Task Envelope and the host, not in this bridge' };

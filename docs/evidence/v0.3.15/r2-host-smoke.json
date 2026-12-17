@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "recordedAt": "2026-12-16T08:01:11.527Z",
+  "candidate": {
+    "sha": "de8c9fe0b5c1cc15b10435059d2b4532285e2bb9",
+    "tree": "014a866f7c9d133d204b5dc87fafb450d0d6dc73"
+  },
+  "hostPlatform": "darwin arm64, node v26.13.0",
+  "piCli": {
+    "hostVersion": "1.10.0",
+    "modelIdentity": "magpie/group/gm via the Pi configured local profile",
+    "advisorMode": "bounded-auto",
+    "isolatedAgentDir": true,
+    "planOk": true,
+    "installOk": true,
+    "statusInstalled": "INSTALLED_HEALTHY",
+    "agentSkillsStaged": 14,
+    "host": {
+      "commands": {
+        "extension": [
+          "deepstack",
+          "deepstack-batch",
+          "deepstack-rollback-check",
+          "deepstack-status"
+        ],
+        "skills": [
+          "skill:architect",
+          "skill:arena",
+          "skill:deep-fix",
+          "skill:deepstack",
+          "skill:goal",
+          "skill:interrogate",
+          "skill:pickup",
+          "skill:principles",
+          "skill:quality-gate",
+          "skill:refactor",
+          "skill:reflect",
+          "skill:ship",
+          "skill:swarm",
+          "skill:tdd"
+        ]
+      },
+      "turn1Observed": true,
+      "turn2Observed": true,
+      "assistantMessageEvents": 2,
+      "agentEndEvents": 2,
+      "state1": {
+        "schema": 1,
+        "mode": "bounded-auto",
+        "owner": "extension",
+        "turnId": 1,
+        "stepsThisTurn": 1,
+        "totalSteps": 1,
+        "callsThisTurn": 1,
+        "finalGate": "CLEARED",
+        "finalGateReason": "final-review-clean",
+        "lastOutcomeStatus": "NO_CONCERNS",
+        "lastFailureReason": null
+      },
+      "state2": {
+        "schema": 1,
+        "mode": "bounded-auto",
+        "owner": "extension",
+        "turnId": 2,
+        "stepsThisTurn": 1,
+        "totalSteps": 2,
+        "callsThisTurn": 1,
+        "finalGate": "CLEARED",
+        "finalGateReason": "final-review-clean",
+        "lastOutcomeStatus": "NO_CONCERNS",
+        "lastFailureReason": null
+      },
+      "newTurnReset": true,
+      "finalReviewCleared": true,
+      "advisorAnswerSource": "scripted registry answer by smoke script (not a separate advisor model call)",
+      "stderr": ""
+    },
+    "statusAfterTurns": "INSTALLED_HEALTHY",
+    "upgradeRollback": {
+      "upgradeOk": true,
+      "upgradedVersion": "0.3.15",
+      "upgradedStatus": "INSTALLED_HEALTHY",
+      "backupOutsideExtensions": true,
+      "rollbackOk": true,
+      "rolledBackVersion": "0.3.14",
+      "rolledBackStatus": "INSTALLED_HEALTHY"
+    },
+    "uninstall": {
+      "ok": true,
+      "removedSkills": [
+        "architect",
+        "arena",
+        "deep-fix",
+        "deepstack",
+        "goal",
+        "interrogate",
+        "pickup",
+        "principles",
+        "quality-gate",
+        "refactor",
+        "reflect",
+        "ship",
+        "swarm",
+        "tdd"
+      ],
+      "targetRemoved": true,
+      "agentSkillRemoved": true,
+      "statusAfter": "NOT_INSTALLED"
+    }
+  },
+  "piWeb": {
+    "hostVersion": "0.22.2",
+    "installOk": true,
+    "status": "INSTALLED_HEALTHY",
+    "sharedProfileStatusForPi": "INSTALLED_HEALTHY",
+    "profileDedup": true,
+    "host": {
+      "ready": true,
+      "commandsOk": true,
+      "extensionCommands": [
+        "deepstack",
+        "deepstack-batch",
+        "deepstack-rollback-check",
+        "deepstack-status"
+      ],
+      "skillCommandCount": 14,
+      "deepstackSkillCommand": true,
+      "skills": {
+        "count": 14,
+        "deepstackFilePath": "<lab>/web-agent/skills/deepstack/SKILL.md",
+        "fromAgentDir": true,
+        "skillContentOk": true
+      }
+    },
+    "uninstall": {
+      "ok": true,
+      "targetRemoved": true,
+      "agentSkillRemoved": true
+    }
+  },
+  "mcodeCli": {
+    "result": "PASS",
+    "hostVersion": "0.8.8",
+    "isolatedProfile": true,
+    "modelIdentity": "custom_provider:magpie/group/gm via local gateway http://127.0.0.1:3425/v1 (placeholder MiniMax key only unlocks the CLI login gate; no MiniMax account call)",
+    "providerConfigured": true,
+    "nativeLoad": {
+      "installPlanOk": true,
+      "installAppliedOk": true,
+      "stagedSkillsCount": 14,
+      "stagedDocsCount": 7,
+      "skillsOnDisk": 14,
+      "pluginListAfterInstall": {
+        "exit": 0,
+        "plugin": {
+          "pluginId": "deepstack-console@local",
+          "version": "0.3.14",
+          "enabled": true,
+          "skillCount": 14,
+          "mcpServerCount": 1
+        },
+        "installedCount": 1
+      }
+    },
+    "headless": {
+      "ok": true,
+      "status": "succeeded",
+      "output": "OK",
+      "sessionId": "mvs_20dac2dca5b842e4ba5583bfc599ce73",
+      "model": {
+        "providerId": "custom_provider:magpie",
+        "modelId": "group/gm"
+      }
+    },
+    "skills": {
+      "ok": true,
+      "pluginSkillCount": 14,
+      "probeStatus": "succeeded",
+      "probeExit": 0,
+      "probeStderr": null,
+      "routerProbeOutput": "路由器状态：已路由\n路由：investigation\n模型策略：L0\n降级：无\n可用模型：未确认\n\n（按探针封装规则：主流程固定为只读调查 `investigation`；本次为纯路由探针，无实际执行、无工作区或外部写入，故风险档位定为 L0。模型注册表未在本次只读探针中读取，`可用模型` 按规则填 `未确认`。输出五字段后即停止，未读文件、未调用任何其他工具。）",
+      "routerFieldsPresent": [
+        "路由器状态",
+        "路由",
+        "模型策略",
+        "降级",
+        "可用模型"
+      ]
+    },
+    "sessionRecovery": {
+      "ok": true,
+      "sessionId": "mvs_7656e758f8e347e39c020e89aa1bf918",
+      "firstOutput": "STORED",
+      "recalledToken": "ALPHA-7419",
+      "statusAfterResume": "succeeded"
+    },
+    "goalRecovery": {
+      "ok": true,
+      "agentVersion": "0.8.8",
+      "sessionId": "mvs_97c24bf6b61a438bb4bb0d96638002ce",
+      "goalId": "tg_yehzyoshq4mxpucr4l",
+      "status": "active",
+      "objective": "DeepStack R2 MCode ACP goal recovery smoke",
+      "readBackBeforeRestart": true,
+      "loadOkAfterRestart": true,
+      "persistedAfterRestart": true,
+      "recoveredGoal": {
+        "goalId": "tg_yehzyoshq4mxpucr4l",
+        "status": "active",
+        "objective": "DeepStack R2 MCode ACP goal recovery smoke"
+      }
+    },
+    "mcp": {
+      "ok": true,
+      "gatewayReady": true,
+      "execExit": 0,
+      "execStatus": "succeeded",
+      "toolCall": {
+        "name": "mcp__deepstack-bridge__project_query",
+        "input": {
+          "requestId": "r2-mcode-smoke",
+          "authorization": {
+            "grantId": "gWorker"
+          }
+        }
+      },
+      "projectQuery": {
+        "ok": true,
+        "httpStatus": 200,
+        "leaseStatus": "UNLOCKED",
+        "supportedToolsCount": 10
+      }
+    },
+    "lifecycle": {
+      "upgrade": {
+        "ok": true,
+        "version": "0.3.15",
+        "pluginVersionAfter": "0.3.15",
+        "pluginListAfter": {
+          "exit": 0,
+          "plugin": {
+            "pluginId": "deepstack-console@local",
+            "version": "0.3.15",
+            "enabled": true,
+            "skillCount": 14,
+            "mcpServerCount": 1
+          },
+          "installedCount": 1
+        }
+      },
+      "rollback": {
+        "ok": true,
+        "restoredVersion": "0.3.14",
+        "pluginVersionAfter": "0.3.14",
+        "pluginListAfter": {
+          "exit": 0,
+          "plugin": {
+            "pluginId": "deepstack-console@local",
+            "version": "0.3.14",
+            "enabled": true,
+            "skillCount": 14,
+            "mcpServerCount": 1
+          },
+          "installedCount": 1
+        }
+      },
+      "uninstall": {
+        "ok": true,
+        "targetRemoved": true,
+        "pluginAfter": null,
+        "statusAfter": "NOT_INSTALLED"
+      }
+    },
+    "lifecycleOk": true,
+    "profileDedup": "single minimax-code plugin target (<agentDir>/plugins/deepstack); no shared Pi profile",
+    "binaries": {
+      "minimax": null,
+      "minimax-code": null,
+      "mcode": null
+    },
+    "binaryProvidedViaEnv": true
+  },
+  "piFamilyOk": true,
+  "r2Gate": "PASS",
+  "blockedReasons": [],
+  "ok": true
+}

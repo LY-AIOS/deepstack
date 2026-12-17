@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "stage": "R4",
+  "issue": "#17",
+  "generatedAt": "2026-12-16T13:44:21.921Z",
+  "registryPath": "evals/hosts.json",
+  "registrySha256": "e073ad70736b7435f20ded04627e34ae2de3fa497a9421f06382661a5861cdef",
+  "policy": "Parallel admission requires trusted admission, current-version evidence currency, and per-capability current PASS coverage within one coherent hostVersion; missing evidence declines.",
+  "parallelCapabilities": [
+    "parallel-agents",
+    "isolated-workspace"
+  ],
+  "result": "ALL_HOSTS_SEQUENTIAL_DECLINE",
+  "hosts": [
+    {
+      "hostId": "claude-code",
+      "admission": "experimental",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.7",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    },
+    {
+      "hostId": "codex-cli",
+      "admission": "experimental",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.7",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    },
+    {
+      "hostId": "pi-agent",
+      "admission": "experimental",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.11",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    },
+    {
+      "hostId": "dsh",
+      "admission": "experimental",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.7",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    },
+    {
+      "hostId": "pi-web",
+      "admission": "unverified",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.13",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    },
+    {
+      "hostId": "zcode",
+      "admission": "experimental",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.2.2",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    },
+    {
+      "hostId": "minimax-code",
+      "admission": "experimental",
+      "evidenceBoundary": {
+        "currentPluginVersion": "0.3.14",
+        "verifiedAtCurrentVersion": false,
+        "latestObservationVersion": "0.3.13",
+        "status": "HISTORICAL_ONLY"
+      },
+      "confirmedParallel": [],
+      "status": "PASS",
+      "decision": "DECLINE",
+      "parallelAllowed": false,
+      "reason": "parallel-capability-unconfirmed",
+      "scenarioReason": "parallel-capability-unconfirmed",
+      "matrix": [
+        {
+          "capability": "parallel-agents",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        },
+        {
+          "capability": "isolated-workspace",
+          "confirmed": false,
+          "currentEvidence": false,
+          "verdict": "UNCONFIRMED"
+        }
+      ]
+    }
+  ]
+}

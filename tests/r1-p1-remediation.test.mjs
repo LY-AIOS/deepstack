@@ -373,15 +373,27 @@ test('P1-08 the workbench never shows stale or unbound review/CI evidence as cur
     assert.equal(snap.reviewStatus, 'UNKNOWN', 'review evidence of another task must not display as the current verdict');
     assert.equal(snap.reviewEvidenceBinding, 'stale-task');
     assert.ok(snap.recovery.problemCodes.includes('review-evidence-stale-task'));
-    assert.equal(snap.ciStatus, 'PASS', 'external CI evidence keeps its recorded status');
+    assert.equal(snap.ciStatus, 'UNKNOWN', 'unbound CI evidence is never the effective current verdict');
+    assert.equal(snap.ciRawStatus, 'PASS', 'the recorded raw CI status stays visible separately');
     assert.ok(snap.recovery.problemCodes.includes('ci-evidence-unbound'), 'unbound CI evidence must be flagged, not trusted');
 
-    // Evidence bound to the current task stays visible. R2-01C: a displayable review record
-    // must carry the R2-01B gateway contract fields (current attempt + pinned candidate tree).
+    // Task-only / tree-only review evidence cannot bind without a pinned candidate SHA.
     fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({ taskId: 'task-cur', attempt: 1, status: 'PASS', candidateTree: 'e'.repeat(40) }), 'utf8');
     const snap2 = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: repo, deepstackRoot: null });
-    assert.equal(snap2.reviewStatus, 'PASS');
-    assert.equal(snap2.reviewEvidenceBinding, 'bound');
+    assert.equal(snap2.reviewStatus, 'UNKNOWN');
+    assert.equal(snap2.reviewRawStatus, 'PASS');
+    assert.equal(snap2.reviewEvidenceBinding, 'unverified-candidate');
+
+    // Fully bound evidence (task + attempt + candidate SHA + candidate tree) displays PASS.
+    const candSha = '1'.repeat(40);
+    const candTree = '2'.repeat(40);
+    fs.mkdirSync(path.join(dsDir, 'envelopes', 'task-cur'), { recursive: true });
+    fs.writeFileSync(path.join(dsDir, 'envelopes', 'task-cur', 'task.json'), JSON.stringify({ taskId: 'task-cur' }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'envelopes', 'task-cur', '1.terminal.json'), JSON.stringify({ attempt: 1, class: 'terminal', candidateHeadSha: candSha, candidateTreeSha: candTree }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({ taskId: 'task-cur', attempt: 1, status: 'PASS', candidateSha: candSha, candidateTree: candTree }), 'utf8');
+    const snap3 = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: repo, deepstackRoot: null });
+    assert.equal(snap3.reviewStatus, 'PASS');
+    assert.equal(snap3.reviewEvidenceBinding, 'bound');
   } finally {
     fs.rmSync(repo, { recursive: true, force: true });
   }

@@ -37,7 +37,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -178,7 +178,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -272,7 +272,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.11",
         "status": "HISTORICAL_ONLY"
@@ -441,7 +441,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.7",
         "status": "HISTORICAL_ONLY"
@@ -500,7 +500,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.13",
         "status": "HISTORICAL_ONLY"
@@ -627,7 +627,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.2.2",
         "status": "HISTORICAL_ONLY"
@@ -675,7 +675,7 @@
         "ciRuns": false
       },
       "evidenceBoundary": {
-        "currentPluginVersion": "0.3.14",
+        "currentPluginVersion": "0.3.15",
         "verifiedAtCurrentVersion": false,
         "latestObservationVersion": "0.3.13",
         "status": "HISTORICAL_ONLY"

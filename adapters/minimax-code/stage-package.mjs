@@ -12,21 +12,20 @@ import { SKILL_DOC_CLOSURE } from '../../scripts/release-artifact.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../..');
-const templateRoot = path.join(here, 'deepstack-console');
 
 // Written by this script into every directory it stages. Its absence is what makes a
 // recursive delete of the target unsafe: we would be deleting someone else's data.
 const STAGE_MARKER = '.deepstack-staged';
 
-function assertSafeTarget(out) {
+function assertSafeTarget(out, { sourceRoot = repoRoot, allowUserProfile = false } = {}) {
   const root = path.parse(out).root;
   if (out === root) throw new Error('refuse-filesystem-root-target');
-  if (out === repoRoot || out.startsWith(repoRoot + path.sep)) {
+  if (out === sourceRoot || out.startsWith(sourceRoot + path.sep)) {
     throw new Error('refuse-target-inside-repository: stage into a temp directory instead');
   }
   const home = os.homedir();
-  if (out === home || out.startsWith(path.join(home, '.minimax') + path.sep) || out === path.join(home, '.minimax')) {
-    throw new Error('refuse-target-in-user-data: never overwrite ~/.minimax');
+  if (!allowUserProfile && (out === home || out.startsWith(path.join(home, '.minimax') + path.sep) || out === path.join(home, '.minimax'))) {
+    throw new Error('refuse-target-in-user-data: never overwrite ~/.minimax without explicit --allow-user-profile');
   }
   if (!fs.existsSync(out)) return;
   const stat = fs.lstatSync(out);
@@ -37,9 +36,12 @@ function assertSafeTarget(out) {
   }
 }
 
-export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
+export function stageMiniMaxPackage(targetDir, { version = null, sourceRoot = repoRoot, allowUserProfile = false } = {}) {
   const out = path.resolve(targetDir);
-  assertSafeTarget(out);
+  const srcRoot = path.resolve(sourceRoot);
+  const templateRoot = path.join(srcRoot, 'adapters', 'minimax-code', 'deepstack-console');
+  assertSafeTarget(out, { sourceRoot: srcRoot, allowUserProfile });
+  if (!fs.existsSync(templateRoot)) throw new Error(`missing minimax template: ${templateRoot}`);
   fs.rmSync(out, { recursive: true, force: true });
   fs.cpSync(templateRoot, out, { recursive: true });
   fs.writeFileSync(path.join(out, STAGE_MARKER), `${new Date().toISOString()}\n`, 'utf8');
@@ -50,7 +52,7 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
   const skillsOut = path.join(out, 'skills');
   fs.mkdirSync(skillsOut, { recursive: true });
   const skillRefs = [];
-  const srcSkills = path.join(repoRoot, 'skills');
+  const srcSkills = path.join(srcRoot, 'skills');
   for (const entry of fs.readdirSync(srcSkills, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const skillMd = path.join(srcSkills, entry.name, 'SKILL.md');
@@ -62,7 +64,7 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
 
   // Skills reference the same docs closure the npm artifact ships (../../docs/*.md).
   for (const rel of SKILL_DOC_CLOSURE) {
-    const src = path.join(repoRoot, rel);
+    const src = path.join(srcRoot, rel);
     if (!fs.existsSync(src)) throw new Error(`missing skill doc: ${rel}`);
     const dest = path.join(out, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -70,7 +72,7 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
   }
   // Docs link ../evals/hosts.json and Skills read ../../evals/goal-adapters.json.
   for (const rel of ['evals/hosts.json', 'evals/goal-adapters.json']) {
-    const src = path.join(repoRoot, rel);
+    const src = path.join(srcRoot, rel);
     if (!fs.existsSync(src)) throw new Error(`missing skill dependency: ${rel}`);
     const dest = path.join(out, rel);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -80,9 +82,9 @@ export function stageMiniMaxPackage(targetDir, { version = null } = {}) {
   // Stage self-contained MCP bridge entry under miniapp/node/
   const nodeOut = path.join(out, 'miniapp', 'node');
   fs.mkdirSync(path.join(nodeOut, 'lib'), { recursive: true });
-  fs.copyFileSync(path.join(repoRoot, 'lib', 'agent-bridge.mjs'), path.join(nodeOut, 'lib', 'agent-bridge.mjs'));
-  fs.copyFileSync(path.join(repoRoot, 'adapters', 'mcp-bridge', 'sdk-client.mjs'), path.join(nodeOut, 'sdk-client.mjs'));
-  const mcpServerSrc = fs.readFileSync(path.join(repoRoot, 'adapters', 'mcp-bridge', 'mcp-stdio-server.mjs'), 'utf8')
+  fs.copyFileSync(path.join(srcRoot, 'lib', 'agent-bridge.mjs'), path.join(nodeOut, 'lib', 'agent-bridge.mjs'));
+  fs.copyFileSync(path.join(srcRoot, 'adapters', 'mcp-bridge', 'sdk-client.mjs'), path.join(nodeOut, 'sdk-client.mjs'));
+  const mcpServerSrc = fs.readFileSync(path.join(srcRoot, 'adapters', 'mcp-bridge', 'mcp-stdio-server.mjs'), 'utf8')
     .replace("'../../lib/agent-bridge.mjs'", "'./lib/agent-bridge.mjs'");
   fs.writeFileSync(path.join(nodeOut, 'mcp-entry.mjs'), mcpServerSrc, 'utf8');
 

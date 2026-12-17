@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { computeBuildManifestAsync, verifyBuildManifestAsync } from '../../lib/build-manifest.mjs';
+import { SKILL_DOC_CLOSURE } from '../../scripts/release-artifact.mjs';
 import { createAsyncBridge, inspectRollbackReadinessAsync } from './lib/async-bridge.js';
 import { inspectSourceGit } from '../../lib/git-probe.mjs';
 
@@ -92,15 +93,164 @@ function readSourceVersions(sourceRoot) {
   };
 }
 
-function loaderPackageJson(version) {
+function loaderPackageJson(version, { withSkills = false } = {}) {
   return `${JSON.stringify({
     name: '@deepstack/pi-extension-loader',
     version,
     private: true,
     type: 'module',
     main: './index.js',
-    pi: { extensions: ['./index.js'] },
+    pi: { extensions: ['./index.js'], ...(withSkills ? { skills: ['./skills'] } : {}) },
   }, null, 2)}\n`;
+}
+
+const SKILL_OWNER_FILE = '.deepstack-owned.json';
+
+function isSafeSkillName(name) {
+  return typeof name === 'string' && name.length > 0 && name !== '.' && name !== '..' && !/[\\/]/.test(name);
+}
+
+function isSafeResourceRel(rel) {
+  return typeof rel === 'string' && rel.length > 0 && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..');
+}
+
+function isOwnedSkillDir(dir) {
+  const owner = readJsonOrNull(path.join(dir, SKILL_OWNER_FILE));
+  return owner?.managedBy === 'deepstack-pi-installer';
+}
+
+function sha256DirectoryOrNull(dir) {
+  const files = [];
+  const walk = (current, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.name === SKILL_OWNER_FILE) continue;
+      const full = path.join(current, entry.name);
+      const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) { files.push(`l:${nextRel}`); continue; }
+      if (entry.isDirectory()) { walk(full, nextRel); continue; }
+      if (entry.isFile()) {
+        const sha = sha256FileOrNull(full);
+        if (!sha) return;
+        files.push(`f:${nextRel}:${sha}`);
+      }
+    }
+  };
+  walk(dir, '');
+  return files.length > 0 ? crypto.createHash('sha256').update(files.join('\n')).digest('hex') : null;
+}
+
+function agentResourcePlan(sourceRoot, agentDir, force, marker = null) {
+  const skills = [];
+  const files = [];
+  const blockers = [];
+  const srcSkills = path.join(sourceRoot, 'skills');
+  if (fs.existsSync(srcSkills)) {
+    for (const entry of fs.readdirSync(srcSkills, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !fs.existsSync(path.join(srcSkills, entry.name, 'SKILL.md'))) continue;
+      const dest = path.join(agentDir, 'skills', entry.name);
+      const destStat = safeLstat(dest);
+      if (destStat && !force && (!destStat.isDirectory() || destStat.isSymbolicLink() || !isOwnedSkillDir(dest))) {
+        blockers.push(`unmanaged-skill:${entry.name}`);
+      }
+      skills.push(entry.name);
+    }
+  }
+  const rels = [...SKILL_DOC_CLOSURE, 'evals/hosts.json', 'evals/goal-adapters.json'];
+  const prevFiles = new Map((Array.isArray(marker?.agentResources?.files) ? marker.agentResources.files : [])
+    .filter((item) => item && typeof item.rel === 'string')
+    .map((item) => [item.rel, typeof item.sha256 === 'string' ? item.sha256 : null]));
+  for (const rel of rels) {
+    const src = path.join(sourceRoot, rel);
+    if (!fs.existsSync(src)) continue;
+    const sha = sha256FileOrNull(src);
+    const dest = path.join(agentDir, rel);
+    const destStat = safeLstat(dest);
+    if (destStat && !force) {
+      const currentSha = destStat.isFile() ? sha256FileOrNull(dest) : null;
+      const sameSource = Boolean(currentSha) && currentSha === sha;
+      const managedPrevious = Boolean(currentSha) && prevFiles.has(rel) && prevFiles.get(rel) === currentSha;
+      if (!sameSource && !managedPrevious) blockers.push(`unmanaged-agent-resource:${rel}`);
+    }
+    files.push({ rel, sha256: sha });
+  }
+  return { skills, files, blockers };
+}
+
+function stageAgentResources(sourceRoot, agentDir, plan) {
+  const skillDigests = {};
+  for (const name of plan.skills) {
+    const dest = path.join(agentDir, 'skills', name);
+    fs.rmSync(dest, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.cpSync(path.join(sourceRoot, 'skills', name), dest, { recursive: true });
+    fs.writeFileSync(path.join(dest, SKILL_OWNER_FILE), `${JSON.stringify({
+      managedBy: 'deepstack-pi-installer', skill: name, installedAt: new Date().toISOString(),
+    }, null, 2)}\n`, 'utf8');
+    skillDigests[name] = sha256DirectoryOrNull(dest);
+  }
+  for (const item of plan.files) {
+    const src = path.join(sourceRoot, item.rel);
+    const dest = path.join(agentDir, item.rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  return { skillDigests };
+}
+
+function cleanupAgentResources(marker, agentDir) {
+  const resources = marker?.agentResources;
+  if (!resources) return { removedSkills: [], removedFiles: [] };
+  const removedSkills = [];
+  const removedFiles = [];
+  for (const name of Array.isArray(resources.skills) ? resources.skills : []) {
+    if (!isSafeSkillName(name)) continue;
+    const dest = path.join(agentDir, 'skills', name);
+    if (isOwnedSkillDir(dest)) {
+      fs.rmSync(dest, { recursive: true, force: true });
+      removedSkills.push(name);
+    }
+  }
+  for (const item of Array.isArray(resources.files) ? resources.files : []) {
+    if (!item || !isSafeResourceRel(item.rel)) continue;
+    const dest = path.join(agentDir, item.rel);
+    const cur = sha256FileOrNull(dest);
+    if (cur && item.sha256 && cur === item.sha256) {
+      try { fs.unlinkSync(dest); removedFiles.push(item.rel); } catch { /* best effort */ }
+    }
+  }
+  return { removedSkills, removedFiles };
+}
+
+function stagePiSkillsClosure(sourceRoot, targetDir) {
+  const srcSkills = path.join(sourceRoot, 'skills');
+  if (!fs.existsSync(srcSkills)) return { staged: false, skillsCount: 0 };
+  const skillsOut = path.join(targetDir, 'skills');
+  fs.mkdirSync(skillsOut, { recursive: true });
+  let skillsCount = 0;
+  for (const entry of fs.readdirSync(srcSkills, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (!fs.existsSync(path.join(srcSkills, entry.name, 'SKILL.md'))) continue;
+    fs.cpSync(path.join(srcSkills, entry.name), path.join(skillsOut, entry.name), { recursive: true });
+    skillsCount += 1;
+  }
+  for (const rel of SKILL_DOC_CLOSURE) {
+    const src = path.join(sourceRoot, rel);
+    if (!fs.existsSync(src)) continue;
+    const dest = path.join(targetDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  for (const rel of ['evals/hosts.json', 'evals/goal-adapters.json']) {
+    const src = path.join(sourceRoot, rel);
+    if (!fs.existsSync(src)) continue;
+    const dest = path.join(targetDir, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+  return { staged: true, skillsCount };
 }
 
 function loaderEntrySource(targetEntryAbs, runtimeConfig) {
@@ -270,6 +420,12 @@ async function run() {
       process.exit(1);
     }
 
+    const agentResPlan = agentResourcePlan(sourceRoot, opts.agentDir, opts.force, marker);
+    if (agentResPlan.blockers.length > 0) {
+      console.error(`install: refusing to overwrite unmanaged agent resources (${agentResPlan.blockers.join(', ')}) without --force`);
+      process.exit(1);
+    }
+
     const entrySha256 = sha256FileOrNull(sourceEntry);
     const fullManifest = opts.mode === 'pinned' ? await computeBuildManifestAsync(sourceRoot) : null;
     const manifestOutPath = path.join(targetDir, MANIFEST_FILE);
@@ -277,6 +433,7 @@ async function run() {
       deepstackRoot: sourceRoot,
       installMode: opts.mode,
       expectedVersion: extVersion,
+      webBase: './web',
       ...(opts.mode === 'pinned' ? {
         loaderDir: targetDir,
         loaderEntryPath: path.join(targetDir, 'index.js'),
@@ -291,7 +448,13 @@ async function run() {
       if (fullManifest) {
         fs.writeFileSync(manifestOutPath, `${JSON.stringify(fullManifest, null, 2)}\n`, 'utf8');
       }
-      fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion), 'utf8');
+      const stagedSkills = stagePiSkillsClosure(sourceRoot, targetDir);
+      const stagedAgentResources = stageAgentResources(sourceRoot, opts.agentDir, agentResPlan);
+      const sourceWebDir = path.join(path.dirname(sourceEntry), 'web');
+      if (fs.existsSync(sourceWebDir)) {
+        fs.cpSync(sourceWebDir, path.join(targetDir, 'web'), { recursive: true });
+      }
+      fs.writeFileSync(path.join(targetDir, 'package.json'), loaderPackageJson(extVersion, { withSkills: stagedSkills.staged }), 'utf8');
       fs.writeFileSync(path.join(targetDir, 'index.js'), loaderEntrySource(sourceEntry, runtimeConfig), 'utf8');
       fs.writeFileSync(
         path.join(targetDir, MARKER_FILE),
@@ -303,6 +466,9 @@ async function run() {
           deepstackRoot: sourceRoot,
           sourceEntry,
           entrySha256,
+          skillsCount: stagedSkills.skillsCount,
+          skillsStaged: stagedSkills.staged,
+          agentResources: { skills: agentResPlan.skills, files: agentResPlan.files, skillDigests: stagedAgentResources.skillDigests },
           ...(fullManifest ? { manifestSha256: fullManifest.manifestSha256, artifactCount: fullManifest.fileCount, buildManifestPath: manifestOutPath } : {}),
           gitStatus: gitInfo.status,
           gitReason: gitInfo.reason,
@@ -382,7 +548,9 @@ async function run() {
     process.exit(1);
   }
 
+  let agentResourcesCleaned = { removedSkills: [], removedFiles: [] };
   if (exists && !opts.dryRun) {
+    agentResourcesCleaned = cleanupAgentResources(marker, opts.agentDir);
     fs.rmSync(targetDir, { recursive: true, force: true });
   }
 
@@ -399,6 +567,7 @@ async function run() {
     writerStatus: readiness ? readiness.writerStatus : null,
     pendingTaskLocks: readiness ? readiness.pendingTaskLocks : [],
     pendingTasks: readiness ? readiness.pendingTasks : [],
+    agentResourcesCleaned,
     locksUntouched: true,
     warning: opts.forceRemove && !safeToUninstall
       ? 'Forced package removal completed with unresolved/active repo state; residual protocol locks were NOT deleted.'

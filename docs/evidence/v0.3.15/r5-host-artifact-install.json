@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "stage": "R5",
+  "kind": "release-artifact-three-host-install",
+  "observedAt": "2026-12-17T06:20:21.652Z",
+  "candidateSha": "6d43d889b807b158e73ec5584d07f0d48eb6b4a1",
+  "candidateTree": "c26ef239cfc43d97246ef45ec61d225df9043a8e",
+  "workingTreeClean": true,
+  "baselineCommit": "9322223b0b0ca0da4fc26002e008428156be72ae",
+  "artifact": {
+    "tgz": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r5-artifact-E17hkl/candidate-pack/ly-aios-deepstack-0.3.15.tgz",
+    "filename": "ly-aios-deepstack-0.3.15.tgz",
+    "bytes": 465764,
+    "sha256": "c5f3e53ef7aab68b89da092aae8a13aae4a5533f10067de1e39e06efa996f06e",
+    "keptPath": "/Users/pwl/code/deepstack-release/v0.3.15/ly-aios-deepstack-0.3.15.tgz"
+  },
+  "baselineArtifact": {
+    "filename": "ly-aios-deepstack-0.3.14.tgz",
+    "bytes": 365948,
+    "sha256": "65744225f9eb2ef0a686c04f19d8dfe87a8d7e2f411168c1d51fcdb6e27ffe92"
+  },
+  "candidateCheckPlugin": {
+    "exit": 0,
+    "output": "{\"ok\":true,\"manifests\":3,\"skills\":14,\"routeCases\":10}"
+  },
+  "hostPlatform": "darwin arm64, Node v26.13.0",
+  "hosts": {
+    "pi": {
+      "ok": true,
+      "host": "pi",
+      "agentDirLabel": "pi-home/.pi/agent",
+      "steps": {
+        "planOk": true,
+        "baseInstallOk": true,
+        "baseStatusVersion": "0.3.14",
+        "upgradeOk": true,
+        "upgradedVersion": "0.3.15",
+        "upgradedManifestVersion": "0.3.15",
+        "backupExistsAfterUpgrade": true,
+        "backupOutsideDiscovery": true,
+        "rollbackOk": true,
+        "rollbackRestoredVersion": "0.3.14",
+        "rolledBackVersion": "0.3.14",
+        "rolledBackManifestVersion": "0.3.14",
+        "finalUpgradeOk": true,
+        "finalVersion": "0.3.15",
+        "finalManifestVersion": "0.3.15",
+        "hostLoad": {
+          "ok": true,
+          "seededModelProfile": true,
+          "extensionCommands": [
+            "deepstack",
+            "deepstack-batch",
+            "deepstack-rollback-check",
+            "deepstack-status"
+          ],
+          "skillCommandCount": 14,
+          "deepstackSkillCommand": true,
+          "stderr": ""
+        },
+        "uninstallOk": true,
+        "statusAfterUninstall": "NOT_INSTALLED",
+        "targetRemoved": true,
+        "sentinelPreserved": true
+      },
+      "raw": {
+        "planBlockers": [],
+        "baseInstallStatus": null,
+        "upgradeFrom": "0.3.14",
+        "backupPath": ".deepstack-pi.previous"
+      },
+      "hostVersion": "1.10.0"
+    },
+    "piWeb": {
+      "ok": true,
+      "host": "pi-web",
+      "agentDirLabel": "web-home/.pi/agent",
+      "steps": {
+        "planOk": true,
+        "baseInstallOk": true,
+        "baseStatusVersion": "0.3.14",
+        "upgradeOk": true,
+        "upgradedVersion": "0.3.15",
+        "upgradedManifestVersion": "0.3.15",
+        "backupExistsAfterUpgrade": true,
+        "backupOutsideDiscovery": true,
+        "rollbackOk": true,
+        "rollbackRestoredVersion": "0.3.14",
+        "rolledBackVersion": "0.3.14",
+        "rolledBackManifestVersion": "0.3.14",
+        "finalUpgradeOk": true,
+        "finalVersion": "0.3.15",
+        "finalManifestVersion": "0.3.15",
+        "hostLoad": {
+          "ok": true,
+          "ready": true,
+          "extensionCommands": [
+            "deepstack",
+            "deepstack-batch",
+            "deepstack-rollback-check",
+            "deepstack-status"
+          ],
+          "skillCommandCount": 14,
+          "deepstackSkillCommand": true,
+          "skills": {
+            "count": 14,
+            "fromAgentDir": true,
+            "deepstackFilePath": "/var/folders/91/x6rvj1896t1f5vj43f158x940000gn/T/ds-r5-artifact-E17hkl/web-home/.pi/agent/skills/deepstack/SKILL.md"
+          }
+        },
+        "uninstallOk": true,
+        "statusAfterUninstall": "NOT_INSTALLED",
+        "targetRemoved": true,
+        "sentinelPreserved": true
+      },
+      "raw": {
+        "planBlockers": [],
+        "baseInstallStatus": null,
+        "upgradeFrom": "0.3.14",
+        "backupPath": ".deepstack-pi.previous"
+      },
+      "hostVersion": "0.22.2"
+    },
+    "mcode": {
+      "ok": true,
+      "host": "minimax-code",
+      "agentDirLabel": "mcode-home/.minimax",
+      "steps": {
+        "planOk": true,
+        "baseInstallOk": true,
+        "baseStatusVersion": "0.3.14",
+        "upgradeOk": true,
+        "upgradedVersion": "0.3.15",
+        "upgradedManifestVersion": "0.3.15",
+        "backupExistsAfterUpgrade": true,
+        "backupOutsideDiscovery": true,
+        "rollbackOk": true,
+        "rollbackRestoredVersion": "0.3.14",
+        "rolledBackVersion": "0.3.14",
+        "rolledBackManifestVersion": "0.3.14",
+        "finalUpgradeOk": true,
+        "finalVersion": "0.3.15",
+        "finalManifestVersion": "0.3.15",
+        "hostLoad": {
+          "ok": true,
+          "exit": 0,
+          "plugin": {
+            "pluginId": "deepstack-console@local",
+            "version": "0.3.15",
+            "enabled": true,
+            "skillCount": 14,
+            "mcpServerCount": 1
+          },
+          "installedCount": 1,
+          "stderr": ""
+        },
+        "uninstallOk": true,
+        "statusAfterUninstall": "NOT_INSTALLED",
+        "targetRemoved": true,
+        "sentinelPreserved": true
+      },
+      "raw": {
+        "planBlockers": [],
+        "baseInstallStatus": null,
+        "upgradeFrom": "0.3.14",
+        "backupPath": ".deepstack.previous"
+      },
+      "hostVersion": "0.8.8",
+      "binaryProvided": true
+    }
+  },
+  "result": "PASS",
+  "ok": true,
+  "residual": [
+    "Artifact is a local release candidate tarball built from the exact clean commit; npm publish/GitHub Release remain unauthorized and unpublished.",
+    "Host load probes are deterministic command/skill/plugin discovery (Pi CLI RPC get_commands, Pi-Web get_commands+/api/skills, MCode CLI plugin list --json); real model turns were exercised in R2/R4 evidence and not repeated here.",
+    "Upgrade/rollback uses actual 0.3.14 baseline tarball built from commit 9322223 and the 0.3.15 candidate artifact in isolated profiles; no host production profile was touched."
+  ]
+}

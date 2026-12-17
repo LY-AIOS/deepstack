@@ -8,7 +8,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { cleanGitEnv, spawnGit } from '../lib/git-env.mjs';
 import { createOpsPiWebGateway, loopbackBaseUrl } from '../adapters/mcp-bridge/ops-piweb-gateway.mjs';
-import { runLiveAdvisorConsult } from '../adapters/mcp-bridge/advisor-runner.mjs';
+import vm from 'node:vm';
+import { parseAdvisorRunnerOutput, runLiveAdvisorConsult } from '../adapters/mcp-bridge/advisor-runner.mjs';
 import {
   ADVISOR_RESPONSE_LIMITS,
   DEFAULT_ADVISOR_POLICY,
@@ -943,6 +944,7 @@ test('R3 hotfix: registration failure and corrupt registry fail closed with no f
 
     const piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-fail');
     try {
+      piweb.claim.data.onMessage({ type: 'set-advisor-mode', mode: 'manual' });
       piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'Pi-Web failure case' });
       const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
       assert.equal(history.length, 1, JSON.stringify(history));
@@ -1454,6 +1456,7 @@ test('R3 hotfix: Pi-Web rejects cross-attempt advisor requests instead of regist
     fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: base.taskId, package: null }), 'utf8');
     fs.writeFileSync(path.join(taskDir, '2.dispatched.json'), JSON.stringify({ attempt: base.attempt + 1, class: 'dispatched' }), 'utf8');
     piweb = await openPiWebWorkbenchForHotfix(h.repo, 'sess-pw-cross');
+    piweb.claim.data.onMessage({ type: 'set-advisor-mode', mode: 'manual' });
     piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'cross attempt request' });
     const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
     assert.equal(history.length, 1, JSON.stringify(history));
@@ -1544,6 +1547,7 @@ test('R3 hotfix: Pi-Web re-verifies live binding inside registration when snapsh
     assert.equal(piweb.claim.data.props().envelope.attempt, base.attempt);
     // Envelope advances after the workbench snapshot was taken; the session stays on attempt 1.
     fs.writeFileSync(path.join(taskDir, '2.dispatched.json'), JSON.stringify({ attempt: base.attempt + 1, class: 'dispatched' }), 'utf8');
+    piweb.claim.data.onMessage({ type: 'set-advisor-mode', mode: 'manual' });
     piweb.claim.data.onMessage({ type: 'advisor-consult', question: 'stale snapshot request' });
     const history = await waitForPiWebHistory(piweb.claim, (list) => list.length >= 1);
     assert.equal(history.length, 1, JSON.stringify(history));
@@ -1555,5 +1559,364 @@ test('R3 hotfix: Pi-Web re-verifies live binding inside registration when snapsh
   } finally {
     await piweb?.close?.();
     await h.teardown();
+  }
+});
+
+// ---------------------------------------------------------------- R4 #35 residual coverage
+test('R4 advisor runner parser: Node fixture stdout yields the same structured contract on every platform', () => {
+  const runFixture = (fixture) => spawnSync(process.execPath, ['-e', 'process.stdout.write(process.argv[1])', fixture], { encoding: 'utf8' }).stdout;
+  const structured = parseAdvisorRunnerOutput(runFixture('{"recommendation":"跨平台建议","risks":["r"],"verifications":["v"],"usage":{"total_tokens":9}}'));
+  assert.equal(structured.ok, true, JSON.stringify(structured));
+  assert.equal(structured.validated.recommendation, '跨平台建议');
+  assert.deepEqual(structured.validated.risks, ['r']);
+  assert.deepEqual(structured.tokens, { total_tokens: 9 });
+
+  const wrapped = parseAdvisorRunnerOutput(runFixture('{"result":"{\\"recommendation\\":\\"wrapped\\"}"}'));
+  assert.equal(wrapped.ok, true, JSON.stringify(wrapped));
+  assert.equal(wrapped.validated.recommendation, 'wrapped');
+
+  const arbitrary = parseAdvisorRunnerOutput(runFixture('this is arbitrary stdout, not JSON'));
+  assert.equal(arbitrary.ok, false);
+  assert.equal(arbitrary.reason, 'advisor-response-not-structured');
+
+  const malformed = parseAdvisorRunnerOutput(runFixture('{"recommendation":"ok","risks":[123]}'));
+  assert.equal(malformed.ok, false);
+  assert.equal(malformed.reason, 'invalid-risks-item');
+});
+
+test('R4 serve-gateway CLI: DEEPSTACK_BRIDGE_CONFIG env entry starts and invalid env config fails closed', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r4-gw-env-'));
+  const repo = makeTempGitRepo('ds-r4-gw-env-repo-');
+  let child = null;
+  try {
+    const cli = path.join(ROOT, 'adapters/mcp-bridge/serve-gateway.mjs');
+    const runOnce = (args, env) => new Promise((resolve) => {
+      const p = spawn(process.execPath, [cli, ...args], { env, shell: false });
+      let out = ''; let err = '';
+      p.stdout.on('data', (d) => { out += d; });
+      p.stderr.on('data', (d) => { err += d; });
+      p.on('close', (code) => resolve({ code, out, err }));
+    });
+    const invalidPath = path.join(tmp, 'invalid.json');
+    fs.writeFileSync(invalidPath, JSON.stringify({
+      schema: 1, repoRoot: repo, environment: 'isolated-experimental-lab',
+      clients: [{ clientId: 'w', hostId: 'h', role: 'Worker' }],
+    }), 'utf8');
+    const invalid = await runOnce([], { ...process.env, DEEPSTACK_BRIDGE_CONFIG: invalidPath });
+    assert.equal(invalid.code, 2);
+    assert.match(invalid.err, /client-token-required/);
+
+    let port = 0;
+    for (let attempt = 0; attempt < 3 && !port; attempt += 1) {
+      const probe = http.createServer();
+      await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+      const candidate = probe.address().port;
+      await new Promise((resolve) => probe.close(resolve));
+      try {
+        const workerToken = 'worker-token-env-cli-0123456789';
+        const configPath = path.join(tmp, 'gateway-env.json');
+        fs.writeFileSync(configPath, JSON.stringify({
+          schema: 1, repoRoot: repo, port: candidate, piWebBaseUrl: 'http://127.0.0.1:1', environment: 'isolated-experimental-lab',
+          clients: [{ tokenEnv: 'DS_R4_ENV_WORKER_TOKEN', clientId: 'worker-env-1', hostId: 'pi-web', role: 'Worker' }],
+          grants: [{ id: 'gWorkerEnv', clientId: 'worker-env-1', allowedTools: ['project_query'] }],
+        }), 'utf8');
+        child = spawn(process.execPath, [cli], {
+          env: { ...process.env, DEEPSTACK_BRIDGE_CONFIG: configPath, DS_R4_ENV_WORKER_TOKEN: workerToken },
+          shell: false,
+        });
+        let stdout = '';
+        let stderr = '';
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error(`gateway did not start: ${stdout} ${stderr}`)), 8000);
+          child.stdout.on('data', (d) => {
+            stdout += d;
+            if (stdout.includes('已监听')) { clearTimeout(timer); resolve(); }
+          });
+          child.stderr.on('data', (d) => { stderr += d; });
+          child.on('exit', (code) => { clearTimeout(timer); reject(new Error(`gateway exited ${code}: ${stderr}`)); });
+        });
+        assert.equal(stdout.includes(workerToken), false, 'tokens must never be printed');
+        port = candidate;
+        const base = `http://127.0.0.1:${port}`;
+        const health = await fetch(`${base}/health`).then((r) => r.json());
+        assert.equal(health.ok, true);
+        const denied = await fetch(`${base}/bridge/call`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ tool: 'project_query', requestId: 'env-0' }),
+        });
+        assert.equal(denied.status, 401);
+        const ok = await fetch(`${base}/bridge/call`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', authorization: `Bearer ${workerToken}` },
+          body: JSON.stringify({ tool: 'project_query', requestId: 'env-1' }),
+        });
+        assert.equal(ok.status, 200);
+        const body = await ok.json();
+        assert.equal(body.ok, true);
+      } catch (err) {
+        if (child && child.exitCode === null) { child.kill('SIGTERM'); await new Promise((resolve) => { child.once('close', resolve); setTimeout(resolve, 1500); }); }
+        child = null;
+        if (port || attempt === 2) throw err;
+      }
+    }
+    assert.ok(port > 0, 'env-config gateway must have started');
+  } finally {
+    if (child) {
+      child.kill('SIGTERM');
+      await new Promise((resolve) => { child.once('close', resolve); setTimeout(resolve, 1500); });
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('R4 MiniApp runtime: all eight renderers execute against a stub bridge and render distinct page projections', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-r4-miniapp-runtime-'));
+  const stub = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      let body = {};
+      try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* ignore */ }
+      const tool = body.tool;
+      const payloads = {
+        project_query: {
+          ok: true, environment: 'isolated-experimental-lab', repoRoot: '/tmp/stub-repo', head: 'abcdef1234567890',
+          lease: { status: 'UNLOCKED', owner: 'stub-owner' }, activeTasks: ['task-runtime-1'],
+          supportedTools: ['project_query', 'task_status'],
+          recovery: { stateReadable: true, executionReconciled: 'RECONCILED', storageSettled: true, problemCodes: ['stub-problem-code'], next: [{ command: 'node scripts/project-doctor.mjs', reason: 'stub-next-reason' }] },
+          metrics: { totalCalls: 7, failedCalls: 1, sampleSize: 5, p50Ms: 12, p95Ms: 45, byTool: { stubtool: { calls: 7, failed: 1 } } },
+          bridgeSession: { status: 'CONNECTED', taskId: 'task-runtime-1', sessionRef: 'sess-stub-1', attempt: 1, lifecyclePhase: 'running', cursor: 4, lastUpdatedAt: '2026-12-16T00:00:00Z' },
+        },
+        task_status: {
+          ok: true, taskId: 'task-runtime-1', sessionId: 'sess-stub-1', attempt: 2, lifecyclePhase: 'running', sse: 'connected', cursor: 3,
+          envelope: { state: 'dispatched', candidateHeadSha: 'sha-stub-head', candidateTreeSha: 'tree-stub' },
+          piWeb: { reachable: true, running: true, lease: { status: 'LOCKED' } },
+        },
+        events_poll: {
+          ok: true, accepted: [{ seq: 1, type: 'dispatched', ts: 't1' }],
+          advisorBudget: { callsUsed: 1, maxCallsPerTask: 3 },
+          advisorRequests: [{ id: 'adv-req-1', status: 'ANSWERED', question: 'stub-question', boundedBytes: 123, recommendation: 'stub-recommendation', risks: ['stub-risk'], verifications: ['stub-verify'], requestedBy: { clientId: 'worker-1', hostId: 'pi-web' }, answeredBy: { clientId: 'advisor-1', hostId: 'advisor-host', role: 'Advisor' }, createdAt: 't', answeredAt: 't2' }],
+          pendingRequests: [],
+        },
+        claimable_tasks: { ok: true, tasks: [{ taskId: 'task-claim-1', state: 'dispatched', attempt: 1, candidateHeadSha: 'sha-claim' }] },
+        evidence_query: {
+          ok: true,
+          envelopeVerify: { status: 'PASS', problems: [], view: { taskId: 'task-runtime-1', state: 'completed', attempt: 2, candidateHeadSha: 'sha-evid', candidateTreeSha: 'tree-evid', notes: ['stub-note'] } },
+          reviewEvidence: { status: 'PASS', reviewerClientId: 'reviewer-1', reviewerHostId: 'minimax-code', reviewerSessionId: 'sess-review', taskId: 'task-runtime-1', attempt: 2, candidateSha: 'sha-evid', candidateTree: 'tree-evid', independence: 'independent', identityTrust: 'caller-declared', evidenceAuthority: 'experimental-isolated-lab', formalAcceptanceGranted: false, recordedAt: 't', evidenceRefs: ['ref-1'], summary: 'stub-review-summary' },
+          ciEvidence: { status: 'PASS', commitSha: 'sha-evid' },
+        },
+        advisor_consult: { ok: true, bridgeRequestId: 'br-1' },
+      };
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(payloads[tool] || { ok: false, reason: 'unknown-tool' }));
+    });
+  });
+  await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
+  const stubBase = `http://127.0.0.1:${stub.address().port}`;
+  const staged = stageMiniMaxPackage(path.join(tmp, 'pkg'));
+  const { start } = await import(pathToFileURL(staged.miniappEntry).href);
+  const probe = http.createServer();
+  await new Promise((resolve) => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+  const app = await start({
+    pluginId: 'deepstack-console', pluginRoot: staged.outDir, dataDir: path.join(tmp, 'data'),
+    listen: { host: '127.0.0.1', port }, signal: new AbortController().signal,
+    logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+  });
+  try {
+    const appBase = `http://127.0.0.1:${port}`;
+    const configured = await fetch(`${appBase}/api/bridge`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'configure', bridgeUrl: stubBase }),
+    }).then((r) => r.json());
+    assert.equal(configured.ok, true);
+    const html = await fetch(`${appBase}/`).then((r) => r.text());
+    const match = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(match, 'served HTML must contain the client script');
+
+    const elements = new Map();
+    class El {
+      constructor(id = null) {
+        this.id = id; this._html = ''; this.textContent = ''; this.className = ''; this.value = '';
+        this.disabled = false; this.style = {}; this._attrs = {}; this._listeners = {}; this._children = [];
+      }
+      set innerHTML(v) {
+        this._html = String(v);
+        for (const m of this._html.matchAll(/\bid="([^"]+)"/g)) {
+          if (!elements.has(m[1])) elements.set(m[1], new El(m[1]));
+        }
+        if (this.id === 'tabs') {
+          this._children = [];
+          for (const m of this._html.matchAll(/<button[^>]*data-view="([^"]+)"[^>]*>/g)) {
+            const btn = new El();
+            btn._attrs['data-view'] = m[1];
+            this._children.push(btn);
+          }
+        }
+      }
+      get innerHTML() { return this._html; }
+      addEventListener(type, fn) { (this._listeners[type] ||= []).push(fn); }
+      click() { for (const fn of this._listeners.click || []) fn(); }
+      getAttribute(name) { return this._attrs[name] ?? null; }
+      querySelectorAll(sel) { return sel === '[data-view]' ? this._children : []; }
+    }
+    const document = {
+      documentElement: {},
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, new El(id));
+        return elements.get(id);
+      },
+    };
+    const store = new Map();
+    const localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    const wrappedFetch = (input, init) => {
+      const target = typeof input === 'string' && input.startsWith('/') ? appBase + input : String(input);
+      return fetch(target, init);
+    };
+    const waitFor = async (predicate, label) => {
+      const deadline = Date.now() + 4000;
+      while (Date.now() < deadline) {
+        if (predicate()) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error(`timeout waiting for ${label}`);
+    };
+    vm.runInNewContext(match[1], {
+      document, localStorage, fetch: wrappedFetch, setTimeout, clearTimeout, console,
+    }, { filename: 'miniapp-client.js' });
+    const output = document.getElementById('output');
+    await waitFor(() => output.innerHTML.includes('/tmp/stub-repo'), 'overview render');
+    const expectations = [
+      ['overview', ['/tmp/stub-repo', 'abcdef1234567890', 'stub-owner']],
+      ['tasks', ['task-runtime-1', 'sess-stub-1', 'sha-stub-head', 'task-claim-1', 'sha-claim']],
+      ['verification', ['sha-evid', 'stub-review-summary', 'experimental-isolated-lab', 'NOT_QUALIFIED']],
+      ['recovery', ['stub-problem-code', 'stub-next-reason', 'RECONCILED']],
+      ['performance', ['stubtool', '45', '7']],
+      ['advisor', ['adv-req-1', 'stub-question', 'stub-recommendation', 'stub-risk', 'stub-verify']],
+      ['remote', ['sess-stub-1', 'CONNECTED', stubBase]],
+      ['settings', ['f-bridgeUrl', 'f-clientToken', 'f-grantId', stubBase]],
+    ];
+    for (const [view, needles] of expectations) {
+      const tabs = document.getElementById('tabs');
+      const btn = tabs.querySelectorAll('[data-view]').find((b) => b.getAttribute('data-view') === view);
+      assert.ok(btn, `tab button ${view} must exist`);
+      btn.click();
+      await waitFor(() => needles.every((n) => output.innerHTML.includes(n)), `${view} render`);
+    }
+  } finally {
+    await app.dispose();
+    stub.closeAllConnections?.();
+    await new Promise((resolve) => stub.close(resolve));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('R4 workbench props: bounded readonly GitHub/OPS task-views.json projects into issues/ops only when connectors are enabled', async () => {
+  const repo = makeTempGitRepo('ds-r4-task-views-');
+  try {
+    const dsDir = path.join(repo, '.git', 'deepstack');
+    fs.mkdirSync(dsDir, { recursive: true });
+    fs.writeFileSync(path.join(dsDir, 'workbench-prefs.json'), JSON.stringify({
+      schema: 1, connectors: { github: true, ops: true },
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'task-views.json'), JSON.stringify({
+      schema: 1, limit: 10,
+      sources: { github: { ok: true, status: 'AVAILABLE', count: 1 }, ops: { ok: true, status: 'AVAILABLE', count: 1 } },
+      items: [
+        { source: 'github', id: '44', number: 44, title: 'R4 isolated OPS', state: 'open', labels: ['v0.3.15'], updatedAt: '2026-12-16T00:00:00Z' },
+        { source: 'ops', id: 'task-view-1', taskId: 'task-view-1', title: 'Remote task', status: 'running', attempt: 2, updatedAt: '2026-12-16T00:00:00Z' },
+        { source: 'github', id: '', title: 'empty id is dropped' },
+      ],
+    }), 'utf8');
+    const cmds = new Map();
+    const emitted = [];
+    const ext = createDeepStackExtension({ version: CANONICAL_VERSION });
+    ext.register({
+      on: () => {},
+      registerCommand: (n, o) => cmds.set(n, o),
+      registerTool: () => {},
+      events: { emit: (ch, data) => emitted.push({ ch, data }) },
+    });
+    let props = null;
+    await cmds.get('deepstack').handler('', {
+      mode: 'tui',
+      cwd: repo,
+      ui: {
+        custom: async (factory) => {
+          const comp = factory({ requestRender: () => {} }, {}, {}, () => {});
+          const claim = emitted.find((e) => e.ch === 'pi-web/v1/claim-ui');
+          assert.ok(claim);
+          props = claim.data.props().view.local;
+          assert.equal(props.tasks.items.issues.length, 1);
+          assert.equal(props.tasks.items.issues[0].id, '44');
+          assert.equal(props.tasks.items.issues[0].status, 'open');
+          assert.match(props.tasks.items.issues[0].title, /R4 isolated OPS/);
+          assert.equal(props.tasks.items.ops.length, 1);
+          assert.equal(props.tasks.items.ops[0].id, 'task-view-1');
+          assert.equal(props.tasks.items.ops[0].attempt, 2);
+          const sources = props.tasks.sources;
+          assert.equal(sources.find((s) => s.id === 'issues').count, 1);
+          assert.equal(sources.find((s) => s.id === 'ops').count, 1);
+          comp.handleInput('q');
+        },
+      },
+    });
+    assert.ok(props, 'workbench props must be rendered');
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('R5 compatibility: v0.3.14 workbench/bridge/envelope state reads unchanged under 0.3.15', async () => {
+  const repo = makeTempGitRepo('ds-r5-compat-');
+  try {
+    const dsDir = path.join(repo, '.git', 'deepstack');
+    const taskDir = path.join(dsDir, 'envelopes', 'task-legacy');
+    fs.mkdirSync(taskDir, { recursive: true });
+    const head = spawnGit(['rev-parse', 'HEAD'], { cwd: repo }).stdout.trim();
+    const tree = spawnGit(['rev-parse', 'HEAD^{tree}'], { cwd: repo }).stdout.trim();
+    fs.writeFileSync(path.join(taskDir, 'task.json'), JSON.stringify({ schema: 1, taskId: 'task-legacy', package: null }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.dispatched.json'), JSON.stringify({ attempt: 1, class: 'dispatched', baselineHeadSha: head }), 'utf8');
+    fs.writeFileSync(path.join(taskDir, '1.terminal.json'), JSON.stringify({ attempt: 1, class: 'terminal', candidateHeadSha: head, candidateTreeSha: tree }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'bridge-session.json'), JSON.stringify({
+      schema: 1, status: 'CONNECTED', taskId: 'task-legacy', sessionRef: 'pw-legacy-session', attempt: 1, cursor: 2,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'workbench-prefs.json'), JSON.stringify({
+      schema: 1, advisorMode: 'manual', searchRewriteEnabled: true, locale: 'en', viewMode: 'remote',
+      controlProvider: 'local', connectors: { github: true, ops: true },
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'review-evidence.json'), JSON.stringify({
+      taskId: 'task-legacy', attempt: 1, reviewerClientId: 'reviewer-1', reviewerHostId: 'minimax-code',
+      reviewerSessionId: 'sess-legacy-review', candidateSha: head, candidateTree: tree, status: 'PASS',
+      independence: 'separate-session', identityTrust: 'caller-declared', evidenceAuthority: 'experimental-isolated-lab',
+      evidenceRefs: ['legacy-ref'], recordedAt: '2026-12-15T00:00:00.000Z', formalAcceptanceGranted: false,
+    }), 'utf8');
+    fs.writeFileSync(path.join(dsDir, 'bridge-requests.json'), JSON.stringify({ schema: 1, requests: [] }), 'utf8');
+    const snap = await collectWorkbenchRuntimeSnapshotAsync({ repoRoot: repo, deepstackRoot: ROOT, gitStatus: 'CLEAN' });
+    assert.equal(snap.bridgeSession.status, 'CONNECTED');
+    assert.equal(snap.bridgeSession.sessionRef, 'pw-legacy-session');
+    assert.equal(snap.taskId, 'task-legacy');
+    assert.equal(snap.attempt, 1);
+    assert.equal(snap.candidateHead, head);
+    assert.equal(snap.candidateTree, tree);
+    assert.equal(snap.reviewRecord.reviewerSessionId, 'sess-legacy-review');
+    assert.equal(snap.reviewEvidenceGrade, 'experimental-isolated-lab');
+    assert.equal(snap.reviewRecord.formalAcceptanceGranted, false);
+    assert.equal(Array.isArray(snap.taskList), true);
+    const prefs = await loadWorkbenchPrefsAsync(snap.dsDir);
+    assert.equal(prefs.advisorMode, 'manual');
+    assert.equal(prefs.searchRewriteEnabled, true);
+    assert.equal(prefs.locale, 'en');
+    assert.equal(prefs.viewMode, 'remote');
+    assert.equal(prefs.controlProvider, 'local');
+    assert.deepEqual(prefs.connectors, { github: true, ops: true });
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
   }
 });

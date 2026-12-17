@@ -1,0 +1,765 @@
+{
+  "schema": 1,
+  "stage": "R3",
+  "generatedAt": "2026-12-16T11:48:08.403Z",
+  "candidate": {
+    "sha": "6382d9828e8fda421bf759ab8bc67c7e491ad3e6",
+    "tree": "e0180f06032e74608fdb4b9fe7f2d1abdef0334d",
+    "workingTreeClean": true
+  },
+  "runtime": {
+    "node": "v26.13.0",
+    "chrome": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "playwright": "/Users/pwl/.npm/_npx/9833c18b2d85bc59/node_modules/playwright/index.mjs",
+    "module": "lib/workbench-view.mjs + extensions/deepstack-pi/web/workbench.js"
+  },
+  "summary": {
+    "assertions": 76,
+    "passed": 76,
+    "failed": 0,
+    "screenshots": 23,
+    "consoleErrors": 0,
+    "pageErrors": 0
+  },
+  "ok": true,
+  "assertions": [
+    {
+      "name": "480: five main tabs + settings entry",
+      "pass": true,
+      "detail": [
+        {
+          "text": "总览",
+          "width": 90.4,
+          "selected": "true"
+        },
+        {
+          "text": "任务",
+          "width": 90.4,
+          "selected": "false"
+        },
+        {
+          "text": "协作",
+          "width": 90.4,
+          "selected": "false"
+        },
+        {
+          "text": "质量",
+          "width": 90.4,
+          "selected": "false"
+        },
+        {
+          "text": "洞察",
+          "width": 90.4,
+          "selected": "false"
+        }
+      ]
+    },
+    {
+      "name": "480: no horizontal overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "480: mode switch ~452x34",
+      "pass": true,
+      "detail": {
+        "w": 452,
+        "h": 34
+      }
+    },
+    {
+      "name": "480: settings button 35x28",
+      "pass": true,
+      "detail": {
+        "w": 36,
+        "h": 28
+      }
+    },
+    {
+      "name": "480: body font 14px",
+      "pass": true,
+      "detail": "14px"
+    },
+    {
+      "name": "light: white surface + dark text",
+      "pass": true,
+      "detail": {
+        "bg": "rgb(255, 255, 255)",
+        "fg": "rgb(31, 41, 55)"
+      }
+    },
+    {
+      "name": "local overview shows task/projection/attention/actions",
+      "pass": true,
+      "detail": "当前研发任务\nR3 · 基础重构\nPi-Web / DS-R1 · 本地会话\n执行中\n统一任务与证据状态投影\n任务 / 尝试\nDS-R1 / Attempt 1\n宿主 / 模型\nPi-Web / group/model-large\nWriter Lease\nLOCKED · writer-1\n候选 SHA\na1b2c3"
+    },
+    {
+      "name": "local tasks content renders",
+      "pass": true,
+      "detail": "统一任务中心\n\n选择数据来源，不混合各来源状态\n\n当前会话 (1)\n本地任务 (2)\nR1 · 核心基础\n执行中\n当前会话已绑定 · Attempt 1\n任务来源\nGitHub 和 OPS 为可选连接；未启用时隐藏。当前会话的任务不得由最近文件猜测。"
+    },
+    {
+      "name": "local tasks no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "local collaboration content renders",
+      "pass": true,
+      "detail": "技术顾问\n\n当前会话 · 单一顾问机制\n\n技术顾问\n当前会话 · 单一顾问机制\n已启用\n顾问模型（宿主注册表）\nhost:advisor-model\n参与方式\n关闭 (off)\n按需 (manual)\n定期 (bounded-auto)\n审阅间隔 / 最终审阅\n10 / 开启\n当前步数 / 调用次数\n7 / 2 (max 12)\n上下文 / 外发\n完整会话 "
+    },
+    {
+      "name": "local collaboration no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "local quality content renders",
+      "pass": true,
+      "detail": "质量与证据\n当前候选\n候选 SHA\na1b2c3d4e5f60000000000000000000000000000\n候选 Tree\ne4f5a6b7c8d91111111111111111111111111111\nAttempt\n1\n验证项\n单元测试\nPASS\n集成测试\nPASS\nCI 当前绑定\nPASS\n独立评审\nPASS\n正式接收\nNOT_QUALIF"
+    },
+    {
+      "name": "local quality no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "local insights content renders",
+      "pass": true,
+      "detail": "运行与效率\n\n真实计量优先；缺失显示 —\n\n主模型输入\n24.8K\n主模型输出\n3.2K\n顾问 Token\n—\n总费用\n—\n缓存命中率\n—\n运行时间\n04:32\n工具调用\n18 次\n恢复检查点\nSETTLED\n计量来源\nhost-usage\n费用、缓存及顾问用量由实际宿主提供。无可信来源时不显示估算为事实。"
+    },
+    {
+      "name": "local insights no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "tasks: disabled connectors hidden",
+      "pass": true,
+      "detail": [
+        "当前会话 (1)",
+        "本地任务 (2)"
+      ]
+    },
+    {
+      "name": "tasks: local source lists local tasks not mixed",
+      "pass": true,
+      "detail": "统一任务中心\n\n选择数据来源，不混合各来源状态\n\n当前会话 (1)\n本地任务 (2)\nR2 · 执行宿主\n待执行\n非当前会话绑定 · Attempt 2\n近期历史任务\n历史\n非当前会话绑定 · Attempt 1\n任务来源\nGitHub 和 OPS 为可选连接；未启用时隐藏。当前会话的任务不得由最近文件猜测。"
+    },
+    {
+      "name": "settings section: 设置",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 通用",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 宿主与角色",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 模型与顾问",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 连接器",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 权限与隐私",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 版本与诊断",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "settings section: 配置说明",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "i18n: English tab labels and content",
+      "pass": true,
+      "detail": "DS\nDeepStack\nPi-Web · local · Local developer\nSettings\nLocal dev\nRemote control\nOverview\nTasks\nCollaboration\nQuality\nInsights\nSettings\n\nScope · current user / p"
+    },
+    {
+      "name": "i18n: set-locale message sent",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "EN 480: stage badges and tabs do not overlap or clip",
+      "pass": true,
+      "detail": {
+        "overlaps": [],
+        "clipped": [],
+        "offscreen": 0,
+        "tabOverlaps": [],
+        "tabClipped": [],
+        "widths": [
+          [
+            "Goal",
+            39,
+            37,
+            37
+          ],
+          [
+            "Execution",
+            72,
+            70,
+            70
+          ],
+          [
+            "Verification",
+            78,
+            76,
+            76
+          ],
+          [
+            "Review",
+            54,
+            52,
+            52
+          ],
+          [
+            "Acceptance",
+            254,
+            252,
+            252
+          ]
+        ]
+      }
+    },
+    {
+      "name": "EN 320: stage badges and tabs do not overlap or clip",
+      "pass": true,
+      "detail": {
+        "overlaps": [],
+        "clipped": [],
+        "offscreen": 0,
+        "tabOverlaps": [],
+        "tabClipped": [],
+        "tabs": [
+          {
+            "text": "Overview",
+            "w": 66,
+            "scrollW": 66,
+            "clientW": 66
+          },
+          {
+            "text": "Tasks",
+            "w": 41,
+            "scrollW": 41,
+            "clientW": 41
+          },
+          {
+            "text": "Collaboration",
+            "w": 84,
+            "scrollW": 84,
+            "clientW": 84
+          },
+          {
+            "text": "Quality",
+            "w": 48,
+            "scrollW": 48,
+            "clientW": 48
+          },
+          {
+            "text": "Insights",
+            "w": 53,
+            "scrollW": 53,
+            "clientW": 53
+          }
+        ],
+        "rootWidth": 320
+      }
+    },
+    {
+      "name": "keyboard: ArrowRight moves tab selection and focus",
+      "pass": true,
+      "detail": {
+        "selectedTab": "tasks",
+        "focusedTab": "tasks"
+      }
+    },
+    {
+      "name": "stream update preserves focus and input draft",
+      "pass": true,
+      "detail": {
+        "key": "advisor-question",
+        "value": "保持焦点与草稿"
+      }
+    },
+    {
+      "name": "mode switch: remote subtitle shows OPS connected + Controller",
+      "pass": true,
+      "detail": "OPS · ops-lab · 已连接 · Controller"
+    },
+    {
+      "name": "mode switch: set-view-mode sent",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "remote overview counts/projects/attention",
+      "pass": true,
+      "detail": "远程研发总览\n\n所有项目 · 更新于 16:00:01\n\n执行中\n3\n待介入\n1\n待派发\n8\n评审中\n2\nDeepStack · R1\nRUNNING\nMCode CLI · Attempt 1 · 执行中\n示例项目 B\nBLOCKED\nPi-Web · Attempt 2 · 等待范围确认\n示例项目 C\nREVIEW"
+    },
+    {
+      "name": "remote tasks content renders",
+      "pass": true,
+      "detail": "跨项目任务\n\n权威来源：OPS / GitHub\n\n全部\n执行中\n阻塞\n待派发\nR1 · 核心基础\nRUNNING\nDeepStack / Attempt 1\nT-02 · 媒资接口\nBLOCKED\n示例项目 B / Attempt 2\nT-03 · 稳定性测试\nREVIEW\n示例项目 C / Attempt 1\n新建任务提案"
+    },
+    {
+      "name": "remote tasks no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "remote collaboration content renders",
+      "pass": true,
+      "detail": "待介入任务\nT-02 · 媒资接口\n示例项目 B / T-02 / Attempt 2\nBLOCKED\n任务阻塞\n接口契约与实现不一致，需明确修改范围。\nWorker / 宿主\nworker-b / Pi-Web\n实际授权\n允许补充要求\n补充指令\n预览并确认指令\n请求暂停派发\n请求停止任务\n回执\n回执：已提交 ≠ 已送达 ≠ 已生效\ncmd-accepted-01 · 补充指令\n已受理\n目标: T"
+    },
+    {
+      "name": "remote collaboration no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "remote quality content renders",
+      "pass": true,
+      "detail": "远程任务证据\nT-03 / Attempt 1\n候选 SHA / Tree\na1b2c3d4e5f60000000000000000000000000000 / e4f5a6b7c8d91111111111111111111111111111\n独立 Reviewer\nraw REWORK_REQUIREDUNKNOWN\n产品 CI\nPASS\n候选绑定\nPASS\n正式接收\nNOT_QUALIFIED"
+    },
+    {
+      "name": "remote quality no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "remote insights content renders",
+      "pass": true,
+      "detail": "节点与运行洞察\n\n节点状态由控制平面提供\n\nWorker A · MCode CLI\n心跳 5 秒前 / 执行中\n在线\nWorker B · Pi-Web\n心跳 8 秒前 / 等待介入\n在线\nWorker C · Pi CLI\n心跳 120 秒前 / 最后见于 2 分钟前\n未知\n本轮费用\n—\n事件延迟\n—\n状态来源\ncontrol-plane\n失去心跳不等于进程已停止。未知写入状态时禁止接管。"
+    },
+    {
+      "name": "remote insights no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "remote settings shows connection/role/capabilities/security boundary",
+      "pass": true,
+      "detail": "设置\n\n作用范围 · 当前用户 / 项目 / 宿主\n\n远程连接\n仅连接已授权控制服务\nControl Provider\nOPS · ops-lab\n未配置（none）\n本机控制（local）\n连接引用\ndevelopment-labs\n角色\nController\n授权能力\npropose:可 · message:可 · pause:可 · resume:可 · stop:可 · retry:可 ·"
+    },
+    {
+      "name": "remote external provider shown as selected and locked (not none)",
+      "pass": true,
+      "detail": {
+        "value": "external",
+        "disabled": true,
+        "label": "OPS · ops-lab"
+      }
+    },
+    {
+      "name": "remote external provider save does not send controller-set-provider",
+      "pass": true,
+      "detail": [
+        "set-view-mode",
+        "refresh"
+      ]
+    },
+    {
+      "name": "task card selects task and opens collaboration",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "remote stream update preserves instruction focus/draft",
+      "pass": true,
+      "detail": {
+        "key": "supplement-instruction",
+        "value": "先复现缺陷，只修改已授权接口。"
+      }
+    },
+    {
+      "name": "message preview shows target/attempt/candidate/scope and not-sent receipt",
+      "pass": true,
+      "detail": "确认补充指令\n\n高风险操作 · 只允许已授权范围\n\n目标\nT-02 / Attempt 2\n候选\na1b2c3d4e5f60000000000000000000000000000\n操作\n补充指令\n先复现缺陷，只修改已授权接口。\n请求回执：尚未发送\n取消\n确认提交补充指令"
+    },
+    {
+      "name": "message command carries target/attempt/instruction",
+      "pass": true,
+      "detail": {
+        "type": "controller-command",
+        "commandId": "msg-mxq2gol1-d1c60a",
+        "kind": "message",
+        "target": {
+          "taskId": "T-02",
+          "attempt": 2
+        },
+        "payload": {
+          "instruction": "先复现缺陷，只修改已授权接口。"
+        }
+      }
+    },
+    {
+      "name": "proposal modal S01 copy",
+      "pass": true,
+      "detail": "新建任务提案\n\n先明确范围，再请求控制平面受理\n\n目标项目\nDeepStack · R1\n示例项目 B\n示例项目 C\n任务目标\n范围与验收\n提交前核验\n提案不代表已派发或已获 Writer 权限。\n取消\n提交提案至控制平面"
+    },
+    {
+      "name": "proposal submit sends structured command",
+      "pass": true,
+      "detail": {
+        "type": "controller-command",
+        "commandId": "proposal-mxq2gop8-47c06e",
+        "kind": "propose",
+        "target": {
+          "taskId": "T-435",
+          "projectId": "p1",
+          "attempt": null
+        },
+        "payload": {
+          "goal": "修复媒资接口异常",
+          "scope": "仅限授权模块；复现 → 修复 → 测试。提供候选 SHA/tree 及独立评审。",
+          "acceptance": "仅限授权模块；复现 → 修复 → 测试。提供候选 SHA/tree 及独立评审。"
+        }
+      }
+    },
+    {
+      "name": "proposal submit button disabled after send",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "stop confirmation S02 warning and targets",
+      "pass": true,
+      "detail": "确认停止请求\n\n高风险操作 · 只允许已授权范围\n\n目标\nT-02 / Attempt 2\n候选\na1b2c3d4e5f60000000000000000000000000000\n操作\n停止当前任务\n停止请求不是已停止\nOPS 必须确认实际进程及旧 Writer 状态。无法确认时阻塞重新授权和接管。\n请求回执：尚未发送\n取消\n确认提交停止请求"
+    },
+    {
+      "name": "stop command carries explicit confirmation",
+      "pass": true,
+      "detail": {
+        "type": "controller-command",
+        "commandId": "cmd-mxq2govo-686c8c",
+        "kind": "stop",
+        "target": {
+          "taskId": "T-02",
+          "attempt": 2
+        },
+        "payload": {},
+        "confirmed": true
+      }
+    },
+    {
+      "name": "S03 unknown receipt shows UNKNOWN, timeout warning, reconcile and disabled resubmit",
+      "pass": true,
+      "detail": "待介入任务\nT-02 · 媒资接口\n示例项目 B / T-02 / Attempt 2\nBLOCKED\n任务阻塞\n接口契约与实现不一致，需明确修改范围。\nWorker / 宿主\nworker-b / Pi-Web\n实际授权\n允许补充要求\n补充指令\n预览并确认指令\n请求暂停派发\n请求停止任务\n指令回执\ncmd-example-01 · 停止当前任务\n未知\n目标: T-02 / Attempt 2 · timeout\n送达 / 生效\nUNKNOWN\n响应超时\n不能判断操作是否已生"
+    },
+    {
+      "name": "S03 resubmit disabled",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "S03 reconcile uses same commandId",
+      "pass": true,
+      "detail": {
+        "type": "controller-reconcile",
+        "commandId": "cmd-example-01"
+      }
+    },
+    {
+      "name": "S03 reconciled receipt becomes effected (not re-sent)",
+      "pass": true,
+      "detail": "待介入任务\nT-02 · 媒资接口\n示例项目 B / T-02 / Attempt 2\nBLOCKED\n任务阻塞\n接口契约与实现不一致，需明确修改范围。\nWorker / 宿主\nworker-b / Pi-Web\n实际授权\n允许补充要求\n补充指令\n预览并确认指令\n请求暂停派发\n请求停止任务\n回执\n回执：已提交 ≠ 已送达 ≠ 已生效\ncmd-example-01 · 停止当前任务\n已生效\n目标: "
+    },
+    {
+      "name": "S04 stale banner and frozen status",
+      "pass": true,
+      "detail": "远程研发总览\n\n所有项目 · 更新于 —\n\n连接已断开\n最后成功同步 16:00:01\nSTALE · 数据已过期\n缓存状态不可作为实时结果。\n上位机断开不等于远端任务停止。\n当前任务\nUNKNOWN\n远端 Writer\nUNKNOWN\nCI / 评审\n历史信息 · 非当前证据\n重新连接\n控制操作不可用"
+    },
+    {
+      "name": "S04 subtitle shows OPS disconnected",
+      "pass": true,
+      "detail": "OPS · ops-lab · 未连接 · Controller"
+    },
+    {
+      "name": "S04 cached counts not shown as live",
+      "pass": true,
+      "detail": "远程研发总览\n\n所有项目 · 更新于 —\n\n连接已断开\n最后成功同步 16:00:01\nSTALE · 数据已过期\n缓存状态不可作为实时结果。\n上位机断开不等于远端任务停止。\n当前任务\nUNKNOWN\n远端 Writer\nUNKNOWN\nC"
+    },
+    {
+      "name": "S04 collaboration disables control actions",
+      "pass": true,
+      "detail": "待介入任务\n连接已断开\n最后成功同步 16:00:01\nSTALE · 数据已过期\n缓存状态不可作为实时结果。\n上位机断开不等于远端任务停止。\n当前任务\nUNKNOWN\n远端 Writer\nUNKNOWN\nCI / 评审\n历史信息 · 非当前证据\n重新连接\n控制操作不可用"
+    },
+    {
+      "name": "S05 advisor waiting state",
+      "pass": true,
+      "detail": "技术顾问\n\n当前会话 · 单一顾问机制\n\n技术顾问\n当前会话 · 单一顾问机制\n已启用\n顾问模型（宿主注册表）\nhost:advisor-model\n参与方式\n关闭 (off)\n按需 (manual)\n定期 (bounded-auto)\n审阅间隔 / 最终审阅\n10 / 开启\n当前步数 / 调用次数\n10 / 2 (max 12)\n上下文 / 外发\n完整会话 / 已授权\n建议仅供主模型判断；不产生正式评审证据。\nAdvisor · 定期审阅\n主模型等待\n每 10 步 / 工具"
+    },
+    {
+      "name": "S05 cancel sends advisor-cancel and clears waiting",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "dark: panel surface/text palette",
+      "pass": true,
+      "detail": {
+        "bg": "rgb(26, 36, 48)",
+        "fg": "rgb(232, 237, 244)"
+      }
+    },
+    {
+      "name": "S06 evidence mismatch",
+      "pass": true,
+      "detail": "质量与证据\n当前候选\n候选 SHA\na1b2c3d4e5f60000000000000000000000000000\n候选 Tree\ne4f5a6b7c8d91111111111111111111111111111\nAttempt\n1\n证据不匹配 · STALE · 数据已过期\n当前候选 Tree\ne4f5a6b7c8d91111111111111111111111111111\n历史证据 Tree\n000ffff000002222222222222222222222222222\n原始 CI 结果\nPASS\n当前有效"
+    },
+    {
+      "name": "S06 formal acceptance disabled",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "S06 evidence source details open",
+      "pass": true,
+      "detail": "ffff000002222222222222222222222222222\",\n    \"rawStatus\": \"PASS\",\n    \"binding\": \"stale-tree\",\n    \"reasons\": [\n      \"candidate-tree-mismatch\"\n    ]\n  },\n  \"effective\": {\n    \"status\": \"UNKNOWN\"\n  }\n}"
+    },
+    {
+      "name": "dark remote: palette and no overflow",
+      "pass": true,
+      "detail": {
+        "bg": "rgb(26, 36, 48)",
+        "overflow": []
+      }
+    },
+    {
+      "name": "320: no horizontal overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "320: mode switch ~292x34",
+      "pass": true,
+      "detail": {
+        "w": 292,
+        "h": 34
+      }
+    },
+    {
+      "name": "320: five tabs remain visible",
+      "pass": true,
+      "detail": [
+        {
+          "text": "总览",
+          "width": 58.4,
+          "selected": "true"
+        },
+        {
+          "text": "任务",
+          "width": 58.4,
+          "selected": "false"
+        },
+        {
+          "text": "协作",
+          "width": 58.4,
+          "selected": "false"
+        },
+        {
+          "text": "质量",
+          "width": 58.4,
+          "selected": "false"
+        },
+        {
+          "text": "洞察",
+          "width": 58.4,
+          "selected": "false"
+        }
+      ]
+    },
+    {
+      "name": "320: tasks no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "320: quality no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "320: insights no overflow",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "candidate.bound-to-head-tree",
+      "pass": true,
+      "observed": {
+        "sha": "6382d9828e8fda421bf759ab8bc67c7e491ad3e6",
+        "tree": "e0180f06032e74608fdb4b9fe7f2d1abdef0334d",
+        "workingTreeClean": true
+      }
+    }
+  ],
+  "failed": [],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "interactions": [
+    {
+      "name": "local focus preservation",
+      "key": "advisor-question",
+      "value": "保持焦点与草稿"
+    }
+  ],
+  "screenshots": [
+    {
+      "name": "local-overview-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-480.png",
+      "bytes": 54482,
+      "sha256": "b2fbe09a2a094bae98f1b7d20102b36cd905b171cd46f20d3236e4137eea776b"
+    },
+    {
+      "name": "local-tasks-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-tasks-480.png",
+      "bytes": 44702,
+      "sha256": "6652518ce457ac5ae209aa25e6d5c10b60cbef0bdf4876a40df70220cfbcfff2"
+    },
+    {
+      "name": "local-collaboration-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-collaboration-480.png",
+      "bytes": 60695,
+      "sha256": "60698eeb2ee069c2207f5ce8fa6228dd95ee4b4e32217e650d0620d31d041d55"
+    },
+    {
+      "name": "local-quality-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-quality-480.png",
+      "bytes": 46357,
+      "sha256": "2c6269d0e1c7e68f34feb9e1cb6aa650979df36f02ff4bee0c46121b2207271b"
+    },
+    {
+      "name": "local-insights-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-insights-480.png",
+      "bytes": 49150,
+      "sha256": "3f863e785622641e25a8492b55751ac83e047e6445a08526f25b36e253bc756f"
+    },
+    {
+      "name": "local-settings-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-settings-480.png",
+      "bytes": 55569,
+      "sha256": "abddf62df0809770dec5fab905603943556d7d721fbaf66dc196eada626a7750"
+    },
+    {
+      "name": "local-overview-en-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-en-480.png",
+      "bytes": 57038,
+      "sha256": "f77e5b08e36cc328b1fd845cfd7b2cab65e37601880d26ca42181e1b169d6a76"
+    },
+    {
+      "name": "local-overview-en-320.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-en-320.png",
+      "bytes": 51374,
+      "sha256": "0a942a9fd353996b123f6322d9ec68ef8b8c48cc09f33503a0bbf853ec3815e9"
+    },
+    {
+      "name": "remote-overview-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-overview-480.png",
+      "bytes": 51566,
+      "sha256": "81953d870837306ba9835f2f57744ef553b56682973a3ee6a81283fdc82a7fd3"
+    },
+    {
+      "name": "remote-tasks-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-tasks-480.png",
+      "bytes": 50706,
+      "sha256": "560c7cba8970ab38c186348ea9087101109297ded2ada4c8cbf6befb580b5bc0"
+    },
+    {
+      "name": "remote-collaboration-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-collaboration-480.png",
+      "bytes": 65556,
+      "sha256": "eaf752fde766129bbf96710edd397c286e6c704920d3eda274d404941d7feb5a"
+    },
+    {
+      "name": "remote-quality-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-quality-480.png",
+      "bytes": 54840,
+      "sha256": "5ccb121884fef653a1edf0582b3d37e07090bc976671ad6e12473bf172227b5b"
+    },
+    {
+      "name": "remote-insights-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-insights-480.png",
+      "bytes": 55019,
+      "sha256": "f3efbd54be07b756c857724b89acf73b705f9a5062d923c399739e6a5c19c135"
+    },
+    {
+      "name": "remote-settings-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-settings-480.png",
+      "bytes": 60216,
+      "sha256": "96ca947e8f7a0ae0bd4fd50d54567159bc99cd8b853f699b28d1701955bb33a1"
+    },
+    {
+      "name": "s01-proposal-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s01-proposal-480.png",
+      "bytes": 59640,
+      "sha256": "13993e76a765008136bee61b9b740790375b4d5c7b7bb45d4d945ba4a2e323c0"
+    },
+    {
+      "name": "s02-stop-confirm-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s02-stop-confirm-480.png",
+      "bytes": 68883,
+      "sha256": "b9a1f070795d2e18dcdb93c7b826367903daf15799e63c63f55a5bfaefbfbc52"
+    },
+    {
+      "name": "s03-unknown-receipt-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s03-unknown-receipt-480.png",
+      "bytes": 62817,
+      "sha256": "971b1de45f2d760a0911552739ed67316e4f4e505f07ef2ab14f16f116214a88"
+    },
+    {
+      "name": "s04-stale-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s04-stale-480.png",
+      "bytes": 50061,
+      "sha256": "211f33a60e11302d7bf289bcf24677fb45843208e1c7385348d52f1eb0dc1bb3"
+    },
+    {
+      "name": "s05-advisor-waiting-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s05-advisor-waiting-480.png",
+      "bytes": 68574,
+      "sha256": "53b069249df43b24a9df31936e2f337c5192806a6312eada58bf5051a2c904a3"
+    },
+    {
+      "name": "s06-evidence-mismatch-dark-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/s06-evidence-mismatch-dark-480.png",
+      "bytes": 59613,
+      "sha256": "5fe5aecdafe6c72b6c3599f27984ced6f5c11c80f420af97e2fe95aeb5ec6170"
+    },
+    {
+      "name": "remote-overview-dark-480.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/remote-overview-dark-480.png",
+      "bytes": 51915,
+      "sha256": "ff2e54aa7095ffd5e9e6513bb2b53275a601d1607f9ca659f7350a6fca47561e"
+    },
+    {
+      "name": "local-overview-320.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-overview-320.png",
+      "bytes": 49806,
+      "sha256": "1829b069df817973a14aa638e8d4c0a9fd92ca7562e6e7bff99856b7f31a8af0"
+    },
+    {
+      "name": "local-insights-320.png",
+      "path": "docs/evidence/v0.3.15/r3-ui/screenshots/local-insights-320.png",
+      "bytes": 47505,
+      "sha256": "8bdaa5f72a88006f2debd981876cb7fb614a00523ceab229904dd7eb39314e0b"
+    }
+  ]
+}
