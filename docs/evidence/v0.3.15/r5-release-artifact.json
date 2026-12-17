@@ -5,12 +5,18 @@
   "version": "0.3.15",
   "tarball": {
     "filename": "ly-aios-deepstack-0.3.15.tgz",
-    "bytes": 457921,
-    "sha256": "91b962f2ebf730e51092957dde0f7f0b6593676a0ba6e0ba3082a91f38c146c2",
+    "bytes": 465097,
+    "sha256": "97c2946243f9d350ad87d858397119a4caba592aba32e977eb3ed5606f0312aa",
     "unpackedFileCount": 140,
-    "unpackedBytes": 1686908
+    "unpackedBytes": 1724539
   },
   "checks": [
+    {
+      "name": "npm-pack",
+      "ok": true,
+      "detail": "ly-aios-deepstack-0.3.15.tgz",
+      "issues": []
+    },
     {
       "name": "check-plugin",
       "ok": true,
@@ -98,8 +104,8 @@
     },
     {
       "path": "adapters/controller-mcp/mcp-stdio-server.mjs",
-      "bytes": 9678,
-      "sha256": "24ca4aeba612a49959ee5ee300381a62da97957785abd759751c20259c63e2eb"
+      "bytes": 9748,
+      "sha256": "6f7682783b2e9da197bbf67cd8622b6378b4e8965bb7d86705a4a2880c0f8294"
     },
     {
       "path": "adapters/mcp-bridge/advisor-runner.mjs",
@@ -178,8 +184,8 @@
     },
     {
       "path": "adapters/ops-lab/ops-controller-transport.mjs",
-      "bytes": 6418,
-      "sha256": "2b2afa54abebb82a8f6b6bc290e1f172d25ad43599f2a8ffe2b421c8c742d734"
+      "bytes": 6627,
+      "sha256": "d1849b7d7f12a39927edce981b89adade757c9975baa4666e7cfcc099b6655c6"
     },
     {
       "path": "adapters/ops-lab/readonly-task-views.mjs",
@@ -263,8 +269,8 @@
     },
     {
       "path": "extensions/deepstack-pi/index.js",
-      "bytes": 108935,
-      "sha256": "9ba9b3db5bdc90514361309f07e7f89f4bb6c98b6e225b07a20e0a859cfca897"
+      "bytes": 108693,
+      "sha256": "26381801dac2fe52037795b9b765b730cbe62f111f691c80443e9cfd667c7c40"
     },
     {
       "path": "extensions/deepstack-pi/install.mjs",
@@ -353,8 +359,8 @@
     },
     {
       "path": "lib/controller-sdk.mjs",
-      "bytes": 45475,
-      "sha256": "e70dc8501030fe7157381da88f90311bc77ce0a431705974d4ae2d24d71529ca"
+      "bytes": 52548,
+      "sha256": "8cda511643469a151d687417de8d6c58e21e54d7268f8519c81a49e44724cf5e"
     },
     {
       "path": "lib/effective-config.mjs",
@@ -403,8 +409,8 @@
     },
     {
       "path": "lib/installer.mjs",
-      "bytes": 45519,
-      "sha256": "8a9da485f1db09471fc57ab75f20fc5eef37ef5ea9e256e7fb2527b776b88dfa"
+      "bytes": 72964,
+      "sha256": "f05d7bbc0e9db5653d2804919dd68ea9059f86a3d6af97f3e49e7740134b6849"
     },
     {
       "path": "lib/issue-governance.mjs",
@@ -523,8 +529,8 @@
     },
     {
       "path": "scripts/deepstack.mjs",
-      "bytes": 18732,
-      "sha256": "cb4c230f66d21e9bd328e6e733082f87fed77b2e52a1fe616e3e6144fb2f246c"
+      "bytes": 21808,
+      "sha256": "9d8a5ffb305558d9ad6de17a0836ba8c533bff747f5f98b49ced64c1acb01ebe"
     },
     {
       "path": "scripts/goal-state.mjs",
